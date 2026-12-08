@@ -10,6 +10,8 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
+import { aiSearch } from './lib/ai-search.mjs';
+import { verifyPrices } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
@@ -167,7 +169,14 @@ async function getSearch(query) {
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
     try {
-      const result = await runSearch(key, { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
+      // With an Anthropic API key, Claude searches the live web; otherwise the old Bing route.
+      let result;
+      if (process.env.ANTHROPIC_API_KEY) {
+        result = await aiSearch(key);
+        await verifyPrices(result, { fetchPage }).catch(() => {});
+      } else {
+        result = await runSearch(key, { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
+      }
       result.query = query.trim().slice(0, 120);
       // An empty result is often a one-off bad response from the source: never keep it,
       // or every visitor sees "nothing found" for that search until the cache expires.
