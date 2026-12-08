@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
 import { aiSearch } from './lib/ai-search.mjs';
+import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { present } from './lib/paywall.mjs';
@@ -47,7 +48,9 @@ if (process.env.NODE_ENV === 'production' || env('RENDER')) {
 const SITE_NAME = env('SITE_NAME', 'Shrewd');
 const UNLOCK_PENCE = Number(env('UNLOCK_PENCE', '200'));
 const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '1200'));
-const CACHE_MS = Number(env('CACHE_HOURS', '1')) * 3600 * 1000;
+// Each fresh search costs money, so a result is reused for a day; the price check on
+// the shops' own pages still runs when it is first found.
+const CACHE_MS = Number(env('SEARCH_CACHE_HOURS', '24')) * 3600 * 1000;
 const LOCK_SINGLE_OFFERS = env('LOCK_SINGLE_OFFERS') === '1';
 const ALLOW_VERIFIED_UK = env('ALLOW_VERIFIED_UK', '1') !== '0';
 const TRUST_PROXY = env('TRUST_PROXY') === '1';
@@ -128,7 +131,13 @@ async function fetchPage(url) {
 }
 
 // ---------- search cache (memory + disk, so restarts stay warm) ----------
-const normalise = (q) => String(q || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 120);
+// Different spellings of the same search share one key; see lib/query-key.mjs.
+function normalise(q) {
+  const key = queryKey(q);
+  if (memory.has(key) && fresh(memory.get(key))) return key;
+  const near = closestKey(key, [...memory.keys()].filter((k) => fresh(memory.get(k))));
+  return near || key;
+}
 const cacheFile = (key) => path.join(CACHE_DIR, crypto.createHash('sha1').update(key).digest('hex') + '.json');
 const memory = new Map();   // key -> result
 const inflight = new Map(); // key -> promise
@@ -172,10 +181,10 @@ async function getSearch(query) {
       // With an Anthropic API key, Claude searches the live web; otherwise the old Bing route.
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
-        result = await aiSearch(key);
+        result = await aiSearch(query.trim().slice(0, 120)); // what was typed, for Claude to read
         await verifyPrices(result, { fetchPage }).catch(() => {});
       } else {
-        result = await runSearch(key, { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
+        result = await runSearch(query.trim().toLowerCase().slice(0, 120), { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
       }
       result.query = query.trim().slice(0, 120);
       // An empty result is often a one-off bad response from the source: never keep it,
