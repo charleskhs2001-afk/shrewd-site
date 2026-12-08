@@ -454,7 +454,7 @@ function showSearching(q) {
         <li>Matching like for like and putting the cheapest first</li>
         <li>Checking each price on the shop's own website</li>
       </ol>
-      <p class="muted">This usually takes ten to fifteen seconds. Your prices will appear right here.</p>
+      <p class="muted">This can take up to a minute while we check every shop. Your prices will appear right here.</p>
     </div>
     <div class="skeleton" aria-hidden="true">
       <div class="sk-head"><span class="sk-line w60"></span><span class="sk-line w30"></span></div>
