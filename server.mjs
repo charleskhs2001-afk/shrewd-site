@@ -183,6 +183,8 @@ async function getSearch(query) {
       if (process.env.ANTHROPIC_API_KEY) {
         result = await aiSearch(query.trim().slice(0, 120)); // what was typed, for Claude to read
         await verifyPrices(result, { fetchPage }).catch(() => {});
+        const all = result.groups.flatMap((g) => g.offers);
+        result.sourceStats = { ...result.sourceStats, pricesConfirmedOnShopPage: all.filter((o) => o.check === 'confirmed' || o.check === 'updated').length, pricesShown: all.length, withPhoto: all.filter((o) => o.image).length };
       } else {
         result = await runSearch(query.trim().toLowerCase().slice(0, 120), { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
       }
@@ -370,10 +372,12 @@ async function handleApi(req, res, url) {
     let imgId = '';
     try { imgId = decodeURIComponent(url.pathname.slice('/api/img/'.length)); } catch { return send(res, 404, 'not found'); }
     const offer = offerIndex.get(imgId);
-    if (!offer?.image || !/^https:\/\/th\.bing\.com\//.test(offer.image)) return send(res, 404, 'not found');
+    let imgUrl;
+    try { imgUrl = new URL(offer?.image || ''); } catch { return send(res, 404, 'not found'); }
+    if (!publicHttps(imgUrl)) return send(res, 404, 'not found');
     try {
-      const r = await fetch(offer.image, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
-      if (!r.ok) return send(res, 404, 'not found');
+      const r = await fetch(imgUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) return send(res, 404, 'not found');
       return send(res, 200, Buffer.from(await r.arrayBuffer()), {
         'Content-Type': r.headers.get('content-type') || 'image/jpeg',
         'Cache-Control': 'public, max-age=86400',
