@@ -294,7 +294,7 @@ async function handleApi(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
 
   // For the host's health check: answers instantly without touching Stripe or the price source.
-  if (route === 'GET /api/health') return json(res, 200, { ok: true });
+  if (route === 'GET /api/health') return json(res, 200, { ok: true, search: process.env.ANTHROPIC_API_KEY ? 'claude-web' : 'bing (no ANTHROPIC_API_KEY set)' });
 
   // Shows what the price source sends this server for one test search. Nothing private.
   if (route === 'GET /api/check-source') {
