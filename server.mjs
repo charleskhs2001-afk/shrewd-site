@@ -47,7 +47,9 @@ if (process.env.NODE_ENV === 'production' || env('RENDER')) {
 const SITE_NAME = env('SITE_NAME', 'Shrewd');
 const UNLOCK_PENCE = Number(env('UNLOCK_PENCE', '200'));
 const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '1200'));
-const CACHE_MS = Number(env('CACHE_HOURS', '1')) * 3600 * 1000;
+// Each fresh search costs money, so a result is reused for a day; the price check on
+// the shops' own pages still runs when it is first found.
+const CACHE_MS = Number(env('SEARCH_CACHE_HOURS', '24')) * 3600 * 1000;
 const LOCK_SINGLE_OFFERS = env('LOCK_SINGLE_OFFERS') === '1';
 const ALLOW_VERIFIED_UK = env('ALLOW_VERIFIED_UK', '1') !== '0';
 const TRUST_PROXY = env('TRUST_PROXY') === '1';
