@@ -9,7 +9,7 @@ services:
     plan: free
     # Bing Shopping is unavailable from Frankfurt, so the server runs in the US.
     region: virginia
-    buildCommand: echo "Nothing to build"
+    buildCommand: npm install
     startCommand: node server.mjs
     healthCheckPath: /api/health
     envVars:
@@ -28,6 +28,9 @@ services:
       # Filled in by you on Render's dashboard (see DEPLOY.md). The site's address is
       # picked up from Render automatically; set PUBLIC_URL only for your own domain.
       - key: STRIPE_SECRET_KEY
+        sync: false
+      # Lets Claude search the web for prices. Without it the site falls back to Bing.
+      - key: ANTHROPIC_API_KEY
         sync: false
       - key: ADSENSE_CLIENT
         sync: false
