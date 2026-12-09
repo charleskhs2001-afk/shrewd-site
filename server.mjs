@@ -339,25 +339,36 @@ const FREE_PER_MONTH = Number(env('FREE_SEARCHES_PER_MONTH', '5'));
 const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '2'));
 const MEMBER_PER_MONTH = Number(env('MEMBER_SEARCHES_PER_MONTH', '100'));
 const usage = new Map(); // "period:who" -> count
+// Free searches are counted for both the internet connection and the device (a
+// long-lasting cookie), so neither refreshing, a private window nor switching wifi
+// gets around the limit on its own.
+function deviceId(req) {
+  const m = /(?:^|;\s*)shrewd_dev=([a-f0-9]{32})/.exec(req.headers.cookie || '');
+  return m ? m[1] : null;
+}
+const newDeviceCookie = () => `shrewd_dev=${crypto.randomBytes(16).toString('hex')}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`;
 const counted = new Map(); // "who|search" -> time, so repeat requests for one search count once
 function useAllowance(req, access, searchKey) {
   if (isOwner(access.cookie)) return { ok: true };
   const now = new Date();
   const member = Boolean(access.subscriber && access.cookie.sub);
-  const who = member ? `m:${access.cookie.sub}` : `f:${clientIp(req)}`;
-  const seen = counted.get(`${who}|${searchKey}`);
+  const dev = deviceId(req);
+  const whos = member ? [`m:${access.cookie.sub}`] : [`f:${clientIp(req)}`, ...(dev ? [`d:${dev}`] : [])];
+  const seen = counted.get(`${whos[0]}|${searchKey}`);
   if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
-  const month = `${now.toISOString().slice(0, 7)}:${who}`;
-  const day = `${now.toISOString().slice(0, 10)}:${who}`;
-  const m = usage.get(month) || 0;
-  const d = usage.get(day) || 0;
+  const monthOf = (w) => `${now.toISOString().slice(0, 7)}:${w}`;
+  const dayOf = (w) => `${now.toISOString().slice(0, 10)}:${w}`;
+  const m = Math.max(...whos.map((w) => usage.get(monthOf(w)) || 0));
+  const d = Math.max(...whos.map((w) => usage.get(dayOf(w)) || 0));
   if (member ? m >= MEMBER_PER_MONTH : m >= FREE_PER_MONTH) return { ok: false, member, why: 'month' };
   if (!member && d >= FREE_PER_DAY) return { ok: false, member, why: 'day' };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
-  usage.set(month, m + 1);
-  usage.set(day, d + 1);
-  counted.set(`${who}|${searchKey}`, Date.now());
+  for (const w of whos) {
+    usage.set(monthOf(w), (usage.get(monthOf(w)) || 0) + 1);
+    usage.set(dayOf(w), (usage.get(dayOf(w)) || 0) + 1);
+    counted.set(`${w}|${searchKey}`, Date.now());
+  }
   return { ok: true };
 }
 
@@ -392,6 +403,7 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (route === 'GET /api/config' && !deviceId(req)) res.setHeader('Set-Cookie', newDeviceCookie());
   if (route === 'GET /api/config') {
     const access = await getAccess(req);
     return json(res, 200, {
