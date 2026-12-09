@@ -47,7 +47,7 @@ if (process.env.NODE_ENV === 'production' || env('RENDER')) {
 }
 const SITE_NAME = env('SITE_NAME', 'Shrewd');
 const UNLOCK_PENCE = Number(env('UNLOCK_PENCE', '200'));
-const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '1200'));
+const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '599'));
 // Each fresh search costs money, so a result is reused for a day; the price check on
 // the shops' own pages still runs when it is first found.
 const CACHE_MS = Number(env('SEARCH_CACHE_HOURS', '24')) * 3600 * 1000;
@@ -332,6 +332,25 @@ function allowLookup(ip) {
   return b.count <= 30;
 }
 
+// Search allowances. Only brand-new searches count: anything someone searched in the
+// last day is answered from the cache and costs nothing, so it is always free.
+const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '3'));
+const MEMBER_PER_MONTH = Number(env('MEMBER_SEARCHES_PER_MONTH', '100'));
+const usage = new Map(); // "day:ip" or "month:member" -> count
+function useAllowance(req, access) {
+  if (isOwner(access.cookie)) return { ok: true };
+  const now = new Date();
+  const k = access.subscriber && access.cookie.sub
+    ? `m:${now.toISOString().slice(0, 7)}:${access.cookie.sub}`
+    : `d:${now.toISOString().slice(0, 10)}:${clientIp(req)}`;
+  const limit = k.startsWith('m:') ? MEMBER_PER_MONTH : FREE_PER_DAY;
+  const n = usage.get(k) || 0;
+  if (n >= limit) return { ok: false, member: k.startsWith('m:'), limit };
+  if (usage.size > 50000) usage.clear();
+  usage.set(k, n + 1);
+  return { ok: true };
+}
+
 // ---------- routes ----------
 async function handleApi(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
@@ -371,6 +390,8 @@ async function handleApi(req, res, url) {
       unlockPrice: UNLOCK_PENCE / 100,
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: SUBSCRIPTION_PENCE / 100,
+      freePerDay: FREE_PER_DAY,
+      memberPerMonth: MEMBER_PER_MONTH,
       subscriber: access.subscriber,
       owner: isOwner(access.cookie),
       canManage: Boolean(access.subscriber && access.cookie.cust),
@@ -394,8 +415,17 @@ async function handleApi(req, res, url) {
       recentFail.delete(key);
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.' });
     }
-    if (!fresh(cached) && !inflight.has(key) && !allowLookup(clientIp(req))) {
-      return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
+    if (!fresh(cached) && !inflight.has(key)) {
+      if (!allowLookup(clientIp(req))) return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
+      const allowed = useAllowance(req, await getAccess(req));
+      if (!allowed.ok) {
+        return json(res, 429, {
+          error: allowed.member
+            ? `You have used your ${allowed.limit} new searches for this month. Searches other people made today still work.`
+            : `You have used your ${FREE_PER_DAY} free searches for today. Come back tomorrow, or become a member for ${MEMBER_PER_MONTH} searches a month.`,
+          limit: true,
+        });
+      }
     }
     try {
       // quick=1: answer within a few seconds either way. Slow networks (school and office
