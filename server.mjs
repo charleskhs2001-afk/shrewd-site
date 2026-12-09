@@ -332,22 +332,32 @@ function allowLookup(ip) {
   return b.count <= 30;
 }
 
-// Search allowances. Only brand-new searches count: anything someone searched in the
-// last day is answered from the cache and costs nothing, so it is always free.
-const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '3'));
+// Search allowances. Every search counts, including ones answered from the cache.
+// Free: FREE_PER_MONTH a month, at most FREE_PER_DAY in one day. Members: MEMBER_PER_MONTH.
+// The page asks for the same search several times while it runs; that counts once.
+const FREE_PER_MONTH = Number(env('FREE_SEARCHES_PER_MONTH', '5'));
+const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '2'));
 const MEMBER_PER_MONTH = Number(env('MEMBER_SEARCHES_PER_MONTH', '100'));
-const usage = new Map(); // "day:ip" or "month:member" -> count
-function useAllowance(req, access) {
+const usage = new Map(); // "period:who" -> count
+const counted = new Map(); // "who|search" -> time, so repeat requests for one search count once
+function useAllowance(req, access, searchKey) {
   if (isOwner(access.cookie)) return { ok: true };
   const now = new Date();
-  const k = access.subscriber && access.cookie.sub
-    ? `m:${now.toISOString().slice(0, 7)}:${access.cookie.sub}`
-    : `d:${now.toISOString().slice(0, 10)}:${clientIp(req)}`;
-  const limit = k.startsWith('m:') ? MEMBER_PER_MONTH : FREE_PER_DAY;
-  const n = usage.get(k) || 0;
-  if (n >= limit) return { ok: false, member: k.startsWith('m:'), limit };
+  const member = Boolean(access.subscriber && access.cookie.sub);
+  const who = member ? `m:${access.cookie.sub}` : `f:${clientIp(req)}`;
+  const seen = counted.get(`${who}|${searchKey}`);
+  if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
+  const month = `${now.toISOString().slice(0, 7)}:${who}`;
+  const day = `${now.toISOString().slice(0, 10)}:${who}`;
+  const m = usage.get(month) || 0;
+  const d = usage.get(day) || 0;
+  if (member ? m >= MEMBER_PER_MONTH : m >= FREE_PER_MONTH) return { ok: false, member, why: 'month' };
+  if (!member && d >= FREE_PER_DAY) return { ok: false, member, why: 'day' };
   if (usage.size > 50000) usage.clear();
-  usage.set(k, n + 1);
+  if (counted.size > 50000) counted.clear();
+  usage.set(month, m + 1);
+  usage.set(day, d + 1);
+  counted.set(`${who}|${searchKey}`, Date.now());
   return { ok: true };
 }
 
@@ -391,6 +401,7 @@ async function handleApi(req, res, url) {
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: SUBSCRIPTION_PENCE / 100,
       freePerDay: FREE_PER_DAY,
+      freePerMonth: FREE_PER_MONTH,
       memberPerMonth: MEMBER_PER_MONTH,
       subscriber: access.subscriber,
       owner: isOwner(access.cookie),
@@ -415,15 +426,19 @@ async function handleApi(req, res, url) {
       recentFail.delete(key);
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.' });
     }
-    if (!fresh(cached) && !inflight.has(key)) {
-      if (!allowLookup(clientIp(req))) return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
-      const allowed = useAllowance(req, await getAccess(req));
+    if (!fresh(cached) && !inflight.has(key) && !allowLookup(clientIp(req))) {
+      return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
+    }
+    {
+      const allowed = useAllowance(req, await getAccess(req), key);
       if (!allowed.ok) {
         return json(res, 429, {
-          error: allowed.member
-            ? `You have used your ${allowed.limit} new searches for this month. Searches other people made today still work.`
-            : `You have used your ${FREE_PER_DAY} free searches for today. Come back tomorrow, or become a member for ${MEMBER_PER_MONTH} searches a month.`,
           limit: true,
+          error: allowed.member
+            ? `You have used your ${MEMBER_PER_MONTH} searches for this month. They reset on the 1st.`
+            : allowed.why === 'day'
+              ? `You have used your ${FREE_PER_DAY} free searches for today. Come back tomorrow, or become a member for ${MEMBER_PER_MONTH} searches a month.`
+              : `You have used your ${FREE_PER_MONTH} free searches for this month. Become a member for ${MEMBER_PER_MONTH} searches a month.`,
         });
       }
     }
