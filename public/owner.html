@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Owner login | Shrewd</title>
+  <meta name="theme-color" content="#16243C">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="cover festive">
+    <div class="bar wrap">
+      <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg><span>Shrewd</span></a>
+      <a class="btn btn-light" href="/">Back to search</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="owner-box">
+      <h1>Owner login</h1>
+      <div id="loggedIn" hidden>
+        <p>You are logged in as the owner. Every lowest price is unlocked in this browser.</p>
+        <a class="btn" href="/">Go to search</a>
+        <button type="button" class="btn btn-ghost" id="logout">Log out</button>
+      </div>
+      <form id="login" hidden>
+        <label for="u">Username</label>
+        <input id="u" name="username" autocomplete="username" required>
+        <label for="p">Password</label>
+        <input id="p" name="password" type="password" autocomplete="current-password" required>
+        <button class="btn" type="submit">Log in</button>
+      </form>
+      <p class="owner-msg" id="msg" role="status"></p>
+    </div>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const show = (owner) => { $('#loggedIn').hidden = !owner; $('#login').hidden = owner; };
+    fetch('/api/config').then((r) => r.json()).then((c) => show(Boolean(c.owner))).catch(() => show(false));
+    $('#login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#msg').textContent = 'Checking…';
+      try {
+        const r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) });
+        const d = await r.json();
+        if (!r.ok) { $('#msg').textContent = d.error || 'Login failed.'; return; }
+        $('#p').value = '';
+        $('#msg').textContent = 'Logged in. Every lowest price is now unlocked.';
+        show(true);
+      } catch { $('#msg').textContent = 'Could not reach the site. Please try again.'; }
+    });
+    $('#logout').addEventListener('click', async () => {
+      await fetch('/api/owner-logout', { method: 'POST' });
+      $('#msg').textContent = 'Logged out.';
+      show(false);
+    });
+  </script>
+</body>
+</html>
