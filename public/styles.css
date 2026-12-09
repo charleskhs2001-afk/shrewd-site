@@ -439,3 +439,12 @@ dialog.agree h2 { margin: 0 0 8px; }
 .agree-tick { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; font-size: 15px; }
 .agree-tick input { margin-top: 4px; flex: none; width: 18px; height: 18px; }
 .agree-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Owner login: an invisible spot at the very end of the footer */
+.foot .wrap { position: relative; }
+.owner-door { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; opacity: 0; }
+.owner-box { max-width: 380px; margin: 48px auto; }
+.owner-box label { display: block; margin: 14px 0 6px; font-weight: 600; }
+.owner-box input { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; background: #fff; color: var(--navy); }
+.owner-box .btn { margin-top: 18px; width: 100%; }
+.owner-msg { min-height: 1.5em; margin-top: 12px; }

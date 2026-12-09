@@ -229,7 +229,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null };
   } catch {
     return { s: [] };
   }
@@ -240,6 +240,33 @@ function accessCookieHeader(value) {
   return `${COOKIE}=${body}.${sign(body)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 24 * 3600}${SECURE ? '; Secure' : ''}`;
 }
 
+// ---------- owner login ----------
+// The owner's username and password live only in Render's settings (OWNER_LOGIN_USER and
+// OWNER_LOGIN_PASSWORD), never in the code. Logging in marks this browser as the owner's,
+// which unlocks every lowest price. Changing the password logs out every owner browser.
+const ownerToken = () => {
+  const u = env('OWNER_LOGIN_USER'), p = env('OWNER_LOGIN_PASSWORD');
+  return u && p ? crypto.createHmac('sha256', SECRET).update(`owner:${u}:${p}`).digest('base64url').slice(0, 32) : null;
+};
+const isOwner = (cookie) => {
+  const t = ownerToken();
+  return Boolean(t && cookie.own && cookie.own.length === t.length && crypto.timingSafeEqual(Buffer.from(cookie.own), Buffer.from(t)));
+};
+const sameText = (a, b) => {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+const loginTries = new Map(); // ip -> { n, since }
+function loginAllowed(ip) {
+  const now = Date.now();
+  const t = loginTries.get(ip);
+  if (!t || now - t.since > 15 * 60 * 1000) { loginTries.set(ip, { n: 1, since: now }); return true; }
+  t.n += 1;
+  if (loginTries.size > 5000) loginTries.clear();
+  return t.n <= 5; // five tries per 15 minutes
+}
+
 async function getAccess(req) {
   const cookie = readAccessCookie(req);
   const unlocks = [];
@@ -248,7 +275,7 @@ async function getAccess(req) {
   for (const s of sessions) {
     if (s?.paid && s.kind === 'unlock') unlocks.push(payments.snapshot(s));
   }
-  const subscriber = await payments.subscriptionActive(cookie.sub);
+  const subscriber = isOwner(cookie) || await payments.subscriptionActive(cookie.sub);
   return { cookie, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
 
@@ -344,6 +371,7 @@ async function handleApi(req, res, url) {
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: SUBSCRIPTION_PENCE / 100,
       subscriber: access.subscriber,
+      owner: isOwner(access.cookie),
       canManage: Boolean(access.subscriber && access.cookie.cust),
       unlocks: access.unlocks,
       retailerCount: RETAILERS.length,
@@ -453,6 +481,24 @@ async function handleApi(req, res, url) {
     }
     const q = session.metadata?.q ? `&q=${encodeURIComponent(session.metadata.q)}` : '';
     return redirect(res, `/?paid=${session.kind}${q}`, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  if (route === 'POST /api/owner-login') {
+    if (!loginAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes.' });
+    const body = await readBody(req).catch(() => null);
+    const user = env('OWNER_LOGIN_USER'), pass = env('OWNER_LOGIN_PASSWORD');
+    if (!user || !pass) return json(res, 503, { error: 'Owner login is not set up yet.' });
+    const ok = sameText(String(body?.username || ''), user) & sameText(String(body?.password || ''), pass);
+    if (!ok) return json(res, 401, { error: 'That username or password is not right.' });
+    const cookie = readAccessCookie(req);
+    cookie.own = ownerToken();
+    return json(res, 200, { ok: true }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  if (route === 'POST /api/owner-logout') {
+    const cookie = readAccessCookie(req);
+    delete cookie.own;
+    return json(res, 200, { ok: true }, { 'Set-Cookie': accessCookieHeader(cookie) });
   }
 
   if (route === 'POST /api/portal') {
