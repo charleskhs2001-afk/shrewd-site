@@ -143,6 +143,7 @@ function normalise(q) {
 const cacheFile = (key) => path.join(CACHE_DIR, crypto.createHash('sha1').update(key).digest('hex') + '.json');
 const memory = new Map();   // key -> result
 const inflight = new Map(); // key -> promise
+const recentFail = new Map(); // key -> time a search failed
 const offerIndex = new Map(); // offer id -> offer (for checkout and photos)
 
 // Keeps memory use flat however many different searches people make.
@@ -386,12 +387,25 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/search') {
     const q = String(url.searchParams.get('q') || '').trim();
     if (q.length < 2) return json(res, 400, { error: 'Type at least two characters.' });
-    const cached = await readCache(normalise(q));
-    if (!fresh(cached) && !allowLookup(clientIp(req))) {
+    const key = normalise(q);
+    const cached = await readCache(key);
+    const failed = recentFail.get(key);
+    if (failed && Date.now() - failed < 60000 && url.searchParams.get('quick')) {
+      recentFail.delete(key);
+      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.' });
+    }
+    if (!fresh(cached) && !inflight.has(key) && !allowLookup(clientIp(req))) {
       return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
     }
     try {
-      const result = await getSearch(q);
+      // quick=1: answer within a few seconds either way. Slow networks (school and office
+      // filters, weak phones) cut off long requests, so the page asks again until it's done.
+      const job = getSearch(q);
+      job.catch(() => recentFail.set(key, Date.now()));
+      const result = url.searchParams.get('quick')
+        ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), 8000))])
+        : await job;
+      if (!result) return json(res, 202, { pending: true });
       const access = await getAccess(req);
       return json(res, 200, present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS }));
     } catch (err) {
