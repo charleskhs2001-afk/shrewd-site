@@ -32,7 +32,17 @@ function renderRecent() {
 }
 
 async function api(path, options) {
-  const res = await fetch(path, options);
+  let res;
+  for (let tryNo = 0; ; tryNo++) {
+    try {
+      res = await fetch(path, options);
+      if (res.status >= 502 && res.status <= 504 && tryNo < 4) throw new Error('waking');
+      break;
+    } catch (err) {
+      if (tryNo >= 4) throw new Error('We could not reach Shrewd. Please check your internet and try again in a minute.');
+      await new Promise((r) => setTimeout(r, 3000 * (tryNo + 1)));
+    }
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || 'Something went wrong. Please try again.');
   return body;
