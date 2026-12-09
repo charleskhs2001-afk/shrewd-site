@@ -442,7 +442,7 @@ dialog.agree h2 { margin: 0 0 8px; }
 
 /* Owner login: an invisible spot at the very end of the footer */
 .foot .wrap { position: relative; }
-.owner-door { position: absolute; left: 16px; bottom: 0; width: 28px; height: 28px; opacity: 0; }
+.owner-door { position: absolute; left: 0; bottom: -8px; width: 56px; height: 56px; opacity: 0; z-index: 2; }
 .owner-box { max-width: 380px; margin: 48px auto; }
 .owner-box label { display: block; margin: 14px 0 6px; font-weight: 600; }
 .owner-box input { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; background: #fff; color: var(--navy); }
