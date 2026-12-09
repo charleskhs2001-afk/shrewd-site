@@ -506,7 +506,15 @@ async function search(query, { push = true, keepBase = false } = {}) {
   setSearchBusy(true);
   requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   try {
-    const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
+    // Ask in short requests until the search is done, so slow or filtered networks
+    // (school and work wifi) do not cut it off part-way.
+    let data;
+    for (let i = 0; i < 60; i++) {
+      data = await api(`/api/search?quick=1&q=${encodeURIComponent(q)}`);
+      if (!data.pending || state.query !== q) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    if (data.pending) throw new Error('The search is taking too long. Please try again.');
     if (state.query !== q) return; // a newer search has taken over
     renderResults(data);
   } catch (err) {
