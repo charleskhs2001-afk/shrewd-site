@@ -288,8 +288,8 @@ function lockedCard(o) {
       <div class="retailer veiled" aria-hidden="true">Retailer name</div>
       <div class="trust">${o.tier === 'verified' ? 'Verified UK business' : 'Established UK retailer'}</div>
       <p class="saving">${money(o.saving)} less than the next shop. Unlock to see where.</p>
-      <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>Unlock for ${shortMoney(c.unlockPrice)}</button>
-      <button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or unlock everything, ${shortMoney(c.subscriptionPrice)} a month</button>
+      <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(c.unlockPrice)}`}</button>
+      ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or unlock everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
       ${off ? '<small>Payments are not connected yet.</small>' : ''}
     </li>`;
 }
@@ -517,6 +517,32 @@ async function search(query, { push = true, keepBase = false } = {}) {
 }
 
 // ---------- payments ----------
+// Before a real payment, the shopper agrees to the terms and to seeing the deal straight
+// away, which the law requires before the 14-day right to cancel can end.
+function agreeThen(kind, offerId) {
+  if (state.config.payments !== 'live') return checkout(kind, offerId);
+  const d = document.createElement('dialog');
+  d.className = 'agree';
+  d.innerHTML = `
+    <form method="dialog">
+      <h2>${kind === 'unlock' ? 'Before you unlock' : 'Before you join'}</h2>
+      <p>Shops can change their prices at any time. If the shop charges more than the price we showed, or has sold out, when you open the link within 24 hours, email us within 14 days and we will refund you in full.</p>
+      <label class="agree-tick"><input type="checkbox" required> I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a>. I want to see the deal straight away, and I understand that once it is shown I lose my 14-day right to cancel.</label>
+      <div class="agree-actions">
+        <button type="button" class="btn btn-ghost" value="cancel">Cancel</button>
+        <button type="submit" class="btn" value="ok">Continue to payment</button>
+      </div>
+    </form>`;
+  document.body.appendChild(d);
+  d.querySelector('[value="cancel"]').addEventListener('click', () => d.close('cancel'));
+  d.addEventListener('close', () => {
+    const ok = d.returnValue === 'ok';
+    d.remove();
+    if (ok) checkout(kind, offerId);
+  });
+  d.showModal();
+}
+
 async function checkout(kind, offerId) {
   try {
     const { url } = await api('/api/checkout', {
@@ -647,8 +673,8 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'listBackdrop') return closeList();
   const t = e.target.closest('button');
   if (!t) return;
-  if (t.dataset.unlock) return checkout('unlock', t.dataset.unlock);
-  if ('subscribe' in t.dataset) return checkout('subscription');
+  if (t.dataset.unlock) return agreeThen('unlock', t.dataset.unlock);
+  if ('subscribe' in t.dataset) return agreeThen('subscription');
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.addList) return toggleList(t.dataset.addList, t);
   if (t.dataset.shareGroup) return shareGroup(t.dataset.shareGroup);
@@ -749,7 +775,8 @@ window.addEventListener('popstate', () => {
   applyConfig();
 
   const paid = params.get('paid');
-  if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
+  if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
+  else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
   else if (paid === 'subscription') banner('Membership active. Every lowest price is now unlocked for you.');
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');

@@ -431,3 +431,11 @@ body.no-scroll { overflow: hidden; }
 @media (max-width: 380px) {
   #memberBtn { display: none; } /* membership is also offered on every locked price and in Pricing */
 }
+
+/* Agreement before a payment */
+dialog.agree { max-width: 460px; width: calc(100% - 32px); border: 0; border-radius: 14px; padding: 24px; background: var(--paper); color: var(--navy); }
+dialog.agree::backdrop { background: rgba(22, 36, 60, 0.55); }
+dialog.agree h2 { margin: 0 0 8px; }
+.agree-tick { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; font-size: 15px; }
+.agree-tick input { margin-top: 4px; flex: none; width: 18px; height: 18px; }
+.agree-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
