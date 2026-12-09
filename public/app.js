@@ -812,3 +812,15 @@ window.addEventListener('popstate', () => {
     search(q, { push: false, keepBase: Boolean(state.base) });
   }
 })();
+
+// Owner's secret way in: tap the star logo 5 times within 3 seconds.
+(() => {
+  let taps = [];
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.star')) return;
+    const now = Date.now();
+    taps = taps.filter((t) => now - t < 3000).concat(now);
+    if (taps.length >= 2) e.preventDefault(); // stay on the page while tapping
+    if (taps.length >= 5) { taps = []; location.href = '/owner.html'; }
+  }, true);
+})();
