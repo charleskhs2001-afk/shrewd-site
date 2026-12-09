@@ -248,6 +248,7 @@ function trustLine(o) {
     return `<div class="trust">Verified UK business <span class="trust-note">(${who}identity checked by Microsoft Advertising)</span></div>`;
   }
   if (o.tier === 'established') return '<div class="trust">Established UK retailer</div>';
+  if (o.tier === 'specialist') return '<div class="trust">Specialist shop <span class="trust-note">(not on our checked list: check the shop before buying)</span></div>';
   return '';
 }
 
@@ -296,7 +297,7 @@ function lockedCard(o) {
       <div class="price">${money(o.price)}</div>
       ${checkLine(o, '')}
       <div class="retailer veiled" aria-hidden="true">Retailer name</div>
-      <div class="trust">${o.tier === 'verified' ? 'Verified UK business' : 'Established UK retailer'}</div>
+      <div class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</div>
       <p class="saving">${money(o.saving)} less than the next shop. Unlock to see where.</p>
       <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(c.unlockPrice)}`}</button>
       ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or unlock everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
