@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { runSearch, searchUrl } from './lib/search.mjs';
 import { aiSearch } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
-import { verifyPrices } from './lib/verify.mjs';
+import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
@@ -70,7 +70,9 @@ const SECRET = loadSecret();
 
 const payments = createPayments({
   secretKey: env('STRIPE_SECRET_KEY'),
-  fake: env('DEV_FAKE_PAYMENTS') === '1',
+  // Until a Stripe key is added, Unlock reveals the price free of charge (no money is taken).
+  // Set FREE_UNLOCKS to 0 in Render to switch that off.
+  fake: env('DEV_FAKE_PAYMENTS') === '1' || (!env('STRIPE_SECRET_KEY') && env('FREE_UNLOCKS', '1') !== '0'),
   siteName: SITE_NAME,
   unlockPence: UNLOCK_PENCE,
   subscriptionPence: SUBSCRIPTION_PENCE,
@@ -151,7 +153,7 @@ function remember(key, result) {
 }
 
 function index(result) {
-  for (const g of result.groups) for (const o of g.offers) offerIndex.set(o.id, o);
+  for (const g of result.groups) for (const o of g.offers) { o.shownAt ||= result.checkedAt || result.fetchedAt; offerIndex.set(o.id, o); }
   if (offerIndex.size > 50000) {
     for (const k of [...offerIndex.keys()].slice(0, 10000)) offerIndex.delete(k);
   }
@@ -337,8 +339,9 @@ async function handleApi(req, res, url) {
     const access = await getAccess(req);
     return json(res, 200, {
       siteName: SITE_NAME,
-      payments: payments.enabled ? 'live' : payments.fake ? 'test' : 'off',
+      payments: payments.enabled ? 'live' : payments.fake ? (env('DEV_FAKE_PAYMENTS') === '1' ? 'test' : 'free') : 'off',
       unlockPrice: UNLOCK_PENCE / 100,
+      contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: SUBSCRIPTION_PENCE / 100,
       subscriber: access.subscriber,
       canManage: Boolean(access.subscriber && access.cookie.cust),
@@ -406,6 +409,19 @@ async function handleApi(req, res, url) {
       }
       offer = offerIndex.get(id);
       if (!offer) return json(res, 404, { error: 'That price has expired. Please search again.' });
+      // Check the price on the shop's own page once more before taking any money. If the
+      // shop now charges more than we showed, or has sold out, no payment is taken.
+      try {
+        const html = await Promise.race([fetchPage(offer.url), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]);
+        const live = chooseLivePrice(readShopPrice(html, offer.url), offer.price, offer.url);
+        if (live && live.inStock === false) {
+          return json(res, 409, { error: 'That shop has just sold out, so we have not taken a payment. Please search again for the latest prices.' });
+        }
+        if (live && live.price > offer.price + 0.009) {
+          return json(res, 409, { error: `That shop has just put its price up from £${offer.price.toFixed(2)} to £${live.price.toFixed(2)}, so we have not taken a payment. Please search again for the latest prices.` });
+        }
+        if (live) { offer.price = live.price; offer.check = 'confirmed'; offer.shownAt = Date.now(); }
+      } catch { /* the shop's page could not be read: the price promise covers this */ }
     }
     try {
       const session = await payments.createCheckout({
@@ -467,6 +483,14 @@ async function handleStatic(req, res, url) {
     let body = await readFile(file).catch(async (err) => {
       try { return Buffer.from((await readFile(file + '.b64', 'utf8')).replace(/\s+/g, ''), 'base64'); } catch { throw err; }
     });
+    // The legal pages carry the owner's details from the settings in Render, so they can be
+    // changed without editing code. Anything not set stays as a visible [placeholder].
+    if (rel === 'terms.html' || rel === 'privacy.html') {
+      const fill = { '[YOUR NAME OR BUSINESS NAME]': env('OWNER_NAME'), '[YOUR POSTAL ADDRESS]': env('OWNER_ADDRESS'), '[YOUR CONTACT EMAIL]': env('CONTACT_EMAIL'), '[DATE YOU PUBLISH]': env('LEGAL_UPDATED') };
+      let text = body.toString('utf8');
+      for (const [k, v] of Object.entries(fill)) if (v) text = text.split(k).join(v.replace(/[<>&"]/g, ''));
+      body = Buffer.from(text);
+    }
     // Link previews (TikTok, Instagram, WhatsApp) need full addresses, not "/og-image.png".
     if (rel === 'index.html') {
       body = Buffer.from(body.toString('utf8')
