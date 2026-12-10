@@ -374,8 +374,9 @@ function allowLookup(ip) {
 // Search allowances. Every search counts, including ones answered from the cache.
 // Free: FREE_PER_MONTH a month, at most FREE_PER_DAY in one day. Members: MEMBER_PER_MONTH.
 // The page asks for the same search several times while it runs; that counts once.
-const FREE_PER_MONTH = Number(env('FREE_SEARCHES_PER_MONTH', '5'));
-const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '2'));
+const GUEST_PER_MONTH = Number(env('GUEST_SEARCHES_PER_MONTH', '1')); // not logged in
+const FREE_PER_MONTH = Number(env('FREE_SEARCHES_PER_MONTH', '3')); // free account
+const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '3'));
 const MEMBER_PER_MONTH = Number(env('MEMBER_SEARCHES_PER_MONTH', '100'));
 const usage = new Map(); // "period:who" -> count
 // Free searches are counted for both the internet connection and the device (a
@@ -406,15 +407,15 @@ function allowanceState(req, access, now = new Date()) {
   const useAcct = acct && (!member || access.sub === acct.sub);
   const m = Math.max(useAcct ? ac.m : 0, ...whos.map((w) => usage.get(monthOf(w)) || 0));
   const d = Math.max(useAcct ? ac.d : 0, ...whos.map((w) => usage.get(dayOf(w)) || 0));
-  const perMonth = member ? MEMBER_PER_MONTH : FREE_PER_MONTH;
+  const perMonth = member ? MEMBER_PER_MONTH : acct ? FREE_PER_MONTH : GUEST_PER_MONTH;
   const left = member ? Math.max(0, perMonth - m) : Math.max(0, Math.min(perMonth - m, FREE_PER_DAY - d));
-  return { member, whos, monthOf, dayOf, m, d, useAcct, left, leftMonth: Math.max(0, perMonth - m), perMonth };
+  return { member, guest: !member && !acct, whos, monthOf, dayOf, m, d, useAcct, left, leftMonth: Math.max(0, perMonth - m), perMonth };
 }
 
 function allowanceView(req, access) {
   if (isOwner(access.cookie)) return null;
   const a = allowanceState(req, access);
-  return { member: a.member, left: a.left, leftThisMonth: a.leftMonth, perMonth: a.perMonth, perDay: a.member ? null : FREE_PER_DAY };
+  return { member: a.member, guest: a.guest, left: a.left, leftThisMonth: a.leftMonth, perMonth: a.perMonth, perDay: a.member ? null : FREE_PER_DAY };
 }
 
 async function useAllowance(req, access, searchKey) {
@@ -423,7 +424,7 @@ async function useAllowance(req, access, searchKey) {
   const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
   const seen = counted.get(`${first}|${searchKey}`);
   if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
-  if (a.m >= a.perMonth) return { ok: false, member: a.member, why: 'month' };
+  if (a.m >= a.perMonth) return { ok: false, member: a.member, guest: a.guest, why: 'month' };
   if (!a.member && a.d >= FREE_PER_DAY) return { ok: false, member: a.member, why: 'day' };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
@@ -524,6 +525,7 @@ async function handleApi(req, res, url) {
       subscriptionPrice: SUBSCRIPTION_PENCE / 100,
       freePerDay: FREE_PER_DAY,
       freePerMonth: FREE_PER_MONTH,
+      guestPerMonth: GUEST_PER_MONTH,
       memberPerMonth: MEMBER_PER_MONTH,
       subscriber: access.subscriber,
       owner: isOwner(access.cookie),
@@ -558,7 +560,10 @@ async function handleApi(req, res, url) {
       if (!allowed.ok) {
         return json(res, 429, {
           limit: true,
-          error: allowed.member
+          signup: Boolean(allowed.guest),
+          error: allowed.guest
+            ? `You have used your free search this month. Sign up free to get ${FREE_PER_MONTH} searches a month.`
+            : allowed.member
             ? `You have used your ${MEMBER_PER_MONTH} searches for this month. They reset on the 1st.`
             : allowed.why === 'day'
               ? `You have used your ${FREE_PER_DAY} free searches for today. Come back tomorrow, or become a member for ${MEMBER_PER_MONTH} searches a month.`

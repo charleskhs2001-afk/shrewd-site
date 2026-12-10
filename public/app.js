@@ -86,6 +86,7 @@ async function api(path, options) {
     const err = new Error(body.error || 'Something went wrong. Please try again.');
     err.status = res.status;
     err.limit = Boolean(body.limit);
+    err.signup = Boolean(body.signup);
     throw err;
   }
   return body;
@@ -558,6 +559,26 @@ function alsoAtHtml(data) {
 // A friendly panel for anything that stops a search. Running out of free searches gets
 // a clear way to carry on (membership); anything else gets a retry button.
 function problemHtml(q, err) {
+  if (err.limit && err.signup) {
+    const c0 = state.config || {};
+    const n = c0.freePerMonth || 3;
+    return `
+      <div class="problem problem-limit" role="alert">
+        <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg></div>
+        <p class="searching-label">Free search used</p>
+        <h2>Sign up free for ${n} searches a month</h2>
+        <p>${esc(err.message)}</p>
+        <ul class="problem-perks">
+          <li>${n} searches every month, free</li>
+          <li>Watch prices and keep your list on any device</li>
+          <li>Takes 10 seconds: just an email and password</li>
+        </ul>
+        <div class="problem-actions">
+          <a class="btn btn-light" href="/account.html#signup">Sign up free</a>
+          <a class="btn btn-ghost-light" href="/account.html">Log in</a>
+        </div>
+      </div>`;
+  }
   if (err.limit) {
     const c = state.config || {};
     const sub = c.subscriptionPrice ? shortMoney(c.subscriptionPrice) : '£5.99';
@@ -883,7 +904,7 @@ function renderAllowance(a) {
   const n = a.leftThisMonth;
   let text = `${n} search${n === 1 ? '' : 'es'} left this month`;
   if (!a.member && n > 0 && a.left < n) text += a.left === 0 ? ' (none left today)' : ` (${a.left} today)`;
-  if (!a.member && !(state.config && state.config.account)) text += '. Log in to keep your count on any device.';
+  if (!a.member && !(state.config && state.config.account)) text += `. Sign up free for ${(state.config && state.config.freePerMonth) || 3} a month.`;
   el.textContent = text;
   el.hidden = false;
 }
