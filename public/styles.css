@@ -105,7 +105,7 @@ h3 { font-family: var(--sans); font-weight: 600; font-size: 17px; color: var(--n
 .status small { display: block; font-family: var(--sans); font-size: 15px; margin-top: 6px; color: var(--ink-soft); }
 
 /* ---------- While searching ---------- */
-#results { scroll-margin-top: 76px; } /* clears the search bar that follows you down the page */
+#results { scroll-margin-top: 88px; } /* clears the search bar that follows you down the page */
 #results[aria-busy="true"] { min-height: 80vh; }
 .searching { margin-top: 32px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; max-width: 720px; margin-left: auto; margin-right: auto; }
 .searching h2 { margin: 2px 0 18px; overflow-wrap: anywhere; }
@@ -449,6 +449,61 @@ dialog.agree h2 { margin: 0 0 8px; }
 .owner-box .btn { margin-top: 18px; width: 100%; }
 .owner-msg { min-height: 1.5em; margin-top: 12px; }
 
-.also-at { margin: 24px 0; padding: 16px; border: 1px solid #ddd; border-radius: 10px; }
-.also-at ul { margin: 8px 0 0; padding-left: 18px; }
-.also-at li { margin: 6px 0; }
+.btn { min-height: 44px; }
+
+/* ---------- Also sold at ---------- */
+.also-at { margin: 28px auto; max-width: 1120px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 22px 10px; }
+.also-at h3 { font-family: var(--serif); font-weight: 500; font-size: 22px; margin: 0; }
+.also-at .muted { margin: 4px 0 12px; font-size: 14px; }
+.also-at ul { list-style: none; margin: 0; padding: 0; }
+.also-at li + li { border-top: 1px solid var(--line); }
+.also-link { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 10px 0; color: var(--navy); text-decoration: none; }
+.also-text { display: flex; flex-direction: column; min-width: 0; }
+.also-text strong { font-size: 16px; }
+.also-text span { color: var(--ink-soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.also-text em { font-style: normal; font-size: 12px; font-weight: 600; color: #8A5A00; }
+.also-go { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 600; color: var(--teal-ink); }
+.also-go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.also-link:hover .also-go { text-decoration: underline; }
+
+/* ---------- Problems: errors and running out of searches ---------- */
+.problem { margin: 32px auto 0; max-width: 640px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 32px 28px; text-align: center; }
+.problem h2 { font-family: var(--serif); font-weight: 500; font-size: 26px; font-size: clamp(24px, 4vw, 30px); line-height: 1.2; margin: 4px 0 12px; overflow-wrap: anywhere; }
+.problem p { margin: 0 auto 8px; max-width: 32em; }
+.problem-icon { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(62, 146, 172, 0.12); color: var(--teal-ink); }
+.problem-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.problem-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.problem-actions .btn { min-width: 160px; }
+.problem-limit { background: var(--navy); color: var(--corn); border-color: var(--navy); }
+.problem-limit .searching-label { color: var(--corn); opacity: 0.85; }
+.problem-limit h2 { color: var(--corn); }
+.problem-limit p { color: rgba(231, 211, 174, 0.9); }
+.problem-limit .problem-icon { background: rgba(231, 211, 174, 0.14); color: var(--corn); }
+.problem-limit .problem-icon svg { fill: currentColor; stroke: none; }
+.problem-perks { list-style: none; padding: 0; margin: 18px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.problem-perks li { border: 1px solid rgba(231, 211, 174, 0.4); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.searching .problem-actions { justify-content: flex-start; }
+@media (max-width: 480px) {
+  .problem { padding: 26px 18px; }
+  .problem-actions .btn { flex: 1 1 100%; }
+}
+
+/* ---------- Accounts ---------- */
+.account-link { color: var(--corn); text-decoration: none; font-weight: 600; }
+.account-link:hover { text-decoration: underline; }
+.allowance { margin: 10px 0 0; font-size: 14px; opacity: 0.9; }
+.account-tabs { display: flex; gap: 8px; margin: 18px 0 4px; }
+.account-tabs .btn { flex: 1; margin-top: 0; }
+.account-note { font-size: 14px; color: var(--muted, #555); }
+.danger-zone { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line-strong); }
+
+/* Popular searches and watched prices */
+.popular { margin-top: .4rem; }
+.watch-box { margin-top: 1.6rem; }
+.watch-list { list-style: none; padding: 0; margin: .6rem 0 0; }
+.watch-list li { padding: .7rem 0; border-top: 1px solid rgba(22, 36, 60, .12); display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline; }
+.watch-list li a { font-weight: 600; flex: 1 1 14rem; }
+.watch-price { font-weight: 700; }
+.watch-down { color: #1d7a46; font-weight: 600; }
+.watch-up { color: #a1352b; font-weight: 600; }
+.watch-list small { color: #5b6475; }

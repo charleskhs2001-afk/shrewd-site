@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Your account | Shrewd</title>
+  <meta name="theme-color" content="#16243C">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="cover festive">
+    <div class="bar wrap">
+      <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg><span>Shrewd</span></a>
+      <a class="btn btn-light" href="/">Back to search</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="owner-box">
+      <h1>Your account</h1>
+
+      <div id="loggedIn" hidden>
+        <p>You are logged in as <strong id="who"></strong>.</p>
+        <p id="left"></p>
+        <a class="btn" href="/">Go to search</a>
+        <button type="button" class="btn btn-ghost" id="logout">Log out</button>
+
+        <div class="watch-box">
+          <h2>Prices you are watching</h2>
+          <p class="account-note">The last price we saw for each item. It updates whenever the item is searched again; we do not send emails. Tap an item to search for today's prices.</p>
+          <ul id="watchList" class="watch-list"></ul>
+        </div>
+
+        <div class="danger-zone">
+          <h2>Delete my account</h2>
+          <p class="account-note">This deletes your email, password and search counts from Shrewd straight away. It does not cancel a membership: if you are a member, use “Manage membership” on the home page to cancel it first.</p>
+          <form id="deleteForm">
+            <label for="dp">Type your password to confirm</label>
+            <input id="dp" type="password" autocomplete="current-password" required>
+            <button class="btn btn-ghost" type="submit">Delete my account</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="loggedOut" hidden>
+        <p>An account keeps your search allowance and membership with you on any device: phone, laptop or school computer.</p>
+        <div class="account-tabs" role="tablist">
+          <button type="button" class="btn" id="tabLogin" role="tab">Log in</button>
+          <button type="button" class="btn btn-ghost" id="tabSignup" role="tab">Sign up</button>
+        </div>
+        <form id="authForm">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" maxlength="254" required>
+          <label for="pw">Password</label>
+          <input id="pw" type="password" autocomplete="current-password" minlength="8" maxlength="200" required>
+          <button class="btn" type="submit" id="submit">Log in</button>
+        </form>
+        <p class="account-note">We do not send emails, so we do not check your address and cannot reset a forgotten password. Please use a password you will remember (at least 8 characters). See our <a href="/privacy.html">privacy notice</a>.</p>
+      </div>
+
+      <p class="owner-msg" id="msg" role="status"></p>
+    </div>
+  </main>
+  <script>
+    // Written in plain older JavaScript so it works on school Chromebooks and old phones.
+    (function () {
+      function $(s) { return document.querySelector(s); }
+      var mode = 'login';
+
+      function post(path, body, done) {
+        var x = new XMLHttpRequest();
+        x.open('POST', path);
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          var d = {};
+          try { d = JSON.parse(x.responseText); } catch (e) {}
+          done(x.status >= 200 && x.status < 300, d);
+        };
+        x.onerror = function () { done(false, { error: 'Could not reach the site. Please try again.' }); };
+        x.send(JSON.stringify(body || {}));
+      }
+
+      function setMode(m) {
+        mode = m;
+        $('#tabLogin').className = m === 'login' ? 'btn' : 'btn btn-ghost';
+        $('#tabSignup').className = m === 'signup' ? 'btn' : 'btn btn-ghost';
+        $('#submit').textContent = m === 'login' ? 'Log in' : 'Create account';
+        $('#pw').setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
+        $('#msg').textContent = '';
+      }
+
+      function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+      function pounds(n) { return '\u00a3' + Number(n).toFixed(2); }
+      function day(t) { return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; }
+
+      function loadWatch() {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/account/watch');
+        x.onload = function () {
+          var d = {};
+          try { d = JSON.parse(x.responseText); } catch (e) {}
+          var list = d.watching || [];
+          var html = '';
+          for (var i = 0; i < list.length; i++) {
+            var w = list[i];
+            var change = '';
+            if (typeof w.was === 'number' && w.was !== w.price) {
+              change = w.price < w.was
+                ? ' <span class="watch-down">down ' + pounds(w.was - w.price) + '</span>'
+                : ' <span class="watch-up">up ' + pounds(w.price - w.was) + '</span>';
+            }
+            html += '<li><a href="/?q=' + encodeURIComponent(w.q) + '">' + esc(w.label) + '</a>' +
+              '<span class="watch-price">' + pounds(w.price) + change + '</span>' +
+              '<small>Last seen ' + esc(day(w.seen)) + '</small>' +
+              ' <button type="button" class="text-link" data-unwatch="' + i + '">Stop watching</button></li>';
+          }
+          $('#watchList').innerHTML = html || '<li class="muted">Nothing yet. On any search result, tap \u201cWatch price\u201d.</li>';
+          $('#watchList').onclick = function (e) {
+            var b = e.target;
+            if (!b || !b.getAttribute || b.getAttribute('data-unwatch') === null) return;
+            var w = list[Number(b.getAttribute('data-unwatch'))];
+            if (w) post('/api/account/unwatch', { q: w.q, key: w.key }, function () { loadWatch(); });
+          };
+        };
+        x.send();
+      }
+
+      function load() {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/config');
+        x.onload = function () {
+          var c = {};
+          try { c = JSON.parse(x.responseText); } catch (e) {}
+          var acct = c.account;
+          $('#loggedIn').hidden = !acct;
+          $('#loggedOut').hidden = Boolean(acct);
+          if (acct) {
+            $('#who').textContent = acct.email;
+            loadWatch();
+            var a = c.allowance;
+            $('#left').textContent = c.owner ? 'Owner: no search limit.'
+              : a ? (a.leftThisMonth + ' search' + (a.leftThisMonth === 1 ? '' : 'es') + ' left this month' + (a.member ? ' (member).' : '.'))
+              : '';
+          }
+        };
+        x.send();
+      }
+
+      $('#tabLogin').onclick = function () { setMode('login'); };
+      $('#tabSignup').onclick = function () { setMode('signup'); };
+      if (location.hash === '#signup') setMode('signup');
+
+      $('#authForm').onsubmit = function (e) {
+        e.preventDefault();
+        $('#msg').textContent = 'Checking…';
+        post('/api/account/' + mode, { email: $('#email').value, password: $('#pw').value }, function (ok, d) {
+          if (!ok) { $('#msg').textContent = d.error || 'That did not work. Please try again.'; return; }
+          $('#pw').value = '';
+          $('#msg').textContent = mode === 'signup' ? 'Account created. You are logged in.' : 'Logged in.';
+          load();
+        });
+      };
+
+      $('#logout').onclick = function () {
+        post('/api/account/logout', {}, function () { $('#msg').textContent = 'Logged out.'; load(); });
+      };
+
+      $('#deleteForm').onsubmit = function (e) {
+        e.preventDefault();
+        if (!window.confirm('Delete your account for good? This cannot be undone.')) return;
+        post('/api/account/delete', { password: $('#dp').value }, function (ok, d) {
+          $('#dp').value = '';
+          if (!ok) { $('#msg').textContent = d.error || 'That did not work. Please try again.'; return; }
+          $('#msg').textContent = d.hadMembership
+            ? 'Your account has been deleted. If you have not already, cancel your membership through Stripe (the link is in your payment receipt email).'
+            : 'Your account has been deleted.';
+          load();
+        });
+      };
+
+      load();
+    })();
+  </script>
+</body>
+</html>

@@ -17,6 +17,9 @@ import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
 import { RETAILERS } from './lib/retailers.mjs';
+import { createStore } from './lib/store.mjs';
+import { createAccounts } from './lib/accounts.mjs';
+import { createPopular, cleanQuery } from './lib/popular.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -67,6 +70,15 @@ function loadSecret() {
   return s;
 }
 const SECRET = loadSecret();
+
+// User accounts (see lib/store.mjs: without UPSTASH_REDIS_REST_URL/TOKEN or STORE_FILE on a
+// lasting disk, accounts are kept in data/store.json and lost on every Render redeploy).
+const store = createStore(process.env, DATA);
+const accounts = createAccounts(store);
+const popular = createPopular();
+if ((process.env.NODE_ENV === 'production' || env('RENDER')) && !store.persistent) {
+  console.warn('Warning: accounts are stored on this server\'s disk and will be lost on the next deploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep them.');
+}
 
 const payments = createPayments({
   secretKey: env('STRIPE_SECRET_KEY'),
@@ -196,7 +208,8 @@ async function getSearch(query) {
       result.query = query.trim().slice(0, 120);
       // An empty result is often a one-off bad response from the source: never keep it,
       // or every visitor sees "nothing found" for that search until the cache expires.
-      if (!result.groups?.length) {
+      // (Shops found without readable prices are a real answer, and are kept.)
+      if (!result.groups?.length && !result.alsoAt?.length) {
         console.warn('search empty:', key, 'listings seen:', result.listingsSeen);
         return result;
       }
@@ -230,7 +243,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null };
   } catch {
     return { s: [] };
   }
@@ -276,9 +289,35 @@ async function getAccess(req) {
   for (const s of sessions) {
     if (s?.paid && s.kind === 'unlock') unlocks.push(payments.snapshot(s));
   }
-  const subscriber = isOwner(cookie) || await payments.subscriptionActive(cookie.sub);
-  return { cookie, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
+  // A deleted account (or a store wiped by a redeploy) simply means "logged out".
+  const account = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+  // Membership comes from the account (any device) or from this browser's cookie.
+  let sub = null;
+  if (account?.sub && await payments.subscriptionActive(account.sub)) sub = account.sub;
+  else if (await payments.subscriptionActive(cookie.sub)) sub = cookie.sub;
+  const subscriber = isOwner(cookie) || Boolean(sub);
+  const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
+  return { cookie, account, sub, cust, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
+
+// Rate limits for account log in and sign up, per 15 minutes: 30 tries per internet
+// connection (a whole school class shares one), and 8 wrong passwords per email address
+// (so one account cannot be guessed at from many connections).
+const accountTries = new Map();
+function accountAttemptAllowed(key, max = 30, add = 1) {
+  const now = Date.now();
+  let t = accountTries.get(key);
+  if (!t || now - t.since > 15 * 60 * 1000) { t = { n: 0, since: now }; accountTries.set(key, t); }
+  if (accountTries.size > 20000) accountTries.clear();
+  t.n += add;
+  return t.n <= max;
+}
+const emailTriesKey = (e) => `e:${String(e || '').trim().toLowerCase().slice(0, 254)}`;
+const emailLocked = (e) => !accountAttemptAllowed(emailTriesKey(e), 8, 0);
+const accountView = (a) => (a ? { email: a.email } : null);
+// What the browser sees of a watched item: never the shop, so the paywall still holds.
+const watchView = (w) => ({ q: w.q, key: w.key, label: w.label, price: w.price, was: typeof w.was === 'number' ? w.was : null, seen: w.seen || null });
+const popularSearches = (n) => popular.list(n, (k) => fresh(memory.get(k)));
 
 // ---------- small helpers ----------
 const TYPES = {
@@ -348,26 +387,55 @@ function deviceId(req) {
 }
 const newDeviceCookie = () => `shrewd_dev=${crypto.randomBytes(16).toString('hex')}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`;
 const counted = new Map(); // "who|search" -> time, so repeat requests for one search count once
-function useAllowance(req, access, searchKey) {
-  if (isOwner(access.cookie)) return { ok: true };
-  const now = new Date();
-  const member = Boolean(access.subscriber && access.cookie.sub);
+
+// Who a search is counted against, and how many they have used.
+//  - Members (account or this browser): their subscription (and account), MEMBER_PER_MONTH.
+//  - Logged-in free accounts: the account AND this device/connection, taking the higher
+//    count, so making extra accounts on one device does not give extra free searches,
+//    while the account's count follows the person to a new device.
+//  - Logged out: the internet connection and the device cookie, as before.
+function allowanceState(req, access, now = new Date()) {
+  const member = Boolean(access.subscriber && access.sub);
+  const acct = access.account;
   const dev = deviceId(req);
-  const whos = member ? [`m:${access.cookie.sub}`] : [`f:${clientIp(req)}`, ...(dev ? [`d:${dev}`] : [])];
-  const seen = counted.get(`${whos[0]}|${searchKey}`);
-  if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
+  const whos = member ? [`m:${access.sub}`] : [`f:${clientIp(req)}`, ...(dev ? [`d:${dev}`] : [])];
   const monthOf = (w) => `${now.toISOString().slice(0, 7)}:${w}`;
   const dayOf = (w) => `${now.toISOString().slice(0, 10)}:${w}`;
-  const m = Math.max(...whos.map((w) => usage.get(monthOf(w)) || 0));
-  const d = Math.max(...whos.map((w) => usage.get(dayOf(w)) || 0));
-  if (member ? m >= MEMBER_PER_MONTH : m >= FREE_PER_MONTH) return { ok: false, member, why: 'month' };
-  if (!member && d >= FREE_PER_DAY) return { ok: false, member, why: 'day' };
+  const ac = acct ? accounts.counts(acct, now) : { m: 0, d: 0 };
+  // A member's account count only matters if they are a member through that account.
+  const useAcct = acct && (!member || access.sub === acct.sub);
+  const m = Math.max(useAcct ? ac.m : 0, ...whos.map((w) => usage.get(monthOf(w)) || 0));
+  const d = Math.max(useAcct ? ac.d : 0, ...whos.map((w) => usage.get(dayOf(w)) || 0));
+  const perMonth = member ? MEMBER_PER_MONTH : FREE_PER_MONTH;
+  const left = member ? Math.max(0, perMonth - m) : Math.max(0, Math.min(perMonth - m, FREE_PER_DAY - d));
+  return { member, whos, monthOf, dayOf, m, d, useAcct, left, leftMonth: Math.max(0, perMonth - m), perMonth };
+}
+
+function allowanceView(req, access) {
+  if (isOwner(access.cookie)) return null;
+  const a = allowanceState(req, access);
+  return { member: a.member, left: a.left, leftThisMonth: a.leftMonth, perMonth: a.perMonth, perDay: a.member ? null : FREE_PER_DAY };
+}
+
+async function useAllowance(req, access, searchKey) {
+  if (isOwner(access.cookie)) return { ok: true };
+  const a = allowanceState(req, access);
+  const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
+  const seen = counted.get(`${first}|${searchKey}`);
+  if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
+  if (a.m >= a.perMonth) return { ok: false, member: a.member, why: 'month' };
+  if (!a.member && a.d >= FREE_PER_DAY) return { ok: false, member: a.member, why: 'day' };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
-  for (const w of whos) {
-    usage.set(monthOf(w), (usage.get(monthOf(w)) || 0) + 1);
-    usage.set(dayOf(w), (usage.get(dayOf(w)) || 0) + 1);
+  for (const w of a.whos) {
+    usage.set(a.monthOf(w), (usage.get(a.monthOf(w)) || 0) + 1);
+    usage.set(a.dayOf(w), (usage.get(a.dayOf(w)) || 0) + 1);
     counted.set(`${w}|${searchKey}`, Date.now());
+  }
+  if (a.useAcct) {
+    counted.set(`a:${access.account.id}|${searchKey}`, Date.now());
+    // If the store is unreachable, still allow the search; the device count still applies.
+    await accounts.addSearch(access.account).catch((err) => console.error('account count failed:', err.message));
   }
   return { ok: true };
 }
@@ -403,6 +471,48 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // Searches several different visitors have made recently, for the home page chips.
+  // Only searches whose results are still cached are listed, so tapping one is free.
+  if (route === 'GET /api/popular') {
+    return json(res, 200, { searches: popularSearches(8) }, { 'Cache-Control': 'public, max-age=300' });
+  }
+
+  // ---------- "Watch this price" (logged-in accounts only, nothing re-searched) ----------
+  if (route === 'GET /api/account/watch' || route === 'POST /api/account/watch' || route === 'POST /api/account/unwatch') {
+    const cookie = readAccessCookie(req);
+    const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+    if (!acct) return json(res, 401, { error: 'Log in or create a free account to watch prices.', login: true });
+    if (route === 'GET /api/account/watch') {
+      // Refresh each item from the cache if anyone has searched it since. Free: no lookups.
+      let changed = false;
+      const list = [];
+      for (const w of accounts.watching(acct)) {
+        const item = { ...w };
+        const r = memory.get(normalise(item.q));
+        const g = r && r.fetchedAt > (item.seen || 0) && r.groups?.find((x) => x.key === item.key);
+        if (g && typeof g.from === 'number') {
+          if (Math.abs(g.from - item.price) >= 0.01) item.was = item.price;
+          item.price = g.from;
+          item.seen = r.fetchedAt;
+          changed = true;
+        }
+        list.push(item);
+      }
+      if (changed) await accounts.saveWatching(acct, list).catch(() => {});
+      return json(res, 200, { watching: list.map(watchView) });
+    }
+    const body = await readBody(req).catch(() => null);
+    const q = String(body?.q || '').trim().slice(0, 120), gkey = String(body?.key || '').slice(0, 200);
+    if (route === 'POST /api/account/unwatch') return json(res, 200, { watching: (await accounts.unwatch(acct, q, gkey)).map(watchView) });
+    if (q.length < 2 || !gkey) return json(res, 400, { error: 'Bad request.' });
+    // Price and name come from our own cached results, never from the browser.
+    const r = await readCache(normalise(q));
+    const g = r?.groups?.find((x) => x.key === gkey);
+    if (!g || typeof g.from !== 'number') return json(res, 404, { error: 'That price has expired. Please search again.' });
+    const list = await accounts.watch(acct, { q: r.query || q, key: gkey, label: String(g.label || q).slice(0, 160), price: g.from, seen: r.fetchedAt, added: Date.now() });
+    return json(res, 200, { ok: true, watching: list.map(watchView) });
+  }
+
   if (route === 'GET /api/config' && !deviceId(req)) res.setHeader('Set-Cookie', newDeviceCookie());
   if (route === 'GET /api/config') {
     const access = await getAccess(req);
@@ -417,7 +527,9 @@ async function handleApi(req, res, url) {
       memberPerMonth: MEMBER_PER_MONTH,
       subscriber: access.subscriber,
       owner: isOwner(access.cookie),
-      canManage: Boolean(access.subscriber && access.cookie.cust),
+      canManage: Boolean(access.subscriber && access.cust),
+      account: accountView(access.account),
+      allowance: allowanceView(req, access),
       unlocks: access.unlocks,
       retailerCount: RETAILERS.length,
       verifiedSellers: ALLOW_VERIFIED_UK,
@@ -442,7 +554,7 @@ async function handleApi(req, res, url) {
       return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
     }
     {
-      const allowed = useAllowance(req, await getAccess(req), key);
+      const allowed = await useAllowance(req, await getAccess(req), key);
       if (!allowed.ok) {
         return json(res, 429, {
           limit: true,
@@ -464,7 +576,8 @@ async function handleApi(req, res, url) {
         : await job;
       if (!result) return json(res, 202, { pending: true });
       const access = await getAccess(req);
-      return json(res, 200, present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS }));
+      if (result.groups?.length) popular.record(key, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
+      return json(res, 200, { ...present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS }), allowance: allowanceView(req, access) });
     } catch (err) {
       console.error('search failed:', q, err.message);
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.', detail: String(err.message).slice(0, 300) });
@@ -547,6 +660,9 @@ async function handleApi(req, res, url) {
     if (session.kind === 'subscription') {
       cookie.sub = session.subscription;
       cookie.cust = session.customer;
+      // Logged in: keep the membership on the account too, so it works on any device.
+      const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+      if (acct) await accounts.linkSubscription(acct, session.subscription, session.customer).catch((err) => console.error('link membership failed:', err.message));
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
     }
@@ -573,9 +689,9 @@ async function handleApi(req, res, url) {
   }
 
   if (route === 'POST /api/portal') {
-    const cookie = readAccessCookie(req);
+    const access = await getAccess(req);
     try {
-      const to = await payments.portalUrl(cookie.cust, PUBLIC_URL + '/');
+      const to = await payments.portalUrl(access.cust, PUBLIC_URL + '/');
       return to ? json(res, 200, { url: to }) : json(res, 404, { error: 'No membership found on this device.' });
     } catch (err) {
       console.error('portal failed:', err.message);
@@ -583,10 +699,68 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // ---------- user accounts ----------
+  if (route === 'POST /api/account/signup' || route === 'POST /api/account/login') {
+    if (!accountAttemptAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+    const body = await readBody(req).catch(() => null);
+    if (!body) return json(res, 400, { error: 'Bad request.' });
+    const isLogin = route.endsWith('login');
+    if (isLogin && emailLocked(body.email)) return json(res, 429, { error: 'Too many wrong passwords for this email. Please wait 15 minutes and try again.' });
+    let r;
+    try {
+      r = !isLogin ? await accounts.signup(body.email, body.password) : await accounts.login(body.email, body.password);
+    } catch (err) {
+      console.error('account store failed:', err.message);
+      return json(res, 503, { error: 'Accounts are not available just now. Please try again shortly.' });
+    }
+    if (r.error && isLogin) accountAttemptAllowed(emailTriesKey(body.email), 8);
+    if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error });
+    const cookie = readAccessCookie(req);
+    // Membership bought on this device before logging in moves onto the account.
+    if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
+      await accounts.linkSubscription(r.account, cookie.sub, cookie.cust).catch(() => {});
+    }
+    cookie.uid = r.account.id;
+    return json(res, 200, { ok: true, account: accountView(r.account) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  if (route === 'POST /api/account/logout') {
+    const cookie = readAccessCookie(req);
+    delete cookie.uid;
+    // Membership that came from the account stays with the account, not this browser.
+    const acct = (await getAccess(req)).account;
+    if (acct && acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; }
+    return json(res, 200, { ok: true }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  if (route === 'POST /api/account/delete') {
+    if (!accountAttemptAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+    const body = await readBody(req).catch(() => null);
+    const cookie = readAccessCookie(req);
+    const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+    if (!acct) return json(res, 401, { error: 'Please log in first.' });
+    if (emailLocked(acct.email)) return json(res, 429, { error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
+    const { account } = await accounts.login(acct.email, String(body?.password || ''));
+    if (!account) { accountAttemptAllowed(emailTriesKey(acct.email), 8); return json(res, 401, { error: 'That password is not right.' }); }
+    await accounts.remove(acct);
+    delete cookie.uid;
+    if (acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; }
+    return json(res, 200, { ok: true, hadMembership: Boolean(acct.sub) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
   return json(res, 404, { error: 'Not found.' });
 }
 
 async function handleStatic(req, res, url) {
+  if (url.pathname === '/robots.txt') {
+    return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /owner.html\nDisallow: /check.html\nDisallow: /account.html\n\nSitemap: ${PUBLIC_URL}/sitemap.xml\n`, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'public, max-age=3600' });
+  }
+  if (url.pathname === '/sitemap.xml') {
+    const xmlEsc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const urls = [`${PUBLIC_URL}/`, ...popularSearches(30).map((q) => `${PUBLIC_URL}/?q=${encodeURIComponent(q)}`), `${PUBLIC_URL}/terms.html`, `${PUBLIC_URL}/privacy.html`];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${xmlEsc(u)}</loc></url>`).join('\n')}\n</urlset>\n`;
+    return send(res, 200, xml, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  }
   if (url.pathname === '/ads.txt') {
     return env('ADS_TXT') ? send(res, 200, env('ADS_TXT') + '\n', { 'Content-Type': TYPES['.txt'] }) : send(res, 404, 'not found');
   }
@@ -610,9 +784,7 @@ async function handleStatic(req, res, url) {
     }
     // Link previews (TikTok, Instagram, WhatsApp) need full addresses, not "/og-image.png".
     if (rel === 'index.html') {
-      body = Buffer.from(body.toString('utf8')
-        .replace('content="/og-image.png"', `content="${PUBLIC_URL}/og-image.png"`)
-        .replace('<meta property="og:type"', `<meta property="og:url" content="${PUBLIC_URL}/">\n  <meta property="og:type"`));
+      body = Buffer.from(indexHtml(body.toString('utf8'), url));
     }
     return send(res, 200, body, {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
@@ -621,6 +793,29 @@ async function handleStatic(req, res, url) {
   } catch {
     return send(res, 404, 'not found');
   }
+}
+
+// The home page, with full addresses for link previews, and for a shared search link
+// (/?q=...) a title and description naming that search, so it looks right when pasted.
+function indexHtml(html, url) {
+  const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const q = cleanQuery(url.searchParams.get('q'));
+  const page = q ? `${PUBLIC_URL}/?q=${encodeURIComponent(q)}` : `${PUBLIC_URL}/`;
+  html = html.split('__ORIGIN__').join(PUBLIC_URL)
+    .split('content="/og-image.png"').join(`content="${PUBLIC_URL}/og-image.png"`)
+    .replace('<meta property="og:type"', `<meta property="og:url" content="${attr(page)}">\n  <link rel="canonical" href="${attr(page)}">\n  <meta property="og:type"`);
+  if (q) {
+    const title = `${q}: lowest UK prices compared | ${SITE_NAME}`;
+    const desc = `See which trusted UK shop sells ${q} for the least, with prices checked on the shop's own website. Free to search on ${SITE_NAME}.`;
+    html = html
+      .replace(/<title>[^<]*<\/title>/, `<title>${attr(title)}</title>`)
+      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(desc)}`)
+      .replace(/(<meta property="og:title" content=")[^"]*/, `$1${attr(title)}`)
+      .replace(/(<meta property="og:description" content=")[^"]*/, `$1${attr(desc)}`)
+      .replace(/(<meta name="twitter:title" content=")[^"]*/, `$1${attr(title)}`)
+      .replace(/(<meta name="twitter:description" content=")[^"]*/, `$1${attr(desc)}`);
+  }
+  return html;
 }
 
 const server = http.createServer(async (req, res) => {

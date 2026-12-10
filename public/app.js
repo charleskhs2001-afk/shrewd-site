@@ -31,6 +31,44 @@ function renderRecent() {
     : '';
 }
 
+// ---------- popular searches (made by several different people; free to show) ----------
+function renderPopular(list) {
+  const el = $('#popular');
+  if (!el) return;
+  const mine = readRecent().map((q) => q.toLowerCase());
+  const show = (list || []).filter((q) => mine.indexOf(q) < 0).slice(0, 6);
+  el.hidden = !show.length;
+  el.innerHTML = show.length
+    ? `<span>Popular now:</span> ${show.map((q) => `<button type="button" class="chip chip-light" data-search="${esc(q)}">${esc(q)}</button>`).join(' ')}`
+    : '';
+}
+function loadPopular() {
+  fetch('/api/popular').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) renderPopular(d.searches); }).catch(() => {});
+}
+
+// ---------- watch this price (needs a free account; no emails, nothing re-searched) ----------
+async function watchPrice(key, btn) {
+  if (!state.config || !state.config.account) {
+    toast('Create a free account to watch prices.');
+    setTimeout(() => { location.href = '/account.html#signup'; }, 1200);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/account/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: state.query, key }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(d.error || 'That did not work. Please try again.'); return; }
+    btn.classList.add('is-on');
+    btn.setAttribute('aria-pressed', 'true');
+    btn.querySelector('span').textContent = 'Watching';
+    toast('Watching. See it any time on your account page.');
+  } catch {
+    toast('That did not work. Please try again.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function api(path, options) {
   let res;
   for (let tryNo = 0; ; tryNo++) {
@@ -44,7 +82,12 @@ async function api(path, options) {
     }
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || 'Something went wrong. Please try again.');
+  if (!res.ok) {
+    const err = new Error(body.error || 'Something went wrong. Please try again.');
+    err.status = res.status;
+    err.limit = Boolean(body.limit);
+    throw err;
+  }
   return body;
 }
 
@@ -327,6 +370,10 @@ function groupHtml(g, maxPrice) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>
             <span>${saved ? 'On your list' : 'Add to list'}</span>
           </button>
+          <button type="button" class="pill-btn" data-watch="${esc(g.key)}" aria-pressed="false" title="Keep this price on your account page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Watch price</span>
+          </button>
           <button type="button" class="pill-btn" data-share-group="${esc(g.key)}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5v6.5a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-6.5"/></svg>
             <span>Share</span>
@@ -405,13 +452,71 @@ function checkedSummary(data) {
 // Shops that have the item but whose price we could not read: plain links, no comparison.
 function alsoAtHtml(data) {
   if (!data.alsoAt || !data.alsoAt.length) return '';
-  return `<div class="also-at"><h3>Also sold at</h3><p class="muted">We found it at these shops but could not read their price. Check it on their site.</p><ul>${data.alsoAt.map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.retailer)}</a> <span class="muted">${esc(o.title)}</span>${o.tier === 'specialist' ? ' <span class="trust-note">(specialist shop: check before buying)</span>' : ''}</li>`).join('')}</ul></div>`;
+  const items = data.alsoAt.map((o) => `
+      <li>
+        <a class="also-link" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">
+          <span class="also-text"><strong>${esc(o.retailer)}</strong><span>${esc(o.title)}</span>${o.tier === 'specialist' ? '<em>Specialist shop: check before buying</em>' : ''}</span>
+          <span class="also-go">Check price<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+        </a>
+      </li>`).join('');
+  return `<section class="also-at" aria-labelledby="alsoTitle"><h3 id="alsoTitle">Also sold at</h3><p class="muted">We found it at these shops but could not read their price, so they are not in the comparison. Check the price on their site.</p><ul>${items}</ul></section>`;
+}
+
+// A friendly panel for anything that stops a search. Running out of free searches gets
+// a clear way to carry on (membership); anything else gets a retry button.
+function problemHtml(q, err) {
+  if (err.limit) {
+    const c = state.config || {};
+    const sub = c.subscriptionPrice ? shortMoney(c.subscriptionPrice) : '£5.99';
+    return `
+      <div class="problem problem-limit" role="alert">
+        <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg></div>
+        <p class="searching-label">Free searches used up</p>
+        <h2>Keep finding the lowest prices</h2>
+        <p>${esc(err.message)}</p>
+        <ul class="problem-perks">
+          <li>100 searches a month</li>
+          <li>Every cheapest shop unlocked</li>
+          <li>${esc(sub)} a month, cancel at any time</li>
+        </ul>
+        <div class="problem-actions">
+          <button type="button" class="btn btn-light" data-subscribe>Become a member</button>
+          <a class="btn btn-ghost-light" href="#plans">Compare plans</a>
+          ${c.account ? '' : '<a class="btn btn-ghost-light" href="/account.html">Log in</a>'}
+        </div>
+      </div>`;
+  }
+  const offline = err.status === undefined && /internet/i.test(err.message);
+  return `
+    <div class="problem" role="alert">
+      <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg></div>
+      <p class="searching-label">Search did not finish</p>
+      <h2>Sorry, we could not finish “${esc(q)}”</h2>
+      <p>${esc(err.message)}</p>
+      <p class="muted">${offline ? 'Check your connection, then try again.' : 'This is usually a brief hiccup. Please try again in a moment.'}</p>
+      <div class="problem-actions">
+        <button type="button" class="btn" data-search="${esc(q)}">Try again</button>
+      </div>
+    </div>`;
 }
 
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
   state.view = { sort: 'match', maxPrice: '' };
+  if (!data.groups.length && data.alsoAt && data.alsoAt.length) {
+    // Shops have it, but none showed a price we could read: show where to look.
+    var n = data.alsoAt.length;
+    el.innerHTML = `
+      <div class="searching">
+        <p class="searching-label">Search finished: found at ${n} ${n === 1 ? 'shop' : 'shops'}, no prices to compare</p>
+        <h2>“${esc(data.query)}”</h2>
+        <p>We found it at the trusted shops below, but they did not show a price we could check, so we cannot say which is cheapest. Their links open the product on their own site.</p>
+      </div>
+      ${alsoAtHtml(data)}
+      ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
+    return;
+  }
   if (!data.groups.length) {
     el.innerHTML = `
       <div class="searching">
@@ -419,6 +524,7 @@ function renderResults(data) {
         <h2>“${esc(data.query)}”</h2>
         <p>We looked at ${data.listingsSeen} listings, but none matching what you typed came from a seller we trust. Rather than send you to a marketplace or an unknown shop, we show nothing.</p>
         <p class="muted">Try the brand and product name without extra words, or check the spelling.</p>
+        <div class="problem-actions"><button type="button" class="btn" data-focus-search>Search again</button></div>
       </div>
       ${alsoAtHtml(data)}
       ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
@@ -526,15 +632,10 @@ async function search(query, { push = true, keepBase = false } = {}) {
     if (data.pending) throw new Error('The search is taking too long. Please try again.');
     if (state.query !== q) return; // a newer search has taken over
     renderResults(data);
+    if ('allowance' in data) renderAllowance(data.allowance);
   } catch (err) {
     if (state.query !== q) return;
-    el.innerHTML = `
-      <div class="searching">
-        <p class="searching-label">Search did not finish</p>
-        <h2>“${esc(q)}”</h2>
-        <p>${esc(err.message)}</p>
-        <button type="button" class="btn" data-search="${esc(q)}">Try again</button>
-      </div>`;
+    el.innerHTML = problemHtml(q, err);
   }
   stepTimers.forEach(clearTimeout);
   el.removeAttribute('aria-busy');
@@ -672,8 +773,25 @@ function applyConfig() {
     if (c.subscriber) { b.textContent = 'You are a member'; b.disabled = true; }
     else if (c.payments === 'off') { b.disabled = true; b.title = 'Payments are not connected yet.'; }
   }
+  const acct = $('#accountLink');
+  if (acct) acct.textContent = c.account ? 'Your account' : 'Log in / Sign up';
+  renderAllowance(c.allowance);
   renderDeals();
   fillAds();
+}
+
+// "3 searches left this month", under the search box. Owners have no limit, so nothing shows.
+function renderAllowance(a) {
+  const el = $('#allowance');
+  if (!el) return;
+  if (state.config) state.config.allowance = a;
+  if (!a) { el.hidden = true; return; }
+  const n = a.leftThisMonth;
+  let text = `${n} search${n === 1 ? '' : 'es'} left this month`;
+  if (!a.member && n > 0 && a.left < n) text += a.left === 0 ? ' (none left today)' : ` (${a.left} today)`;
+  if (!a.member && !(state.config && state.config.account)) text += '. Log in to keep your count on any device.';
+  el.textContent = text;
+  el.hidden = false;
 }
 
 // Adds words to the current search ("football card" + "Topps"), keeping the original to go back to.
@@ -704,6 +822,7 @@ document.addEventListener('click', (e) => {
   if ('subscribe' in t.dataset) return agreeThen('subscription');
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.addList) return toggleList(t.dataset.addList, t);
+  if (t.dataset.watch) return watchPrice(t.dataset.watch, t);
   if (t.dataset.shareGroup) return shareGroup(t.dataset.shareGroup);
   if (t.dataset.removeList) {
     writeList(readList().filter((x) => x.key !== t.dataset.removeList));
@@ -727,7 +846,13 @@ document.addEventListener('click', (e) => {
   if (t.id === 'toTop') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('#q').focus({ preventScroll: true }); return; }
   if (t.id === 'consentYes') return setConsent('yes');
   if (t.id === 'consentNo') return setConsent('no');
-  if (t.id === 'clearRecent') { try { localStorage.removeItem(RECENT_KEY); } catch {} return renderRecent(); }
+  if (t.id === 'clearRecent') { try { localStorage.removeItem(RECENT_KEY); } catch {} renderRecent(); return loadPopular(); }
+  if ('focusSearch' in t.dataset) {
+    const q = $('#q');
+    q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    q.select();
+    return q.focus();
+  }
   if (t.dataset.search) {
     if ('closeList' in t.dataset) closeList();
     return search(t.dataset.search, { keepBase: 'keepBase' in t.dataset && t.dataset.search !== state.base ? true : false });
@@ -814,6 +939,7 @@ window.addEventListener('popstate', () => {
   }
 
   renderRecent();
+  loadPopular();
   const q = params.get('q');
   if (q) {
     state.base = params.get('from') || '';
