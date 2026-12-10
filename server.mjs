@@ -21,7 +21,9 @@ import { createStore } from './lib/store.mjs';
 import { createAccounts } from './lib/accounts.mjs';
 import { createPopular, cleanQuery } from './lib/popular.mjs';
 import { createHistory } from './lib/history.mjs';
-import { pastedLink, readProductName, shopName } from './lib/link.mjs';
+import { createDeals, dealFromResult, dealPageHtml, dealsIndexHtml, weekly, slugify } from './lib/deals.mjs';
+import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs';
+import dns from 'node:dns/promises';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -79,6 +81,7 @@ const store = createStore(process.env, DATA);
 const accounts = createAccounts(store);
 const popular = createPopular();
 const priceHistory = createHistory(store);
+const deals = createDeals(store);
 if ((process.env.NODE_ENV === 'production' || env('RENDER')) && !store.persistent) {
   console.warn('Warning: accounts are stored on this server\'s disk and will be lost on the next deploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep them.');
 }
@@ -125,13 +128,23 @@ async function fetchHtml(url) {
 // (IPv6 addresses always appear in brackets in a URL, so "[" covers all of them.)
 const PRIVATE_HOST = /^(localhost|0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)|\.localhost$|\.local$|\.internal$/i;
 function publicHttps(u) {
+  if (/\.$/.test(u.hostname) && PRIVATE_HOST.test(u.hostname.replace(/\.+$/, ''))) return false;
   return u.protocol === 'https:' && !PRIVATE_HOST.test(u.hostname) && !/^\d+$/.test(u.hostname) && !u.hostname.includes(':');
+}
+// A name such as 127.0.0.1.nip.io passes the text check but points inside, so every
+// address the name resolves to must be public too (checked again on each redirect).
+async function publicHost(u) {
+  if (!publicHttps(u)) return false;
+  try {
+    const found = await dns.lookup(u.hostname.replace(/\.$/, ''), { all: true });
+    return found.length > 0 && !found.some((f) => privateIp(f.address));
+  } catch { return false; }
 }
 async function fetchPage(url) {
   let u = new URL(url);
   const startPath = u.pathname;
   for (let hop = 0; hop < 4; hop++) {
-    if (!publicHttps(u)) throw new Error('refused');
+    if (!(await publicHost(u))) throw new Error('refused');
     const res = await fetch(u, {
       headers: BROWSER_HEADERS,
       redirect: 'manual',
@@ -414,7 +427,9 @@ function allowanceState(req, access, now = new Date()) {
   const useAcct = acct && (!member || access.sub === acct.sub);
   const m = Math.max(useAcct ? ac.m : 0, ...whos.map((w) => usage.get(monthOf(w)) || 0));
   const d = Math.max(useAcct ? ac.d : 0, ...whos.map((w) => usage.get(dayOf(w)) || 0));
-  const perMonth = member ? MEMBER_PER_MONTH : acct ? FREE_PER_MONTH : GUEST_PER_MONTH;
+  // Invite bonuses add to this month's allowance for the account that earned them.
+  const bonus = acct && useAcct ? accounts.bonusFor(acct, now) : 0;
+  const perMonth = (member ? MEMBER_PER_MONTH : acct ? FREE_PER_MONTH : GUEST_PER_MONTH) + bonus;
   const left = member ? Math.max(0, perMonth - m) : Math.max(0, Math.min(perMonth - m, FREE_PER_DAY - d));
   return { member, guest: !member && !acct, whos, monthOf, dayOf, m, d, useAcct, left, leftMonth: Math.max(0, perMonth - m), perMonth };
 }
@@ -446,6 +461,54 @@ async function useAllowance(req, access, searchKey) {
     await accounts.addSearch(access.account).catch((err) => console.error('account count failed:', err.message));
   }
   return { ok: true };
+}
+
+// ---------- deal pages and invites ----------
+// A search gets a deal page once it passes the popular rule (several connections, nothing
+// personal). Checked at most once an hour per search, so the store is not written on every search.
+const approvedAt = new Map();
+function approveDeal(key) {
+  const e = popular.entry(key);
+  if (!e || !e.qualifies) return;
+  if (Date.now() - (approvedAt.get(key) || 0) < 3600 * 1000) return;
+  if (approvedAt.size > 5000) approvedAt.clear();
+  approvedAt.set(key, Date.now());
+  deals.approve(key, e.text, 'popular', e.visitors).then(() => { weekCache = null; }).catch(() => {});
+}
+const DEAL_MAX_AGE = 30 * 24 * 3600 * 1000; // older cached prices are not shown on deal pages
+async function dealFor(entry) {
+  const r = await readCache(entry.key);
+  if (!r || Date.now() - r.fetchedAt > DEAL_MAX_AGE) return null;
+  return dealFromResult(r);
+}
+let weekCache = null;
+async function weekDeals() {
+  if (weekCache && Date.now() - weekCache.at < 10 * 60 * 1000) return weekCache.week;
+  const entries = (await deals.list().catch(() => [])).sort((a, b) => b.last - a.last).slice(0, 200);
+  const items = [];
+  for (const entry of entries) items.push({ entry, deal: await dealFor(entry).catch(() => null) });
+  const week = weekly(items);
+  weekCache = { at: Date.now(), week, live: items.filter((x) => x.deal).map((x) => x.entry.slug) };
+  return week;
+}
+
+const INVITE_BONUS = 2;
+const seenHashes = (req) => [crypto.createHmac('sha256', SECRET).update('ip:' + clientIp(req)).digest('hex').slice(0, 16), deviceId(req) ? crypto.createHmac('sha256', SECRET).update('dev:' + deviceId(req)).digest('hex').slice(0, 16) : null].filter(Boolean);
+// A new account made through someone's invite link: both get INVITE_BONUS searches this
+// month (each capped). Not when the inviter has used this device or connection, and each
+// device or connection can only ever earn one invite bonus.
+async function applyInvite(req, newAcct, code) {
+  const inviter = await accounts.byInvite(String(code));
+  if (!inviter || inviter.id === newAcct.id) return { ok: false };
+  const hashes = seenHashes(req);
+  if (accounts.sawAny(inviter, hashes)) return { ok: false, why: 'same' };
+  for (const h of hashes) if (await store.get(`refused:${h}`)) return { ok: false, why: 'used' };
+  for (const h of hashes) await store.set(`refused:${h}`, 1);
+  newAcct.referredBy = inviter.id;
+  const mine = await accounts.addBonus(newAcct, INVITE_BONUS);
+  await accounts.addBonus(inviter, INVITE_BONUS);
+  await accounts.countInvite(inviter);
+  return { ok: true, bonus: mine };
 }
 
 // ---------- routes ----------
@@ -627,7 +690,10 @@ async function handleApi(req, res, url) {
         : await job;
       if (!result) return json(res, 202, { pending: true });
       const access = await getAccess(req);
-      if (result.groups?.length) popular.record(key, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
+      if (result.groups?.length) {
+        popular.record(key, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
+        approveDeal(key);
+      }
       const shown = present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS });
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
@@ -777,7 +843,32 @@ async function handleApi(req, res, url) {
       await accounts.linkSubscription(r.account, cookie.sub, cookie.cust).catch(() => {});
     }
     cookie.uid = r.account.id;
-    return json(res, 200, { ok: true, account: accountView(r.account) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+    let invite = null;
+    if (!isLogin && body.ref) invite = await applyInvite(req, r.account, body.ref).catch((err) => { console.error('invite failed:', err.message); return null; });
+    await accounts.noteSeen(r.account, seenHashes(req)).catch(() => {});
+    return json(res, 200, { ok: true, account: accountView(r.account), ...(invite ? { invite } : {}) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  if (route === 'GET /api/account/invite') {
+    const access = await getAccess(req);
+    const acct = access.account;
+    if (!acct) return json(res, 401, { error: 'Please log in first.' });
+    const code = await accounts.inviteCode(acct).catch(() => null);
+    if (!code) return json(res, 503, { error: 'Invites are not available just now.' });
+    await accounts.noteSeen(acct, seenHashes(req)).catch(() => {});
+    return json(res, 200, { code, link: `${PUBLIC_URL}/?ref=${code}`, bonus: accounts.bonusFor(acct), cap: accounts.BONUS_CAP, perInvite: INVITE_BONUS, invited: acct.invited || 0 });
+  }
+
+  // The owner can give any search a deal page (it still only shows cached prices).
+  if (route === 'POST /api/owner/deal') {
+    const access = await getAccess(req);
+    if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
+    const body = await readBody(req).catch(() => null);
+    const q = String(body?.q || '').trim();
+    if (body?.remove) { await deals.remove(slugify(q)); weekCache = null; return json(res, 200, { ok: true }); }
+    const e = await deals.approve(normalise(q), q, 'owner');
+    weekCache = null;
+    return e ? json(res, 200, { ok: true, url: `${PUBLIC_URL}/deals/${e.slug}` }) : json(res, 400, { error: 'That search cannot have a page (too short, or looks personal).' });
   }
 
   if (route === 'POST /api/account/logout') {
@@ -813,9 +904,22 @@ async function handleStatic(req, res, url) {
   }
   if (url.pathname === '/sitemap.xml') {
     const xmlEsc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const urls = [`${PUBLIC_URL}/`, ...popularSearches(30).map((q) => `${PUBLIC_URL}/?q=${encodeURIComponent(q)}`), `${PUBLIC_URL}/terms.html`, `${PUBLIC_URL}/privacy.html`];
+    await weekDeals().catch(() => null);
+    const dealUrls = weekCache ? weekCache.live.map((s) => `${PUBLIC_URL}/deals/${s}`) : [];
+    const urls = [`${PUBLIC_URL}/`, `${PUBLIC_URL}/deals`, ...dealUrls, ...popularSearches(30).map((q) => `${PUBLIC_URL}/?q=${encodeURIComponent(q)}`), `${PUBLIC_URL}/terms.html`, `${PUBLIC_URL}/privacy.html`];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${xmlEsc(u)}</loc></url>`).join('\n')}\n</urlset>\n`;
     return send(res, 200, xml, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  }
+  if (url.pathname === '/deals' || url.pathname === '/deals/') {
+    const week = await weekDeals();
+    return send(res, 200, dealsIndexHtml({ week, site: PUBLIC_URL, siteName: SITE_NAME }), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'public, max-age=600' });
+  }
+  const dm = /^\/deals\/([a-z0-9-]{1,80})\/?$/.exec(url.pathname);
+  if (dm) {
+    const entry = (await deals.get(dm[1]).catch(() => null)) || { slug: dm[1], q: dm[1].replace(/-/g, ' ') };
+    const deal = entry.key ? await dealFor(entry).catch(() => null) : null;
+    const history = deal ? await priceHistory.get(deal.rawLabel).catch(() => null) : null;
+    return send(res, deal ? 200 : 404, dealPageHtml({ entry, deal, history, site: PUBLIC_URL, siteName: SITE_NAME }), { 'Content-Type': TYPES['.html'], 'Cache-Control': deal ? 'public, max-age=600' : 'no-cache' });
   }
   if (url.pathname === '/ads.txt') {
     return env('ADS_TXT') ? send(res, 200, env('ADS_TXT') + '\n', { 'Content-Type': TYPES['.txt'] }) : send(res, 404, 'not found');
@@ -844,7 +948,10 @@ async function handleStatic(req, res, url) {
     }
     return send(res, 200, body, {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Cache-Control': 'public, max-age=300',
+      // The service worker and the app's own code must always be fresh, so an update
+      // shows straight away instead of an old copy hanging about.
+      'Cache-Control': /^(sw\.js|app\.js|extras\.js|gifts\.js|share\.js|theme\.js|styles\.css|.*\.html|manifest\.webmanifest)$/.test(rel) ? 'no-cache' : 'public, max-age=300',
+      ...(rel === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
     });
   } catch {
     return send(res, 404, 'not found');

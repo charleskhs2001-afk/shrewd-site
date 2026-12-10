@@ -615,6 +615,19 @@ function problemHtml(q, err) {
     </div>`;
 }
 
+// "Share my saving": public/share.js draws the picture. Only the product name and
+// prices go on the button, never a shop, so the locked cheapest shop stays hidden.
+function shareButtonHtml(data, best) {
+  let pick = null;
+  data.groups.forEach((g) => {
+    const p = g.offers.map((o) => o.price).filter((x) => x > 0).sort((a, b) => a - b);
+    const saving = p.length > 1 ? Math.round((p[1] - p[0]) * 100) / 100 : 0;
+    if (!pick || saving > pick.saving) pick = { g, saving };
+  });
+  const g = pick && pick.saving > 0 ? pick.g : best;
+  return `<button type="button" class="btn btn-ghost share-btn" data-share-saving data-name="${esc(g.label)}" data-saving="${pick ? pick.saving : 0}" data-low="${g.from}" data-q="${esc(data.query)}">Share my saving</button>`;
+}
+
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
@@ -667,6 +680,7 @@ function renderResults(data) {
         <span class="best-label">Lowest price found</span>
         <span class="best-price">${money(best.from)}</span>
         <span class="best-what">${esc(best.label)}</span>
+        ${shareButtonHtml(data, best)}
       </div>
     </div>
     ${originHtml(data)}

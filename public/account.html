@@ -8,12 +8,15 @@
   <meta name="theme-color" content="#16243C">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/theme.js"></script>
 </head>
 <body>
   <header class="cover festive">
     <div class="bar wrap">
       <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg><span>Shrewd</span></a>
-      <a class="btn btn-light" href="/">Back to search</a>
+      <span class="bar-actions"><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="btn btn-light" href="/">Back to search</a></span>
     </div>
   </header>
   <main class="wrap">
@@ -23,6 +26,12 @@
       <div id="loggedIn" hidden>
         <p>You are logged in as <strong id="who"></strong>.</p>
         <p id="left"></p>
+        <div class="invite-box" id="inviteBox" hidden>
+          <h2>Invite friends</h2>
+          <p>Share your link. When a friend signs up through it, you both get <strong>2 extra searches</strong> this month (up to 10 extra a month).</p>
+          <div class="invite-row"><input id="inviteLink" type="text" readonly aria-label="Your invite link"><button type="button" class="btn" id="inviteCopy">Copy link</button></div>
+          <p class="fine" id="inviteStats"></p>
+        </div>
         <a class="btn" href="/">Go to search</a>
         <button type="button" class="btn btn-ghost" id="logout">Log out</button>
 
@@ -138,6 +147,7 @@
           if (acct) {
             $('#who').textContent = acct.email;
             loadWatch();
+            loadInvite();
             var a = c.allowance;
             $('#left').textContent = c.owner ? 'Owner: no search limit.'
               : a ? (a.leftThisMonth + ' search' + (a.leftThisMonth === 1 ? '' : 'es') + ' left this month' + (a.member ? ' (member).' : '.'))
@@ -147,6 +157,27 @@
         x.send();
       }
 
+      function loadInvite() {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/account/invite');
+        x.onload = function () {
+          var d = {};
+          try { d = JSON.parse(x.responseText); } catch (e) {}
+          if (x.status !== 200 || !d.link) { $('#inviteBox').hidden = true; return; }
+          $('#inviteBox').hidden = false;
+          $('#inviteLink').value = d.link;
+          $('#inviteStats').textContent = (d.invited ? d.invited + (d.invited === 1 ? ' friend has' : ' friends have') + ' joined. ' : '') + 'Bonus searches this month: ' + d.bonus + ' of ' + d.cap + '.';
+        };
+        x.send();
+      }
+      $('#inviteCopy').onclick = function () {
+        var i = $('#inviteLink');
+        i.select();
+        var done = function () { $('#inviteCopy').textContent = 'Copied'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, function () { document.execCommand('copy'); done(); });
+        else { document.execCommand('copy'); done(); }
+      };
+
       $('#tabLogin').onclick = function () { setMode('login'); };
       $('#tabSignup').onclick = function () { setMode('signup'); };
       if (location.hash === '#signup') setMode('signup');
@@ -154,10 +185,13 @@
       $('#authForm').onsubmit = function (e) {
         e.preventDefault();
         $('#msg').textContent = 'Checking…';
-        post('/api/account/' + mode, { email: $('#email').value, password: $('#pw').value }, function (ok, d) {
+        var ref = null;
+        try { ref = localStorage.getItem('shrewdRef'); } catch (err) { ref = null; }
+        post('/api/account/' + mode, { email: $('#email').value, password: $('#pw').value, ref: mode === 'signup' ? ref : null }, function (ok, d) {
           if (!ok) { $('#msg').textContent = d.error || 'That did not work. Please try again.'; return; }
           $('#pw').value = '';
-          $('#msg').textContent = mode === 'signup' ? 'Account created. You are logged in.' : 'Logged in.';
+          $('#msg').textContent = mode === 'signup' ? ('Account created. You are logged in.' + (d.invite && d.invite.ok ? ' Thanks for joining through a friend: you have ' + d.invite.bonus + ' extra searches this month.' : '')) : 'Logged in.';
+          if (mode === 'signup') { try { localStorage.removeItem('shrewdRef'); } catch (err) { /* ignore */ } }
           load();
         });
       };
