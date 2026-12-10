@@ -1,0 +1,198 @@
+// Offline checks for the search pipeline: no network, no Claude calls, no cost.
+// Run with: node test/search-offline.mjs
+import assert from 'node:assert/strict';
+import { toResult, merge, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
+import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
+import { categorise } from '../lib/categories.mjs';
+
+let passed = 0;
+const test = async (name, fn) => {
+  try { await fn(); passed++; console.log('ok   ' + name); } catch (e) { console.error('FAIL ' + name + '\n     ' + e.message); process.exitCode = 1; }
+};
+const offer = (retailer, url, price, title) => ({ retailer, url, price, title });
+
+await test('prices from Claude in different shapes', () => {
+  assert.equal(parsePrice(129.99), 129.99);
+  assert.equal(parsePrice('£1,299.00'), 1299);
+  assert.equal(parsePrice('£45'), 45);
+  assert.equal(parsePrice('from £20'), null);
+  assert.equal(parsePrice('£20 - £40'), null);
+  assert.equal(parsePrice('$30'), null);
+  assert.equal(parsePrice('£15/month'), null);
+  assert.equal(parsePrice(null), null);
+  assert.equal(parsePrice(0), null);
+});
+
+await test('JSON from a messy Claude reply', () => {
+  assert.equal(parseJson('Here you go:\n```json\n{"products":[{"name":"A","offers":[]}]}\n```').products[0].name, 'A');
+  assert.equal(parseJson('I searched {not json}. {"products":[]} done').products.length, 0);
+  const cut = '{"products":[{"name":"B","offers":[{"retailer":"Argos","price":5,"url":"https://www.argos.co.uk/product/1"},{"retailer":"Ve';
+  const j = parseJson(cut);
+  assert.ok(j && j.products[0].offers.length === 1, 'cut-short reply recovered');
+  assert.equal(parseJson('nothing here'), null);
+});
+
+await test('brand: "offwhite jumper" keeps Off-White, drops cream jumpers', () => {
+  const b = brandIn('offwhite jumper');
+  assert.equal(b.name, 'Off-White');
+  assert.ok(brandMatches(b, 'Off-White Arrows Knit Jumper'));
+  assert.ok(brandMatches(b, 'OFF-WHITE c/o Virgil Abloh crewneck'));
+  assert.ok(!brandMatches(b, 'Womens off-white cable knit jumper'));
+  assert.ok(!brandMatches(b, 'Cream Knit Jumper', 'https://www.next.co.uk/style/off-white-jumper/123'), 'colour in link is not the brand');
+  const sb = brandIn('stone island hoodie');
+  assert.ok(brandMatches(sb, 'Compass Badge Hoodie', 'https://www.endclothing.com/gb/stone-island-compass-hoodie.html'), 'brand in link is enough for unambiguous brands');
+});
+
+await test('kind of item must match', () => {
+  assert.ok(kindMatches('offwhite jumper', 'Off-White Arrows Crewneck Sweatshirt'));
+  assert.ok(!kindMatches('offwhite jumper', 'Off-White Arrows T-Shirt'));
+  assert.ok(kindMatches('nike trainers', 'Nike Air Max 90 Sneakers'));
+  assert.ok(kindMatches('ps5 console', 'anything'), 'no kind named: anything goes');
+});
+
+await test('toResult drops wrong brand, wrong kind and accessories', () => {
+  const r = toResult('offwhite jumper', { products: [{ name: 'Off-White Arrows Jumper', offers: [
+    offer('Flannels', 'https://www.flannels.com/off-white-arrows-jumper-1', 450, 'Off-White Arrows Knit Jumper'),
+    offer('Next', 'https://www.next.co.uk/style/st1/off-white-jumper', 30, 'Cream cable knit jumper'),
+    offer('END.', 'https://www.endclothing.com/gb/off-white-arrow-tee.html', 220, 'Off-White Arrow T-Shirt'),
+    offer('Selfridges', 'https://www.selfridges.com/GB/en/cat/off-white-arrows-jumper_1/', '£465.00', 'Off-White Arrows wool jumper'),
+  ] }] });
+  assert.equal(r.groups.length, 1);
+  assert.deepEqual(r.groups[0].offers.map((o) => o.price), [450, 465]);
+  assert.equal(r.sourceStats.wrongProduct, 2);
+  const acc = toResult('airpods 4', { products: [{ name: 'AirPods 4', offers: [
+    offer('Argos', 'https://www.argos.co.uk/product/1', 119, 'Apple AirPods 4 with Charging Case'),
+    offer('Very', 'https://www.very.co.uk/case/2', 9.99, 'Silicone case for AirPods 4'),
+  ] }] });
+  assert.equal(acc.groups[0].offers.length, 1);
+});
+
+await test('same shop twice keeps the priced offer', () => {
+  const r = toResult('dyson v15', { products: [{ name: 'Dyson V15 Detect', offers: [
+    offer('Argos', 'https://www.argos.co.uk/product/a', null, 'Dyson V15 Detect'),
+    offer('Argos', 'https://www.argos.co.uk/product/b', 599, 'Dyson V15 Detect Absolute'),
+  ] }] });
+  assert.equal(r.groups[0].offers[0].price, 599);
+});
+
+await test('merge joins the same product worded differently', () => {
+  assert.ok(sameName('Nike Air Max 90 - White/Black, UK 9', 'Nike Air Max 90 Trainers'));
+  assert.ok(sameName('Sony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Black'));
+  assert.ok(!sameName('Sony WH-1000XM5', 'Sony WH-1000XM4'));
+  assert.ok(!sameName('Dior Sauvage EDP 100ml', 'Dior Sauvage EDP 60ml'));
+  const m = merge(
+    { products: [{ name: 'Sony WH-1000XM5 Wireless Headphones', offers: [offer('Argos', 'https://www.argos.co.uk/product/1', 299, 'Sony WH-1000XM5')] }] },
+    { products: [{ name: 'Sony WH-1000XM5 Black', offers: [offer('Currys', 'https://www.currys.co.uk/products/x', 289, 'Sony WH-1000XM5'), offer('Argos', 'https://www.argos.co.uk/product/1', 299, 'dup')] }] },
+  );
+  assert.equal(m.products.length, 1);
+  assert.equal(m.products[0].offers.length, 2, 'duplicate link dropped');
+  const r = toResult('sony wh-1000xm5', m);
+  assert.equal(r.groups[0].offers.length, 2);
+});
+
+await test('broad search ranks the best match first', () => {
+  const r = toResult('stone island jumper', { products: [
+    { name: 'Stone Island Badge Socks', offers: [offer('END.', 'https://www.endclothing.com/gb/stone-island-socks.html', 30, 'Stone Island Socks')] },
+    { name: 'Stone Island Knitted Jumper', offers: [offer('Flannels', 'https://www.flannels.com/stone-island-jumper', 250, 'Stone Island Knitted Jumper'), offer('Selfridges', 'https://www.selfridges.com/GB/en/stone-island-jumper', 260, 'Stone Island Jumper')] },
+  ] });
+  assert.equal(r.groups.length, 1, 'socks are not a jumper');
+  assert.match(r.groups[0].label, /Jumper/);
+});
+
+await test('shop page price: JSON-LD shapes', () => {
+  const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
+  assert.equal(readShopPrice(ld({ '@type': 'Product', offers: { '@type': 'Offer', price: '49.99', priceCurrency: 'GBP' } }), 'https://x.co.uk/p')[0].price, 49.99);
+  assert.equal(readShopPrice(ld({ '@graph': [{ '@type': 'Product', offers: { '@type': 'AggregateOffer', lowPrice: 20, highPrice: 40, offers: [{ price: 20 }, { price: 40 }] } }] }), 'https://x.co.uk/p').map((f) => f.price).join(), '20,40', 'range: each real offer, never lowPrice alone');
+  assert.equal(readShopPrice(ld({ '@type': 'Product', offers: { '@type': 'AggregateOffer', lowPrice: 20, highPrice: 40 } }), 'https://x.co.uk/p').length, 0);
+  assert.equal(readShopPrice(ld({ '@type': 'Product', offers: { priceSpecification: [{ price: 99, priceType: 'https://schema.org/StrikethroughPrice', priceCurrency: 'GBP' }, { price: 79, priceCurrency: 'GBP' }] } }), 'https://x.co.uk/p')[0].price, 79);
+  assert.equal(readShopPrice(ld({ '@type': 'Product', offers: { price: 10, priceCurrency: 'USD' } }), 'https://x.co.uk/p').length, 0);
+  assert.equal(readShopPrice('<script type="application/ld+json"><!-- {"@type":"Product","offers":{"price":"12.50"}} --></script>', 'https://x.co.uk/p')[0].price, 12.5);
+});
+
+await test('shop page price: microdata and meta tags', () => {
+  const md = '<div itemscope itemtype="https://schema.org/Product"><meta itemprop="priceCurrency" content="GBP"><span itemprop="price" content="34.95">£34.95</span><link itemprop="availability" href="https://schema.org/InStock"></div>';
+  const f = readShopPrice(md, 'https://x.co.uk/p');
+  assert.equal(f[0].price, 34.95);
+  assert.equal(f[0].inStock, true);
+  assert.equal(readShopPrice('<meta property="product:price:amount" content="1,049.00"><meta property="product:price:currency" content="GBP">', 'https://x.co.uk/p')[0].price, 1049);
+  assert.equal(readShopPrice('<meta property="og:price:amount" content="10"><meta property="og:price:currency" content="EUR">', 'https://x.co.uk/p').length, 0);
+});
+
+await test('Shopify product JSON', () => {
+  assert.equal(shopifyJsonUrl('https://shop.example.co.uk/collections/new/products/cool-tee?variant=123456789'), 'https://shop.example.co.uk/collections/new/products/cool-tee.js');
+  assert.equal(shopifyJsonUrl('https://www.argos.co.uk/product/123'), null);
+  const js = { variants: [{ id: 111111111, price: 2500, available: true }, { id: 222222222, price: 3000, available: false }] };
+  const found = readShopifyProduct(JSON.stringify(js));
+  assert.deepEqual(found.map((x) => x.price), [25, 30]);
+  assert.equal(chooseLivePrice(found, null, 'https://s.co.uk/products/t?variant=222222222').price, 30, 'variant in link picks its price');
+  assert.equal(chooseLivePrice(found, null, 'https://s.co.uk/products/t'), null, 'two prices, no variant: no guess');
+  assert.equal(readShopifyProduct({ product: { variants: [{ id: 1, price: '19.99' }] } })[0].price, 19.99);
+});
+
+await test('verifyPrices: Shopify fallback, also-at links, sold out', async () => {
+  const pages = {
+    'https://specialist.co.uk/products/rare-card': '<html><script src="https://cdn.shopify.com/x.js"></script>no price here</html>',
+    'https://specialist.co.uk/products/rare-card.js': JSON.stringify({ variants: [{ id: 99999, price: 4500, available: true }] }),
+    'https://blocked.co.uk/products/rare-card.js': JSON.stringify({ variants: [{ id: 5, price: 5200, available: true }] }),
+  };
+  const fetchPage = async (u) => { if (pages[u]) return pages[u]; throw new Error('403'); };
+  const result = { groups: [{ key: 'k', label: 'Rare Card', offers: [
+    { id: '1', retailer: 'Specialist', tier: 'specialist', title: 'Rare Card', price: null, url: 'https://specialist.co.uk/products/rare-card' },
+    { id: '2', retailer: 'Blocked', tier: 'specialist', title: 'Rare Card', price: null, url: 'https://blocked.co.uk/products/rare-card' },
+    { id: '3', retailer: 'Argos', tier: 'trusted', title: 'Rare Card', price: null, url: 'https://www.argos.co.uk/product/9' },
+  ] }], sourceStats: {} };
+  await verifyPrices(result, { fetchPage, budgetMs: 3000 });
+  assert.deepEqual(result.groups[0].offers.map((o) => o.price), [45, 52]);
+  assert.deepEqual(result.alsoAt.map((o) => o.retailer), ['Argos']);
+});
+
+await test('categories', () => {
+  assert.equal(categorise('offwhite jumper').name, 'Designer and streetwear');
+  assert.equal(categorise('pokemon booster box').name, 'Books, music, film and collectables');
+  assert.equal(categorise('casio watch').name, 'Jewellery and watches');
+  assert.equal(categorise('dior sauvage').name, 'Beauty and health');
+});
+
+const { extractAttrs, groupAttrs } = await import('../lib/attributes.mjs');
+const { vagueCheck } = await import('../lib/vague.mjs');
+const { present } = await import('../lib/paywall.mjs');
+
+await test('attributes from titles', () => {
+  const a = extractAttrs('Apple iPhone 16 Pro Max 256GB Desert Titanium');
+  assert.deepEqual(a.storage, ['256GB']); assert.deepEqual(a.model, ['pro max']); assert.deepEqual(a.colour, ['titanium']);
+  assert.deepEqual(extractAttrs('Samsung 55" QLED 4K Smart TV Black').screen, ['55"']);
+  assert.deepEqual(extractAttrs('HP 15.6 inch Laptop 8GB RAM 512GB SSD Silver').storage, ['512GB']);
+  assert.deepEqual(extractAttrs('HP 15.6 inch Laptop 8GB RAM 512GB SSD Silver').screen, ['15.6"']);
+  const n = extractAttrs('Nike Air Max 90 Mens Trainers White UK Size 9');
+  assert.deepEqual(n.model, []); assert.deepEqual(n.size, ['UK 9']); assert.deepEqual(n.colour, ['white']);
+  assert.deepEqual(extractAttrs('Dior Sauvage Eau de Toilette 100ml').size, ['100ml']);
+  assert.deepEqual(extractAttrs('Ralph Lauren Cable Jumper Navy Size M').size, ['M']);
+  assert.deepEqual(extractAttrs('Space Gray iPad Air 64GB').colour, ['space grey']);
+  assert.deepEqual(extractAttrs('Lenovo Tab M10').size, []);
+  assert.deepEqual(groupAttrs(['iPhone 15 128GB Black', 'Apple iPhone 15 128 GB Blue']), { colour: ['black', 'blue'], storage: ['128GB'] });
+});
+
+await test('vague searches (free local check)', () => {
+  assert.equal(vagueCheck('iphone').vague, true);
+  assert.ok(vagueCheck('iphone').suggestions.includes('iPhone 16 Pro Max'));
+  assert.ok(vagueCheck('Nike Trainers').suggestions.includes('Nike Air Force 1'));
+  for (const q of ['tv', 'perfume', 'jumper', 'laptop']) assert.equal(vagueCheck(q).vague, true, q);
+  for (const q of ['iphone 16 pro 256gb', 'dior sauvage 100ml', 'sony wh-1000xm5', 'lego 75367']) assert.equal(vagueCheck(q).vague, false, q);
+});
+
+await test('locked offers: attrs present, shop and title not leaked', () => {
+  const r = { query: 'iphone', vague: true, suggestions: ['iPhone 16'], groups: [{ key: 'k', label: 'iPhone 16', offers: [
+    { id: 'a', retailer: 'SecretShop', title: 'SecretShop iPhone 16 Pro 256GB Pink', url: 'https://secret.example/x', price: 700 },
+    { id: 'b', retailer: 'Argos', title: 'iPhone 16 Pro 128GB Black', url: 'https://www.argos.co.uk/p', price: 750 },
+  ] }] };
+  const out = present(r, { subscriber: false, unlocked: new Set() });
+  const json = JSON.stringify(out);
+  assert.ok(!/SecretShop|secret\.example/.test(json));
+  assert.deepEqual(out.groups[0].attrs.storage.sort(), ['128GB', '256GB']);
+  assert.ok(out.groups[0].attrs.colour.includes('pink'));
+  assert.equal(out.vague, true); assert.deepEqual(out.suggestions, ['iPhone 16']);
+  // Older cached results without a planner verdict fall back to the local check.
+  assert.equal(present({ query: 'tv', groups: [] }, { subscriber: false, unlocked: new Set() }).vague, true);
+});
+
+console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
