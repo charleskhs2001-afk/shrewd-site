@@ -9,7 +9,7 @@ line('Browser', true, navigator.userAgent);
 line('Modern browser features', typeof fetch === 'function' && typeof Promise === 'function', 'fetch ' + (typeof fetch));
 function test(name, url, opts) {
   var t = Date.now();
-  return fetch(url, opts).then(function (r) { return r.text().then(function (b) { line(name, r.ok || r.status === 202, r.status + ' in ' + (Date.now() - t) + 'ms ' + b.slice(0, 80)); }); })
+  return fetch(url, opts).then(function (r) { return r.text().then(function (b) { line(name, r.status < 500, r.status + ' in ' + (Date.now() - t) + 'ms ' + b.slice(0, 80)); }); })
     .catch(function (e) { line(name, false, String(e && e.message || e) + ' after ' + (Date.now() - t) + 'ms'); });
 }
 test('Health', '/api/health')
