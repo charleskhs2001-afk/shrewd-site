@@ -467,7 +467,7 @@ async function handleApi(req, res, url) {
       return json(res, 200, present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS }));
     } catch (err) {
       console.error('search failed:', q, err.message);
-      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.' });
+      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.', detail: String(err.message).slice(0, 300) });
     }
   }
 
