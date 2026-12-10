@@ -365,6 +365,7 @@ function groupHtml(g, maxPrice, minPrice) {
         <div class="group-title">
           <h3>${esc(g.label)}</h3>
           <p>${summary}</p>
+          ${historyHtml(g.history, cheapest)}
         </div>
         <div class="group-actions">
           <button type="button" class="pill-btn${saved ? ' is-on' : ''}" data-add-list="${esc(g.key)}" aria-pressed="${saved}">
@@ -614,6 +615,19 @@ function problemHtml(q, err) {
     </div>`;
 }
 
+// "Share my saving": public/share.js draws the picture. Only the product name and
+// prices go on the button, never a shop, so the locked cheapest shop stays hidden.
+function shareButtonHtml(data, best) {
+  let pick = null;
+  data.groups.forEach((g) => {
+    const p = g.offers.map((o) => o.price).filter((x) => x > 0).sort((a, b) => a - b);
+    const saving = p.length > 1 ? Math.round((p[1] - p[0]) * 100) / 100 : 0;
+    if (!pick || saving > pick.saving) pick = { g, saving };
+  });
+  const g = pick && pick.saving > 0 ? pick.g : best;
+  return `<button type="button" class="btn btn-ghost share-btn" data-share-saving data-name="${esc(g.label)}" data-saving="${pick ? pick.saving : 0}" data-low="${g.from}" data-q="${esc(data.query)}">Share my saving</button>`;
+}
+
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
@@ -634,6 +648,7 @@ function renderResults(data) {
   if (!data.groups.length) {
     el.innerHTML = `
       <div class="searching">
+        ${originHtml(data)}
         <p class="searching-label">Search finished: nothing found</p>
         <h2>“${esc(data.query)}”</h2>
         <p>We looked at ${data.listingsSeen} listings, but none matching what you typed came from a seller we trust. Rather than send you to a marketplace or an unknown shop, we show nothing.</p>
@@ -665,8 +680,10 @@ function renderResults(data) {
         <span class="best-label">Lowest price found</span>
         <span class="best-price">${money(best.from)}</span>
         <span class="best-what">${esc(best.label)}</span>
+        ${shareButtonHtml(data, best)}
       </div>
     </div>
+    ${originHtml(data)}
     ${specificHtml(data)}
     ${refineHtml(data)}
     ${filtersHtml(data)}
@@ -710,7 +727,7 @@ function showSearching(q) {
 }
 
 function setSearchBusy(busy) {
-  const btn = $('#searchForm button');
+  const btn = $('#searchForm button[type=submit]');
   btn.disabled = busy;
   btn.textContent = busy ? 'Searching' : 'Find the lowest price';
   const mini = $('#miniForm button');
@@ -718,9 +735,10 @@ function setSearchBusy(busy) {
   mini.textContent = busy ? 'Searching' : 'Search';
 }
 
-async function search(query, { push = true, keepBase = false } = {}) {
+async function search(query, { push = true, keepBase = false, origin = null } = {}) {
   const q = query.trim().replace(/\s+/g, ' ');
   if (q.length < 2) return;
+  state.origin = origin;
   if (!keepBase || !state.base) state.base = q;
   state.query = q;
   rememberSearch(state.base);
@@ -757,6 +775,118 @@ async function search(query, { push = true, keepBase = false } = {}) {
   setSearchBusy(false);
   // Bring the finished results to the top once the page has laid them out.
   requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
+// ---------- price history (dates and prices only; never which shop) ----------
+const shortDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+function sparkline(points) {
+  const w = 84, h = 22, pad = 2;
+  const prices = points.map(function (p) { return p[1]; });
+  const lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices);
+  const t0 = Date.parse(points[0][0]), t1 = Date.parse(points[points.length - 1][0]);
+  const xy = points.map(function (p) {
+    const x = t1 > t0 ? pad + ((Date.parse(p[0]) - t0) / (t1 - t0)) * (w - pad * 2) : w / 2;
+    const y = hi > lo ? pad + (1 - (p[1] - lo) / (hi - lo)) * (h - pad * 2) : h / 2;
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  });
+  const last = xy[xy.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Lowest price over the last ${points.length} days we have data for, from ${money(lo)} to ${money(hi)}"><polyline points="${xy.map(function (p) { return p.join(','); }).join(' ')}"/><circle cx="${last[0]}" cy="${last[1]}" r="2.2"/></svg>`;
+}
+function historyHtml(h, now) {
+  if (!h || !h.points || !h.points.length) return '';
+  if (h.points.length < 2) return `<p class="history"><span>First time we have seen this price. We will track it from here.</span></p>`;
+  const parts = [];
+  if (h.cheapest30) parts.push('<strong class="history-good">Cheapest in 30 days</strong>');
+  parts.push(h.low < now - 0.005 ? `Lowest we've seen: <strong>${money(h.low)}</strong> on ${shortDay(h.lowOn)}` : `Lowest we've seen since ${shortDay(h.since)}`);
+  return `<p class="history">${sparkline(h.points)}<span>${parts.join(' · ')}</span></p>`;
+}
+
+// ---------- paste a link ----------
+function looksLikeLink(v) { return /^(https?:\/\/|www\.)\S+$/i.test(String(v || '').trim()); }
+function originHtml(data) {
+  const o = state.origin;
+  if (!o) return '';
+  if (o.kind === 'link') {
+    let cmp = '';
+    if (o.price && data.groups && data.groups.length) {
+      const best = data.groups.reduce(function (b, g) { return Math.min(b, g.from); }, Infinity);
+      cmp = best < o.price - 0.005 ? ` We found it for up to <strong>${money(o.price - best)}</strong> less below.` : ' That is as low as anything we found.';
+    }
+    return `<div class="origin"><p class="searching-label">Comparing</p><h3>${esc(o.name)}</h3>
+      <p>From the link you pasted${o.price ? `: <a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">${esc(o.shop)}</a> sells it for <strong>${money(o.price)}</strong>.${cmp}` : ` (<a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">${esc(o.shop)}</a>). We could not read that shop's price.`}</p></div>`;
+  }
+  if (o.kind === 'barcode') {
+    return `<div class="origin"><p class="searching-label">Scanned barcode ${esc(o.code)}</p><p>${o.name ? `Comparing: <strong>${esc(o.name)}</strong>` : 'We could not find a name for this barcode, so we searched the number itself. If the results look wrong, type the product name instead.'}</p></div>`;
+  }
+  return '';
+}
+function linkProblem(msg) {
+  $('#results').innerHTML = `<div class="searching" role="alert"><p class="searching-label">Paste a link</p><h2>We could not use that link</h2><p>${esc(msg)}</p><div class="problem-actions"><button type="button" class="btn" data-focus-search>Type the product name</button></div></div>`;
+}
+async function searchLink(raw) {
+  const el = $('#results');
+  el.innerHTML = `<div class="searching" role="status"><p class="searching-label">Reading your link</p><h2>Finding the product name…</h2><div class="track"><div class="runner"></div></div><p class="muted">This takes a few seconds. It does not use a search until we know what the product is.</p></div>`;
+  $('#q').value = '';
+  $('#miniQ').value = '';
+  let info;
+  try { info = await api(`/api/link?url=${encodeURIComponent(String(raw).trim())}`); }
+  catch (err) { return linkProblem(err && err.message ? err.message : 'We could not read that page. Please type the product name instead.'); }
+  if (!info.ok) return linkProblem(info.error || 'We could not read that page. Please type the product name instead.');
+  search(info.name, { origin: { kind: 'link', name: info.name, shop: info.shop, url: info.url, price: info.price } });
+}
+async function pasteLink() {
+  let text = '';
+  try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) { text = ''; }
+  if (looksLikeLink(text)) return searchLink(text);
+  const q = $('#q');
+  q.value = '';
+  q.placeholder = 'Paste a shop link here, e.g. https://www.argos.co.uk/product/…';
+  q.focus();
+  toast('Paste the product link into the search box, then press Enter.');
+}
+
+// ---------- barcode ----------
+let scanStream = null, scanTimer = null;
+function closeScanner() {
+  clearTimeout(scanTimer);
+  if (scanStream) scanStream.getTracks().forEach(function (t) { t.stop(); });
+  scanStream = null;
+  $('#scanner').hidden = true;
+}
+async function openScanner() {
+  $('#scanner').hidden = false;
+  $('#scanCode').value = '';
+  const video = $('#scanVideo');
+  video.hidden = true;
+  const canDetect = 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+  if (!canDetect) { $('#scanStatus').textContent = 'Your browser cannot read barcodes with the camera. Type the number under the stripes instead.'; $('#scanCode').focus(); return; }
+  $('#scanStatus').textContent = 'Point your camera at the barcode.';
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = scanStream;
+    video.hidden = false;
+    await video.play();
+    const tick = async function () {
+      if (!scanStream) return;
+      try {
+        const found = await detector.detect(video);
+        if (found.length && /^\d{8,14}$/.test(found[0].rawValue)) { const code = found[0].rawValue; closeScanner(); return searchBarcode(code); }
+      } catch (e) { /* try again */ }
+      scanTimer = setTimeout(tick, 300);
+    };
+    tick();
+  } catch (err) {
+    closeScanner();
+    $('#scanner').hidden = false;
+    $('#scanStatus').textContent = 'We could not use the camera. Type the number under the stripes instead.';
+    $('#scanCode').focus();
+  }
+}
+async function searchBarcode(code) {
+  let name = null;
+  try { const r = await api(`/api/barcode?code=${encodeURIComponent(code)}`); name = r.name || null; } catch (e) { name = null; }
+  search(name || code, { origin: { kind: 'barcode', code: code, name: name } });
 }
 
 // ---------- payments ----------
@@ -1002,14 +1132,27 @@ $('#searchForm').addEventListener('submit', (e) => {
   e.preventDefault();
   state.base = '';
   $('#q').blur(); // closes the phone keyboard so the results are in view
+  if (looksLikeLink($('#q').value)) return searchLink($('#q').value);
   search($('#q').value);
 });
 $('#miniForm').addEventListener('submit', (e) => {
   e.preventDefault();
   state.base = '';
   $('#miniQ').blur();
+  if (looksLikeLink($('#miniQ').value)) return searchLink($('#miniQ').value);
   search($('#miniQ').value);
 });
+$('#pasteBtn').addEventListener('click', pasteLink);
+$('#scanBtn').addEventListener('click', openScanner);
+$('#scanClose').addEventListener('click', closeScanner);
+$('#scanForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = $('#scanCode').value.replace(/\s+/g, '');
+  if (!/^\d{8,14}$/.test(code)) { $('#scanStatus').textContent = 'A barcode is the 8 to 14 digit number under the stripes.'; return; }
+  closeScanner();
+  searchBarcode(code);
+});
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) $('#scanBtn').hidden = false;
 
 // Keyboard: "/" jumps to the search box; Escape closes the list.
 document.addEventListener('keydown', (e) => {

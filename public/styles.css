@@ -618,3 +618,165 @@ h2, .hero h1 { letter-spacing: -0.015em; }
 .steps li::before { font-family: var(--sans); font-weight: 700; }
 .shop.locked .btn-light::before { content: ''; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V7a6 6 0 0112 0v3h1v12H5V10zm3 0h6V7a3 3 0 00-6 0z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V7a6 6 0 0112 0v3h1v12H5V10zm3 0h6V7a3 3 0 00-6 0z'/%3E%3C/svg%3E") center / contain no-repeat; }
 main a:not(.btn):not(.also-link) { color: var(--teal-ink); text-underline-offset: 3px; }
+
+/* ---------- search tools: paste a link, scan a barcode, price history ---------- */
+.search-tools { display: flex; justify-content: center; gap: 10px; margin: 12px auto 0; flex-wrap: wrap; }
+.tool-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(231, 211, 174, 0.5); background: transparent; color: var(--corn); font: inherit; font-size: 14px; cursor: pointer; }
+.tool-btn:hover, .tool-btn:focus-visible { background: rgba(231, 211, 174, 0.12); }
+.tool-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool-btn[hidden], .scanner[hidden] { display: none; }
+.scanner { position: fixed; inset: 0; z-index: 90; background: rgba(22, 36, 60, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.scanner-box { background: var(--white); color: var(--navy); border-radius: var(--radius); padding: 22px; width: 100%; max-width: 420px; text-align: left; }
+.scanner-box h2 { margin: 0 0 12px; }
+.scanner-box video { width: 100%; border-radius: 8px; background: #000; display: block; }
+.scanner-box video[hidden] { display: none; }
+.scan-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.scan-form label { width: 100%; font-size: 14px; }
+.scan-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 17px; }
+.origin { max-width: 720px; margin: 18px auto 0; padding: 16px 20px; background: var(--white); border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: var(--radius); }
+.origin h3 { margin: 2px 0 6px; overflow-wrap: anywhere; }
+.origin p { margin: 0; }
+.history { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; color: var(--navy); opacity: 0.85; flex-wrap: wrap; }
+.history-good { color: var(--teal); }
+.spark { flex: none; }
+.spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--teal); }
+
+/* ---------- Light or dark toggle ---------- */
+.theme-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; border: 1px solid rgba(231, 211, 174, 0.5); background: transparent; color: var(--corn); }
+.theme-btn:hover { background: rgba(231, 211, 174, 0.1); }
+.theme-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-btn .i-sun, [data-theme="dark"] .theme-btn .i-moon { display: none; }
+[data-theme="dark"] .theme-btn .i-sun { display: block; }
+
+/* ---------- Add to home screen ---------- */
+.install { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 65; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border-radius: var(--radius); background: var(--navy); color: var(--corn); border: 1px solid rgba(231, 211, 174, 0.35); font-size: 14px; }
+.install[hidden] { display: none; }
+.install img { width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; }
+.install p { flex: 1; margin: 0; line-height: 1.4; }
+.install .btn { padding: 8px 16px; }
+.install .icon-btn { width: 36px; height: 36px; flex: 0 0 auto; }
+.install .icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ios-share { width: 16px; height: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Christmas gift finder ---------- */
+.gift-finder { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; margin-top: 18px; }
+.gift-form, .gift-results { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+.gift-form fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+.gift-form fieldset:last-child { margin-bottom: 0; }
+.gift-form legend { padding: 0; margin-bottom: 8px; font-weight: 700; font-size: 14px; }
+.muted-inline { font-weight: 400; color: var(--ink-soft); }
+.gift-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gift-chips .fchip { min-height: 36px; }
+.gift-results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.gift-results-head .text-link { font-size: 14px; }
+.gift-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.gift-card { width: 100%; height: 100%; min-height: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; text-align: left; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--navy); transition: border-color 0.15s, background 0.15s; }
+.gift-card:hover { border-color: var(--teal); }
+.gift-name { font-weight: 700; font-size: 15px; line-height: 1.3; }
+.gift-meta { font-size: 12.5px; color: var(--ink-soft); }
+.gift-go { margin-top: auto; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--teal-ink); }
+.gift-go svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  .gift-finder { grid-template-columns: 1fr; }
+  .gift-ideas { grid-template-columns: 1fr 1fr; }
+  .bar-actions .theme-btn { width: 36px; height: 36px; }
+}
+
+/* ---------- Dark mode ----------
+   The page and cards go dark; text turns to warm off-white. Anything that was navy with
+   gold text (header, locked card, membership) stays deep navy so it still stands out. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --navy: #ECE6D8;
+  --navy-2: #22355A;
+  --paper: #0E1828;
+  --white: #17243A;
+  --teal: #5FB3CC;
+  --teal-ink: #7CC4DA;
+  --ink-soft: rgba(236, 230, 216, 0.74);
+  --line: rgba(236, 230, 216, 0.14);
+  --line-strong: rgba(236, 230, 216, 0.28);
+  --deep: #0A1220;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+[data-theme="dark"] body { background: var(--paper); color: var(--navy); }
+[data-theme="dark"] .cover,
+[data-theme="dark"] .festive { background: var(--deep); }
+[data-theme="dark"] .shop.locked,
+[data-theme="dark"] .plan-featured,
+[data-theme="dark"] .problem-limit,
+[data-theme="dark"] .drawer-head,
+[data-theme="dark"] .list-total,
+[data-theme="dark"] .to-top,
+[data-theme="dark"] .toast,
+[data-theme="dark"] .consent,
+[data-theme="dark"] .install { background: var(--deep); color: var(--corn); }
+[data-theme="dark"] .plan-featured { border-color: var(--corn); }
+[data-theme="dark"] .shop.locked .price,
+[data-theme="dark"] .plan-featured h3,
+[data-theme="dark"] .problem-limit h2,
+[data-theme="dark"] .drawer-head h2 { color: var(--corn); }
+/* Solid buttons and "on" chips: gold with navy text in the dark. */
+[data-theme="dark"] .btn,
+[data-theme="dark"] .search .btn-light,
+[data-theme="dark"] .list-foot .btn-light,
+[data-theme="dark"] .btn-ghost:hover,
+[data-theme="dark"] .chip:hover,
+[data-theme="dark"] .chip-strong,
+[data-theme="dark"] .fchip.is-on,
+[data-theme="dark"] .pill-btn.is-on,
+[data-theme="dark"] .shop:not(.is-cheapest) .btn:hover,
+[data-theme="dark"] .steps li::before,
+[data-theme="dark"] .list-btn-dark .list-count.has-items { background: var(--corn); color: #16243C; border-color: var(--corn); }
+[data-theme="dark"] .btn-ghost,
+[data-theme="dark"] .shop:not(.is-cheapest) .btn { background: transparent; color: var(--navy); border-color: var(--line-strong); }
+[data-theme="dark"] .btn-ghost-light { background: transparent; color: var(--corn); }
+[data-theme="dark"] .search .btn-light:hover, [data-theme="dark"] .btn:hover { background: #EFE0C4; }
+[data-theme="dark"] .search { background: var(--white); border: 1px solid var(--line-strong); }
+[data-theme="dark"] .search input, [data-theme="dark"] .mini-search input { color: var(--navy); }
+[data-theme="dark"] .mini-bar { background: rgba(14, 24, 40, 0.92); }
+[data-theme="dark"] .brand-small .star { fill: var(--corn); }
+[data-theme="dark"] .shop .photo, [data-theme="dark"] .photo { background: #F4F3EE; color: #16243C; }
+[data-theme="dark"] .list-item img, [data-theme="dark"] .list-noimg { background: #F4F3EE; }
+[data-theme="dark"] .check:not(.check-ok) { background: rgba(236, 230, 216, 0.1); color: var(--navy); }
+[data-theme="dark"] .check-ok { background: rgba(95, 179, 204, 0.16); color: var(--teal-ink); }
+[data-theme="dark"] .shop.locked .check { background: rgba(231, 211, 174, 0.14); color: var(--corn); }
+[data-theme="dark"] .rank-first .rank-no, [data-theme="dark"] .fbadge { color: #0A1220; }
+[data-theme="dark"] .shop.locked .rank-first .rank-no { background: var(--corn); color: #16243C; }
+[data-theme="dark"] .shop.locked .saving { color: #FFFFFF; }
+[data-theme="dark"] .locked-badge, [data-theme="dark"] .plan-tag, [data-theme="dark"] .countdown, [data-theme="dark"] .skip { color: #16243C; }
+[data-theme="dark"] .list-count.has-items { color: #16243C; }
+[data-theme="dark"] .sk-img, [data-theme="dark"] .sk-line { background: linear-gradient(90deg, #1E2C44 0%, #26375A 50%, #1E2C44 100%) 0 0 / 200% 100%; }
+[data-theme="dark"] .drawer-backdrop, [data-theme="dark"] dialog.agree::backdrop { background: rgba(0, 0, 0, 0.6); }
+[data-theme="dark"] .scanner { background: rgba(0, 0, 0, 0.8); }
+[data-theme="dark"] .owner-box input { background: var(--white); color: var(--navy); }
+[data-theme="dark"] .also-text em { color: #F0B85A; }
+[data-theme="dark"] .watch-down { color: #6CD49A; }
+[data-theme="dark"] .watch-up { color: #FF8F84; }
+[data-theme="dark"] .watch-list small, [data-theme="dark"] .account-note { color: var(--ink-soft); }
+[data-theme="dark"] .watch-list li { border-top-color: var(--line); }
+[data-theme="dark"] .refine, [data-theme="dark"] .filters, [data-theme="dark"] .group, [data-theme="dark"] .steps li,
+[data-theme="dark"] .plan, [data-theme="dark"] .faq-list details, [data-theme="dark"] .searching { border-color: var(--line); }
+[data-theme="dark"] a { color: inherit; }
+[data-theme="dark"] .gift-card { background: var(--paper); }
+[data-theme="dark"] .shop.locked .photo { background: var(--navy-2); color: var(--corn); }
+
+/* Deal pages, share button and invites */
+.deal-page { padding-top: 28px; padding-bottom: 48px; }
+.deal-page section { margin: 0 0 28px; }
+.deal-hero h1 { margin: 6px 0 16px; }
+.deal-figures { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 18px; }
+.deal-figures > div { display: grid; padding: 14px 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); min-width: 180px; }
+.deal-range { font-size: 22px; font-weight: 700; }
+.deal-cta { font-size: 20px; padding: 14px 34px; }
+.deal-history svg { width: 100%; max-width: 640px; height: 130px; color: var(--navy); background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
+.deal-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.deal-list a { display: grid; gap: 4px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; }
+.deal-list a:hover { border-color: var(--line-strong); }
+.deal-list span { color: var(--ink-soft); font-size: 14px; }
+.share-btn { margin-top: 10px; }
+.invite-box { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.invite-box h2 { margin-top: 0; font-size: 20px; }
+.invite-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.invite-row input { flex: 1 1 240px; min-width: 0; }

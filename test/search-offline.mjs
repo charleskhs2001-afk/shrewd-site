@@ -195,4 +195,169 @@ await test('locked offers: attrs present, shop and title not leaked', () => {
   assert.equal(present({ query: 'tv', groups: [] }, { subscriber: false, unlocked: new Set() }).vague, true);
 });
 
+const { historyKey, addPoint, summarise, createHistory } = await import('../lib/history.mjs');
+const { pastedLink, readProductName, cleanName } = await import('../lib/link.mjs');
+const { memoryStore } = await import('../lib/store.mjs');
+
+await test('price history: one point a day, lowest kept, 90 days, no shop stored', async () => {
+  const d = (s) => Date.parse(s + 'T10:00:00Z');
+  let pts = addPoint(null, 50, d('2026-12-01'));
+  pts = addPoint(pts, 45, d('2026-12-01'));
+  pts = addPoint(pts, 48, d('2026-12-01'));
+  assert.deepEqual(pts, [['2026-12-01', 45]]);
+  pts = addPoint(pts, 40, d('2026-12-03'));
+  assert.equal(pts.length, 2);
+  let many = [];
+  for (let i = 0; i < 120; i++) many = addPoint(many, 100 - i / 10, d('2026-01-01') + i * 86400000);
+  assert.ok(many.length <= 90);
+  const sum = summarise(pts, d('2026-12-03'));
+  assert.equal(sum.low, 40); assert.equal(sum.lowOn, '2026-12-03'); assert.equal(sum.cheapest30, true);
+  assert.equal(historyKey('Apple AirPods Pro (2nd gen) | Argos'), historyKey('apple airpods pro 2nd gen'));
+  const store = memoryStore();
+  const h = createHistory(store);
+  const groups = [{ label: 'Ninja Air Fryer AF100', offers: [{ retailer: 'SecretShop', url: 'https://secret.example/x', price: 79 }, { retailer: 'Argos', price: 99 }] }];
+  const out = await h.record(groups, d('2026-12-05'));
+  assert.equal(out[0].low, 79);
+  const stored = JSON.stringify(await store.get(historyKey('Ninja Air Fryer AF100')));
+  assert.ok(!/SecretShop|secret/.test(stored + JSON.stringify(out)));
+});
+
+await test('history attached to a locked group reveals no shop', () => {
+  const r = { query: 'x', groups: [{ key: 'k', label: 'SecretShop Thing', offers: [
+    { id: 'a', retailer: 'SecretShop', title: 'SecretShop Thing', url: 'https://secret.example/x', price: 10 },
+    { id: 'b', retailer: 'Argos', title: 'Thing', url: 'https://www.argos.co.uk/p', price: 12 },
+  ] }] };
+  const out = present(r, { subscriber: false, unlocked: new Set() });
+  out.groups[0].history = summarise([['2026-12-01', 11], ['2026-12-02', 10]], Date.parse('2026-12-02'));
+  assert.ok(!/SecretShop|secret\.example/.test(JSON.stringify(out)));
+});
+
+await test('paste a link: only https shop links, name read and cleaned', () => {
+  assert.equal(pastedLink('ninja air fryer'), null);
+  assert.equal(pastedLink('ftp://x.com/a'), null);
+  assert.equal(pastedLink('http://www.argos.co.uk/product/123'), 'https://www.argos.co.uk/product/123');
+  assert.equal(pastedLink('www.currys.co.uk/p/1#top'), 'https://www.currys.co.uk/p/1');
+  const ld = '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"},{"@type":"Product","name":"Ninja Foodi Dual Zone Air Fryer AF300UK"}]}</script><title>Buy it | Argos</title>';
+  assert.equal(readProductName(ld, 'https://www.argos.co.uk/product/1'), 'Ninja Foodi Dual Zone Air Fryer AF300UK');
+  assert.equal(readProductName('<meta property="og:title" content="Sony WH-1000XM5 Headphones | Currys">', 'https://www.currys.co.uk/p'), 'Sony WH-1000XM5 Headphones');
+  assert.equal(readProductName('<title>Buy LEGO Technic 42151 - John Lewis &amp; Partners</title>', 'https://www.johnlewis.com/x'), 'LEGO Technic 42151');
+  assert.equal(readProductName('<title>Just a moment...</title>', 'https://x.co.uk/'), null);
+  assert.equal(cleanName('Dyson V15 Detect at Boots', 'www.boots.com'), 'Dyson V15 Detect');
+});
+
+await test('gift finder: always 6 to 9 ideas, in budget, right age, no server call', async () => {
+  const vm = await import('node:vm');
+  const { readFileSync } = await import('node:fs');
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../public/gifts.js', import.meta.url), 'utf8'), ctx);
+  const G = ctx.ShrewdGifts;
+  const src = readFileSync(new URL('../public/gifts.js', import.meta.url), 'utf8') + readFileSync(new URL('../public/extras.js', import.meta.url), 'utf8');
+  assert.ok(!/fetch\(|XMLHttpRequest|\/api\//.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), 'gift finder must not call the server');
+  for (const s of ['gifts.js', 'extras.js', 'theme.js', 'sw.js']) {
+    assert.ok(!/\?\.|\?\?|\|\|=/.test(readFileSync(new URL('../public/' + s, import.meta.url), 'utf8')), s + ' must work on older browsers');
+  }
+  const byQ = new Map(G.IDEAS.map((g) => [g.q, g]));
+  for (const budget of G.BUDGETS) for (const age of ['', ...G.AGES.map((a) => a.id)]) for (const w of G.WHO) for (const i of [[], ...G.INTERESTS.map((x) => [x.id])]) {
+    const out = G.pick({ budget, age, who: w.id, interests: i });
+    assert.ok(out.length >= 6 && out.length <= 9, `${budget} ${age} ${w.id} ${i}: ${out.length}`);
+    for (const o of out) {
+      const g = byQ.get(o.q);
+      assert.ok(g.band <= budget);
+      if (age) assert.ok(g.ages.includes(age));
+    }
+  }
+  const foot = G.pick({ budget: 20, age: 'j', interests: ['football'] });
+  assert.ok(foot.slice(0, 3).every((o) => o.interests.includes('football')));
+});
+
+await test('service worker: network first, never stores /api/', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /indexOf\('\/api\/'\) === 0\) return false/);
+  assert.match(sw, /fetch\(req\)\.then/); // the network is tried before the saved copy
+  const m = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(m.name, 'Shrewd'); assert.equal(m.display, 'standalone');
+  assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
+});
+
+await test('deal pages: built from cache, never reveal the locked cheapest shop', async () => {
+  const D = await import('../lib/deals.mjs');
+  const { memoryStore } = await import('../lib/store.mjs');
+  const result = { query: 'airpods pro 2', fetchedAt: Date.now(), groups: [
+    { key: 'a', label: 'SecretShop AirPods Pro 2 exclusive', offers: [
+      { id: '1', retailer: 'SecretShop', title: 'SecretShop AirPods Pro 2 exclusive', url: 'https://secretshop.example/x', price: 179 },
+      { id: '2', retailer: 'Argos', title: 'Apple AirPods Pro 2', url: 'https://www.argos.co.uk/p/1', price: 199 },
+      { id: '3', retailer: 'Currys', title: 'Apple AirPods Pro (2nd gen)', url: 'https://www.currys.co.uk/p/2', price: 229 },
+    ] },
+  ] };
+  const deal = D.dealFromResult(result);
+  assert.equal(deal.low, 179); assert.equal(deal.high, 229); assert.equal(deal.shops, 3); assert.equal(deal.saving, 20);
+  assert.ok(!/secret/i.test(deal.name));
+  const entry = { slug: 'airpods-pro-2', q: 'airpods pro 2', key: 'k' };
+  const html = D.dealPageHtml({ entry, deal, history: { points: [['2026-12-01', 189], ['2026-12-02', 179]], low: 179, lowOn: '2026-12-02', cheapest30: true }, site: 'https://x.test', siteName: 'Shrewd' });
+  assert.ok(!/secret|argos|currys|https:\/\/www\./i.test(html), 'no shop names or links');
+  assert.match(html, /"lowPrice":"179.00"/); assert.match(html, /"highPrice":"229.00"/); assert.match(html, /"offerCount":3/);
+  assert.match(html, /rel="canonical" href="https:\/\/x.test\/deals\/airpods-pro-2"/);
+  assert.match(html, /href="\/\?q=airpods%20pro%202"/);
+  assert.match(D.dealPageHtml({ entry, deal: null, site: 'https://x.test', siteName: 'Shrewd' }), /noindex/);
+  assert.equal(D.slugify('AirPods Pro 2!'), 'airpods-pro-2');
+  const deals = D.createDeals(memoryStore());
+  assert.equal(await deals.approve('k', 'call 07700 900123', 'popular'), null, 'personal searches never get a page');
+  const e = await deals.approve('k', 'AirPods Pro 2', 'popular', 3);
+  assert.equal(e.slug, 'airpods-pro-2');
+  const wk = D.weekly([{ entry: e, deal }, { entry: { slug: 'old', visitors: 9 }, deal: { ...deal, fetchedAt: Date.now() - 8 * 86400000 } }]);
+  assert.equal(wk.savings.length, 1); assert.equal(wk.popular.length, 1);
+  assert.ok(!/secret/i.test(D.dealsIndexHtml({ week: wk, site: 'https://x.test', siteName: 'Shrewd' })));
+});
+
+await test('popular entry: qualifies only after enough different visitors', async () => {
+  const { createPopular } = await import('../lib/popular.mjs');
+  const p = createPopular({ minVisitors: 3 });
+  p.record('k', 'AirPods', 'ip1'); p.record('k', 'airpods', 'ip1'); p.record('k', 'airpods', 'ip2');
+  assert.equal(p.entry('k').qualifies, false);
+  p.record('k', 'airpods', 'ip3');
+  assert.deepEqual(p.entry('k'), { text: 'airpods', visitors: 3, qualifies: true });
+});
+
+await test('invites: codes, monthly bonus capped at 10, seen devices', async () => {
+  const { createAccounts } = await import('../lib/accounts.mjs');
+  const { memoryStore } = await import('../lib/store.mjs');
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('a@example.com', 'password1');
+  const code = await A.inviteCode(a);
+  assert.match(code, /^[A-Za-z0-9]{7}$/);
+  assert.equal(await A.inviteCode(a), code);
+  assert.equal((await A.byInvite(code)).id, a.id);
+  assert.equal(await A.byInvite('nope'), null);
+  const now = new Date('2026-12-10T12:00:00Z');
+  let total = 0;
+  for (let i = 0; i < 7; i++) total += await A.addBonus(a, 2, now);
+  assert.equal(total, 10); assert.equal(A.bonusFor(a, now), 10);
+  assert.equal(A.bonusFor(a, new Date('2027-01-02T00:00:00Z')), 0, 'bonus is for one month');
+  await A.noteSeen(a, ['h1', 'h2']);
+  assert.ok(A.sawAny(a, ['h2'])); assert.ok(!A.sawAny(a, ['h3']));
+});
+
+await test('paste a link: private addresses are refused', async () => {
+  const { privateIp, pastedLink } = await import('../lib/link.mjs');
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.1', '172.20.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', 'nonsense']) assert.ok(privateIp(ip), ip);
+  for (const ip of ['8.8.8.8', '151.101.1.1', '2a00:1450:4009::1']) assert.ok(!privateIp(ip), ip);
+  assert.equal(pastedLink('file:///etc/passwd'), null);
+  assert.equal(pastedLink('javascript:alert(1)'), null);
+});
+
+await test('deal page never shows the locked shop', async () => {
+  const { dealFromResult, dealPageHtml } = await import('../lib/deals.mjs');
+  const result = { query: 'kettle', fetchedAt: new Date().toISOString(), groups: [{ key: 'g', label: 'Acme Kettle 1.7L', offers: [
+    { id: 'a', retailer: 'SecretShopZ', title: 'Acme Kettle SecretTitle', url: 'https://secretshopz.example/k', price: 20 },
+    { id: 'b', retailer: 'OtherShopQ', title: 'Acme Kettle OtherTitle', url: 'https://othershopq.example/k', price: 25 },
+  ] }] };
+  const deal = dealFromResult(result);
+  assert.ok(deal);
+  const html = dealPageHtml({ entry: { slug: 'kettle', q: 'kettle', key: 'kettle' }, deal, history: null, site: 'https://x.test', siteName: 'Shrewd' });
+  assert.ok(!/SecretShopZ|secretshopz|SecretTitle/i.test(html), 'locked shop leaked');
+  assert.ok(html.includes('£20.00'));
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
