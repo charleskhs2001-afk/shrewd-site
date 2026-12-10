@@ -126,6 +126,7 @@ function publicHttps(u) {
 }
 async function fetchPage(url) {
   let u = new URL(url);
+  const startPath = u.pathname;
   for (let hop = 0; hop < 4; hop++) {
     if (!publicHttps(u)) throw new Error('refused');
     const res = await fetch(u, {
@@ -135,8 +136,11 @@ async function fetchPage(url) {
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       u = new URL(res.headers.get('location'), u);
+      // A product link that redirects to the shop's home page means the product is gone.
+      if (startPath.length > 1 && (u.pathname === '/' || u.pathname === '')) throw Object.assign(new Error('product gone'), { gone: true });
       continue;
     }
+    if (res.status === 404 || res.status === 410) throw Object.assign(new Error(`shop responded ${res.status}`), { gone: true });
     if (!res.ok) throw new Error(`shop responded ${res.status}`);
     const text = await res.text();
     return text.length > 6_000_000 ? text.slice(0, 6_000_000) : text;
