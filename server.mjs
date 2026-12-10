@@ -20,6 +20,8 @@ import { RETAILERS } from './lib/retailers.mjs';
 import { createStore } from './lib/store.mjs';
 import { createAccounts } from './lib/accounts.mjs';
 import { createPopular, cleanQuery } from './lib/popular.mjs';
+import { createHistory } from './lib/history.mjs';
+import { pastedLink, readProductName, shopName } from './lib/link.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -76,6 +78,7 @@ const SECRET = loadSecret();
 const store = createStore(process.env, DATA);
 const accounts = createAccounts(store);
 const popular = createPopular();
+const priceHistory = createHistory(store);
 if ((process.env.NODE_ENV === 'production' || env('RENDER')) && !store.persistent) {
   console.warn('Warning: accounts are stored on this server\'s disk and will be lost on the next deploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep them.');
 }
@@ -518,6 +521,45 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true, watching: list.map(watchView) });
   }
 
+  // "Paste a link": reads the product name (and that shop's price) from a shop's page.
+  // No search happens here; the page then runs a normal search, counted as usual.
+  if (route === 'GET /api/link') {
+    const link = pastedLink(url.searchParams.get('url'));
+    if (!link) return json(res, 400, { error: 'That does not look like a shop link. Paste the full address starting https://' });
+    if (!allowLookup(clientIp(req))) return json(res, 429, { error: 'Too many lookups in a short time. Please try again in a few minutes.' });
+    let html;
+    try {
+      html = await Promise.race([fetchPage(link), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 7000))]);
+    } catch {
+      return json(res, 200, { ok: false, error: 'We could not read that page. Please type the product name instead.' });
+    }
+    const name = readProductName(html, link);
+    if (!name) return json(res, 200, { ok: false, error: 'We could not find a product name on that page. Please type the product name instead.' });
+    let price = null;
+    try { const p = chooseLivePrice(readShopPrice(html, link), null, link); if (p && p.price > 0 && p.price < 100000) price = p.price; } catch { /* no price */ }
+    return json(res, 200, { ok: true, name, shop: shopName(link), url: link, price });
+  }
+
+  // Barcode: one free lookup at Open Food Facts (no key). Not found or offline: the page
+  // searches the number itself.
+  if (route === 'GET /api/barcode') {
+    const code = String(url.searchParams.get('code') || '').replace(/\s+/g, '');
+    if (!/^\d{8,14}$/.test(code)) return json(res, 400, { error: 'A barcode is 8 to 14 digits.' });
+    if (!allowLookup(clientIp(req))) return json(res, 429, { error: 'Too many lookups in a short time. Please try again in a few minutes.' });
+    let name = null;
+    try {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_en,brands,quantity`, { headers: { 'User-Agent': 'Shrewd price comparison/1.0' }, signal: AbortSignal.timeout(4000) });
+      const j = r.ok ? await r.json() : null;
+      const p = j && j.status === 1 && j.product;
+      const base = p && String(p.product_name_en || p.product_name || '').trim();
+      if (base) {
+        const brand = String(p.brands || '').split(',')[0].trim();
+        name = [brand && !base.toLowerCase().includes(brand.toLowerCase()) ? brand : '', base, p.quantity || ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 120);
+      }
+    } catch { /* offline or slow: fall back to the number */ }
+    return json(res, 200, { code, name });
+  }
+
   if (route === 'GET /api/config' && !deviceId(req)) res.setHeader('Set-Cookie', newDeviceCookie());
   if (route === 'GET /api/config') {
     const access = await getAccess(req);
@@ -586,7 +628,12 @@ async function handleApi(req, res, url) {
       if (!result) return json(res, 202, { pending: true });
       const access = await getAccess(req);
       if (result.groups?.length) popular.record(key, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
-      return json(res, 200, { ...present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS }), allowance: allowanceView(req, access) });
+      const shown = present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS });
+      // Lowest price per product by day (dates and prices only, never the shop). Uses this
+      // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
+      const hist = await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
+      shown.groups.forEach((g, i) => { if (hist[i]) g.history = hist[i]; });
+      return json(res, 200, { ...shown, allowance: allowanceView(req, access) });
     } catch (err) {
       console.error('search failed:', q, err.message);
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.', detail: String(err.message).slice(0, 300) });

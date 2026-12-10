@@ -36,7 +36,7 @@
       <a class="brand brand-small" href="/" tabindex="-1"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg></a>
       <form id="miniForm" class="mini-search" role="search" autocomplete="off">
         <label class="sr" for="miniQ">Search again</label>
-        <input id="miniQ" type="search" placeholder="Search another gift" maxlength="120" tabindex="-1">
+        <input id="miniQ" type="search" placeholder="Search another gift" maxlength="600" tabindex="-1">
         <button type="submit" class="btn" tabindex="-1">Search</button>
       </form>
       <button type="button" class="list-btn list-btn-dark" data-open-list tabindex="-1" aria-label="Open your Christmas list">
@@ -72,9 +72,32 @@
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="q" name="q" type="search" placeholder="Try: LEGO Technic, Ninja air fryer, Tom Ford Oud Wood" maxlength="120" enterkeyhint="search" required>
+        <input id="q" name="q" type="search" placeholder="Try: LEGO Technic, Ninja air fryer, Tom Ford Oud Wood" maxlength="600" enterkeyhint="search" required>
         <button class="btn btn-light" type="submit">Find the lowest price</button>
       </form>
+      <div class="search-tools">
+        <button type="button" class="tool-btn" id="pasteBtn" title="Compare a product from a shop link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>
+          <span>Paste a link</span>
+        </button>
+        <button type="button" class="tool-btn" id="scanBtn" hidden title="Scan a product barcode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>
+          <span>Scan a barcode</span>
+        </button>
+      </div>
+      <div id="scanner" class="scanner" hidden role="dialog" aria-modal="true" aria-labelledby="scanTitle">
+        <div class="scanner-box">
+          <h2 id="scanTitle">Scan a barcode</h2>
+          <video id="scanVideo" playsinline muted hidden></video>
+          <p id="scanStatus" class="muted"></p>
+          <form id="scanForm" class="scan-form" autocomplete="off">
+            <label for="scanCode">Or type the barcode number</label>
+            <input id="scanCode" inputmode="numeric" pattern="[0-9 ]*" maxlength="16" placeholder="e.g. 5000159484695">
+            <button class="btn" type="submit">Search</button>
+          </form>
+          <button type="button" class="btn btn-ghost" id="scanClose">Close</button>
+        </div>
+      </div>
       <p id="allowance" class="allowance" role="status" hidden></p>
       <div id="recent" class="recent" hidden></div>
       <div id="popular" class="recent popular" hidden></div>

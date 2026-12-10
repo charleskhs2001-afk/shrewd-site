@@ -195,4 +195,54 @@ await test('locked offers: attrs present, shop and title not leaked', () => {
   assert.equal(present({ query: 'tv', groups: [] }, { subscriber: false, unlocked: new Set() }).vague, true);
 });
 
+const { historyKey, addPoint, summarise, createHistory } = await import('../lib/history.mjs');
+const { pastedLink, readProductName, cleanName } = await import('../lib/link.mjs');
+const { memoryStore } = await import('../lib/store.mjs');
+
+await test('price history: one point a day, lowest kept, 90 days, no shop stored', async () => {
+  const d = (s) => Date.parse(s + 'T10:00:00Z');
+  let pts = addPoint(null, 50, d('2026-12-01'));
+  pts = addPoint(pts, 45, d('2026-12-01'));
+  pts = addPoint(pts, 48, d('2026-12-01'));
+  assert.deepEqual(pts, [['2026-12-01', 45]]);
+  pts = addPoint(pts, 40, d('2026-12-03'));
+  assert.equal(pts.length, 2);
+  let many = [];
+  for (let i = 0; i < 120; i++) many = addPoint(many, 100 - i / 10, d('2026-01-01') + i * 86400000);
+  assert.ok(many.length <= 90);
+  const sum = summarise(pts, d('2026-12-03'));
+  assert.equal(sum.low, 40); assert.equal(sum.lowOn, '2026-12-03'); assert.equal(sum.cheapest30, true);
+  assert.equal(historyKey('Apple AirPods Pro (2nd gen) | Argos'), historyKey('apple airpods pro 2nd gen'));
+  const store = memoryStore();
+  const h = createHistory(store);
+  const groups = [{ label: 'Ninja Air Fryer AF100', offers: [{ retailer: 'SecretShop', url: 'https://secret.example/x', price: 79 }, { retailer: 'Argos', price: 99 }] }];
+  const out = await h.record(groups, d('2026-12-05'));
+  assert.equal(out[0].low, 79);
+  const stored = JSON.stringify(await store.get(historyKey('Ninja Air Fryer AF100')));
+  assert.ok(!/SecretShop|secret/.test(stored + JSON.stringify(out)));
+});
+
+await test('history attached to a locked group reveals no shop', () => {
+  const r = { query: 'x', groups: [{ key: 'k', label: 'SecretShop Thing', offers: [
+    { id: 'a', retailer: 'SecretShop', title: 'SecretShop Thing', url: 'https://secret.example/x', price: 10 },
+    { id: 'b', retailer: 'Argos', title: 'Thing', url: 'https://www.argos.co.uk/p', price: 12 },
+  ] }] };
+  const out = present(r, { subscriber: false, unlocked: new Set() });
+  out.groups[0].history = summarise([['2026-12-01', 11], ['2026-12-02', 10]], Date.parse('2026-12-02'));
+  assert.ok(!/SecretShop|secret\.example/.test(JSON.stringify(out)));
+});
+
+await test('paste a link: only https shop links, name read and cleaned', () => {
+  assert.equal(pastedLink('ninja air fryer'), null);
+  assert.equal(pastedLink('ftp://x.com/a'), null);
+  assert.equal(pastedLink('http://www.argos.co.uk/product/123'), 'https://www.argos.co.uk/product/123');
+  assert.equal(pastedLink('www.currys.co.uk/p/1#top'), 'https://www.currys.co.uk/p/1');
+  const ld = '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"},{"@type":"Product","name":"Ninja Foodi Dual Zone Air Fryer AF300UK"}]}</script><title>Buy it | Argos</title>';
+  assert.equal(readProductName(ld, 'https://www.argos.co.uk/product/1'), 'Ninja Foodi Dual Zone Air Fryer AF300UK');
+  assert.equal(readProductName('<meta property="og:title" content="Sony WH-1000XM5 Headphones | Currys">', 'https://www.currys.co.uk/p'), 'Sony WH-1000XM5 Headphones');
+  assert.equal(readProductName('<title>Buy LEGO Technic 42151 - John Lewis &amp; Partners</title>', 'https://www.johnlewis.com/x'), 'LEGO Technic 42151');
+  assert.equal(readProductName('<title>Just a moment...</title>', 'https://x.co.uk/'), null);
+  assert.equal(cleanName('Dyson V15 Detect at Boots', 'www.boots.com'), 'Dyson V15 Detect');
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
