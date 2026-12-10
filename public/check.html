@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Connection check</title>
+<style>body{font:16px Arial,sans-serif;margin:20px;max-width:640px}li{margin:6px 0}.ok{color:#176c2f}.bad{color:#b00020}</style></head>
+<body><h1>Connection check</h1><p>Take a screenshot of this page when it says "Done".</p><ul id="out"></ul><p id="done"></p>
+<script>
+var out = document.getElementById('out');
+function line(name, ok, extra) { var li = document.createElement('li'); li.className = ok ? 'ok' : 'bad'; li.textContent = (ok ? 'OK  ' : 'FAIL  ') + name + (extra ? ': ' + extra : ''); out.appendChild(li); }
+line('Browser', true, navigator.userAgent);
+line('Modern browser features', typeof fetch === 'function' && typeof Promise === 'function', 'fetch ' + (typeof fetch));
+function test(name, url, opts) {
+  var t = Date.now();
+  return fetch(url, opts).then(function (r) { return r.text().then(function (b) { line(name, r.ok || r.status === 202, r.status + ' in ' + (Date.now() - t) + 'ms ' + b.slice(0, 80)); }); })
+    .catch(function (e) { line(name, false, String(e && e.message || e) + ' after ' + (Date.now() - t) + 'ms'); });
+}
+test('Health', '/api/health')
+  .then(function () { return test('Config', '/api/config'); })
+  .then(function () { return test('Search address (no search run)', '/api/search?quick=1&q=x'); })
+  .then(function () { return test('Image address', '/favicon.svg'); })
+  .then(function () { document.getElementById('done').textContent = 'Done'; });
+</script></body></html>
