@@ -507,3 +507,114 @@ dialog.agree h2 { margin: 0 0 8px; }
 .watch-down { color: #1d7a46; font-weight: 600; }
 .watch-up { color: #a1352b; font-weight: 600; }
 .watch-list small { color: #5b6475; }
+
+/* ---------- Be more specific ---------- */
+.specific { margin: 24px 0 0; padding: 18px 20px; background: var(--white); border: 1px solid var(--teal); border-left: 5px solid var(--teal); border-radius: var(--radius); }
+.specific h3 { margin: 0 0 4px; font-family: var(--serif); font-size: 21px; font-weight: 600; color: var(--navy); }
+.specific p { margin: 0 0 12px; color: var(--ink-soft); }
+.specific .chips { margin: 0; }
+.chip-strong { background: var(--navy); color: var(--corn); border-color: var(--navy); font-weight: 600; }
+.chip-strong:hover { background: var(--navy-2); }
+
+/* ---------- Filters ---------- */
+.filters { margin: 16px 0; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
+.filters-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+.filters-toggle { padding: 7px 12px; font-size: 14px; }
+.filters-toggle svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.fbadge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--teal); color: var(--white); font-size: 12px; line-height: 18px; text-align: center; }
+.showing { margin: 0; flex: 1; font-size: 14px; color: var(--ink-soft); }
+.filter-panel { padding: 4px 14px 12px; border-top: 1px solid var(--line); }
+.frow { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.frow + .frow { border-top: 1px dashed var(--line); }
+.flabel { flex: 0 0 92px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--teal-ink); }
+.fchips { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; min-width: 0; flex: 1; }
+.fchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--navy); font-size: 14px; cursor: pointer; white-space: nowrap; }
+.fchip:hover { border-color: var(--navy); }
+.fchip.is-on { background: var(--navy); color: var(--corn); border-color: var(--navy); }
+.fcount { font-size: 12px; opacity: 0.65; }
+.fprice { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
+.fprice input[type=number] { width: 84px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 15px; background: var(--white); color: var(--navy); }
+.fprice input[type=range] { flex: 1; min-width: 140px; accent-color: var(--teal); }
+/* Desktop: the panel is always open and the toggle is hidden. Phones: tap Filters. */
+@media (min-width: 721px) { .filters-toggle { display: none; } }
+@media (max-width: 720px) {
+  .filter-panel { display: none; }
+  .filters.is-open .filter-panel { display: block; }
+  .frow { flex-direction: column; align-items: stretch; gap: 6px; }
+  .flabel { flex: none; }
+  .specific { padding: 14px 16px; }
+}
+
+/* ==========================================================================
+   Polish pass: system fonts, tighter header, clearer cards and plans.
+   ========================================================================== */
+:root {
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  --shadow: 0 1px 2px rgba(22, 36, 60, 0.06), 0 6px 20px rgba(22, 36, 60, 0.06);
+}
+body { letter-spacing: 0; }
+h2, .hero h1 { letter-spacing: -0.015em; }
+.price, .best-price, .plan-price { font-family: var(--sans); font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* Header: one tidy row on any phone */
+.bar { padding-top: 12px; padding-bottom: 12px; }
+.brand { font-family: var(--sans); font-weight: 800; letter-spacing: -0.02em; min-height: 44px; }
+.brand .star { width: 26px; height: 26px; padding: 0; }
+.bar-actions .account-link { white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
+.bar .btn, .list-btn { min-height: 44px; }
+
+/* Hero */
+.hero { padding-top: 28px; padding-bottom: 40px; }
+.hero h1 { font-weight: 600; }
+.search { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); border: 0; }
+.search input { min-height: 48px; }
+.search .btn { min-height: 48px; font-weight: 700; }
+.chip, .chip-light, .fchip { min-height: 44px; display: inline-flex; align-items: center; }
+.chip-light { padding: 6px 14px; background: rgba(231, 211, 174, 0.08); }
+
+/* Cards */
+.refine, .filters, .group, .steps li, .plan, .faq-list details, .searching { box-shadow: var(--shadow); border-color: rgba(22, 36, 60, 0.08); }
+.group-head { background: var(--white); }
+.group-head h3 { font-family: var(--sans); font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
+.shop { border-radius: 14px; gap: 7px; }
+.shop:hover { box-shadow: var(--shadow); }
+.shop .photo { background: #FAFAF7; border-radius: 10px; }
+.shop .price { font-size: 30px; color: var(--navy); }
+.check { font-size: 12px; padding: 4px 10px; }
+.check:not(.check-ok) { background: rgba(22, 36, 60, 0.06); color: var(--navy); }
+.trust { font-size: 12.5px; }
+.shop .btn { border-radius: 10px; }
+
+/* Locked best price: confident but honest */
+.shop.locked { box-shadow: 0 8px 24px rgba(22, 36, 60, 0.25); }
+.shop.locked .price { color: var(--corn); font-size: 34px; }
+.shop.locked .saving { font-family: var(--sans); font-style: normal; font-weight: 600; font-size: 14.5px; color: var(--white); }
+.shop.locked .btn-light { font-weight: 800; }
+.shop.locked .text-link { min-height: 44px; }
+.shop.locked .photo::after { content: ''; }
+
+/* Plans and FAQ */
+.plan-price { font-size: 44px; }
+.faq-list summary { min-height: 52px; }
+.foot-brand { font-family: var(--sans); font-weight: 800; }
+.foot-links a, .foot-links .text-link { min-height: 44px; display: inline-flex; align-items: center; }
+
+@media (max-width: 480px) {
+  .bar { gap: 8px; }
+  .brand { font-size: 21px; gap: 6px; }
+  .bar-actions { gap: 6px; }
+  .bar-actions .account-link { font-size: 14px; }
+  .bar .btn { padding: 8px 12px; font-size: 13px; }
+  .season::before, .season::after { width: 16px; }
+  .hero h1 { font-size: 30px; }
+  .search { flex-wrap: wrap; border-radius: 18px; }
+  .search .btn { width: 100%; border-radius: 12px; }
+  .promise { gap: 16px; margin-top: 28px; }
+  #memberBtn { display: none; } /* offered on every locked price and in Pricing */
+}
+/* One type voice: sans for card headings, serif kept for section titles only */
+.refine h3, .steps h3, .plan h3, .specific h3, .also-at h3, .owner-box h1, .account h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -0.01em; }
+.steps li::before { font-family: var(--sans); font-weight: 700; }
+.shop.locked .btn-light::before { content: ''; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V7a6 6 0 0112 0v3h1v12H5V10zm3 0h6V7a3 3 0 00-6 0z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 10V7a6 6 0 0112 0v3h1v12H5V10zm3 0h6V7a3 3 0 00-6 0z'/%3E%3C/svg%3E") center / contain no-repeat; }
+main a:not(.btn):not(.also-link) { color: var(--teal-ink); text-underline-offset: 3px; }

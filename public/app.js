@@ -1,5 +1,5 @@
 const $ = (sel, root = document) => root.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const money = (n) => gbp.format(n);
 const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : money(n));
@@ -7,7 +7,7 @@ const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', mont
 
 // query: what is being shown now. base: the search the shopper started from, before any
 // narrowing, so they can always go back to it.
-const state = { config: null, query: '', base: '', data: null, view: { sort: 'match', maxPrice: '' } };
+const state = { config: null, query: '', base: '', data: null, view: { sort: 'match', maxPrice: '', minPrice: '', f: {} } };
 
 // ---------- recent searches (this device only) ----------
 const RECENT_KEY = 'recentSearches';
@@ -348,10 +348,10 @@ function lockedCard(o) {
     </li>`;
 }
 
-function groupHtml(g, maxPrice) {
+function groupHtml(g, maxPrice, minPrice) {
   const cheapest = g.offers[0].price;
   const dearest = g.offers[g.offers.length - 1].price;
-  const shown = g.offers.map((o, i) => ({ o, rank: i + 1 })).filter(({ o }) => !maxPrice || o.price <= maxPrice);
+  const shown = g.offers.map((o, i) => ({ o, rank: i + 1 })).filter(({ o }) => (!maxPrice || o.price <= maxPrice) && (!minPrice || o.price >= minPrice));
   if (!shown.length) return '';
   const spread = dearest - cheapest;
   const summary = g.retailers > 1
@@ -386,24 +386,120 @@ function groupHtml(g, maxPrice) {
     </article>`;
 }
 
-// Re-draws the product list after a sort or price-limit change, without searching again.
+// Filters are built from the products actually returned, so they cost nothing and act
+// instantly. Each product carries "attrs" (colour, size, storage...) worked out on the
+// server from every shop's listing, including the locked one, without revealing it.
+const FILTERS = [
+  { key: 'model', label: 'Model' },
+  { key: 'storage', label: 'Storage' },
+  { key: 'screen', label: 'Screen size' },
+  { key: 'colour', label: 'Colour' },
+  { key: 'size', label: 'Size' },
+];
+function sortValues(key, vals) {
+  const num = function (v) { const m = /[\d.]+/.exec(v); var n = m ? Number(m[0]) : 0; return /TB/.test(v) ? n * 1024 : n; };
+  if (key === 'storage' || key === 'screen' || (key === 'size' && vals.every(function (v) { return /\d/.test(v); }))) return vals.sort(function (a, b) { return num(a) - num(b); });
+  return vals.sort();
+}
+function filterOptions(groups) {
+  return FILTERS.map(function (f) {
+    const counts = {};
+    groups.forEach(function (g) { ((g.attrs && g.attrs[f.key]) || []).forEach(function (v) { counts[v] = (counts[v] || 0) + 1; }); });
+    return { key: f.key, label: f.label, values: sortValues(f.key, Object.keys(counts)), counts: counts };
+  }).filter(function (f) { return f.values.length >= 2; });
+}
+function activeFilterCount() {
+  const v = state.view;
+  let n = (Number(v.maxPrice) ? 1 : 0) + (Number(v.minPrice) ? 1 : 0);
+  Object.keys(v.f).forEach(function (k) { n += v.f[k].length; });
+  return n;
+}
+function matchesFilters(g) {
+  const f = state.view.f;
+  return Object.keys(f).every(function (k) {
+    if (!f[k].length) return true;
+    const have = (g.attrs && g.attrs[k]) || [];
+    return f[k].some(function (v) { return have.indexOf(v) >= 0; });
+  });
+}
+const cap = (v) => (/^[a-z]/.test(v) ? v.replace(/\b[a-z]/g, (c) => c.toUpperCase()) : v);
+function filtersHtml(data) {
+  const opts = filterOptions(data.groups);
+  const n = activeFilterCount();
+  const prices = data.groups.map((g) => g.from).filter((p) => p > 0);
+  const top = prices.length ? Math.ceil(Math.max.apply(null, data.groups.map((g) => g.offers[g.offers.length - 1].price || 0))) : 0;
+  const rows = opts.map((f) => `
+      <div class="frow" role="group" aria-label="${esc(f.label)}">
+        <span class="flabel">${esc(f.label)}</span>
+        <div class="fchips">${f.values.map((v) => {
+          const on = (state.view.f[f.key] || []).indexOf(v) >= 0;
+          return `<button type="button" class="fchip${on ? ' is-on' : ''}" aria-pressed="${on}" data-filter="${esc(f.key)}" data-value="${esc(v)}">${esc(cap(v))}<span class="fcount">${f.counts[v]}</span></button>`;
+        }).join('')}</div>
+      </div>`).join('');
+  return `
+    <section class="filters${state.view.open ? ' is-open' : ''}" aria-label="Filter results">
+      <div class="filters-bar">
+        <button type="button" class="btn btn-ghost filters-toggle" id="filtersToggle" aria-expanded="${state.view.open ? 'true' : 'false'}" aria-controls="filterPanel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
+          Filters${n ? ` <span class="fbadge">${n}</span>` : ''}
+        </button>
+        <p class="showing" id="showing" aria-live="polite"></p>
+        <button type="button" class="text-link" id="clearFilters"${n ? '' : ' hidden'}>Clear filters</button>
+      </div>
+      <div class="filter-panel" id="filterPanel">
+        <div class="frow" role="group" aria-label="Price">
+          <span class="flabel">Price (£)</span>
+          <div class="fprice">
+            <label class="sr" for="minPrice">Minimum price</label>
+            <input id="minPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Min" value="${esc(state.view.minPrice)}">
+            <span aria-hidden="true">to</span>
+            <label class="sr" for="maxPrice">Maximum price</label>
+            <input id="maxPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Max" value="${esc(state.view.maxPrice)}">
+            ${top > 1 ? `<label class="sr" for="priceRange">Maximum price slider</label><input id="priceRange" type="range" min="0" max="${top}" step="1" value="${Number(state.view.maxPrice) || top}">` : ''}
+          </div>
+        </div>
+        ${rows}
+      </div>
+    </section>`;
+}
+
+// Re-draws the product list after a sort, price or filter change, without searching again.
 function renderGroups() {
   const data = state.data;
   const maxPrice = Number(state.view.maxPrice) || 0;
-  const groups = [...data.groups];
+  const minPrice = Number(state.view.minPrice) || 0;
+  const groups = data.groups.filter(matchesFilters);
   if (state.view.sort === 'price') groups.sort((a, b) => a.from - b.from);
   if (state.view.sort === 'shops') groups.sort((a, b) => b.retailers - a.retailers || a.from - b.from);
-  const html = groups.map((g) => groupHtml(g, maxPrice)).filter(Boolean);
+  const html = groups.map((g) => groupHtml(g, maxPrice, minPrice)).filter(Boolean);
   const list = $('#groupList');
+  const n = activeFilterCount();
+  const clear = $('#clearFilters');
+  if (clear) clear.hidden = !n;
+  const badge = $('#filtersToggle');
+  if (badge) badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg> Filters' + (n ? ' <span class="fbadge">' + n + '</span>' : '');
+  $('#showing').textContent = `Showing ${html.length} of ${data.groups.length} ${data.groups.length === 1 ? 'product' : 'products'}`;
   if (!html.length) {
-    list.innerHTML = `<p class="status">Nothing at or under ${money(maxPrice)}.<small>Raise or clear the price limit to see the rest.</small></p>`;
+    list.innerHTML = `<p class="status">Nothing matches these filters.<small>Change or clear the filters to see the rest.</small></p>`;
     return;
   }
   list.innerHTML = html
     .map((h, i) => h + (i === 0 ? '<aside class="ad" data-slot="results" aria-label="Advertisement"></aside>' : ''))
     .join('');
-  $('#showing').textContent = html.length === data.groups.length ? '' : `Showing ${html.length} of ${data.groups.length} products.`;
   fillAds();
+}
+
+function specificHtml(data) {
+  if (!data.vague) return '';
+  const chips = (data.suggestions || [])
+    .map((s) => `<li><button type="button" class="chip chip-strong" data-search="${esc(s)}" data-keep-base>${esc(s)}</button></li>`)
+    .join('');
+  return `
+    <section class="specific" aria-labelledby="specificTitle">
+      <h3 id="specificTitle">Make your search more specific</h3>
+      <p>“${esc(data.query)}” covers lots of different products, so prices are hard to compare like for like. ${chips ? 'Tap one to search for it:' : 'Add a model, size or brand below.'}</p>
+      ${chips ? `<ul class="chips">${chips}</ul>` : ''}
+    </section>`;
 }
 
 function refineHtml(data) {
@@ -432,9 +528,6 @@ function refineHtml(data) {
               <option value="price">Lowest price first</option>
               <option value="shops">Most shops compared</option>
             </select>
-          </label>
-          <label>Max price (£)
-            <input id="maxPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="No limit">
           </label>
           <button type="button" class="text-link copy-link" id="shareResults">Share these results</button>
         </div>
@@ -503,7 +596,7 @@ function problemHtml(q, err) {
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
-  state.view = { sort: 'match', maxPrice: '' };
+  state.view = { sort: 'match', maxPrice: '', minPrice: '', f: {} };
   if (!data.groups.length && data.alsoAt && data.alsoAt.length) {
     // Shops have it, but none showed a price we could read: show where to look.
     var n = data.alsoAt.length;
@@ -553,8 +646,9 @@ function renderResults(data) {
         <span class="best-what">${esc(best.label)}</span>
       </div>
     </div>
+    ${specificHtml(data)}
     ${refineHtml(data)}
-    <p class="muted" id="showing"></p>
+    ${filtersHtml(data)}
     <div id="groupList"></div>
     ${alsoAtHtml(data)}`;
   renderGroups();
@@ -821,6 +915,28 @@ document.addEventListener('click', (e) => {
   if (t.dataset.unlock) return agreeThen('unlock', t.dataset.unlock);
   if ('subscribe' in t.dataset) return agreeThen('subscription');
   if (t.dataset.refine) return narrow(t.dataset.refine);
+  if (t.dataset.filter) {
+    const k = t.dataset.filter;
+    const v = t.dataset.value;
+    const list = state.view.f[k] || (state.view.f[k] = []);
+    const i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1); else list.push(v);
+    t.classList.toggle('is-on', i < 0);
+    t.setAttribute('aria-pressed', String(i < 0));
+    return renderGroups();
+  }
+  if (t.id === 'filtersToggle') {
+    state.view.open = !state.view.open;
+    t.closest('.filters').classList.toggle('is-open', state.view.open);
+    return t.setAttribute('aria-expanded', String(state.view.open));
+  }
+  if (t.id === 'clearFilters') {
+    state.view.f = {}; state.view.maxPrice = ''; state.view.minPrice = '';
+    document.querySelectorAll('.fchip.is-on').forEach((b) => { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); });
+    ['#maxPrice', '#minPrice'].forEach((id) => { const x = $(id); if (x) x.value = ''; });
+    const r = $('#priceRange'); if (r) r.value = r.max;
+    return renderGroups();
+  }
   if (t.dataset.addList) return toggleList(t.dataset.addList, t);
   if (t.dataset.watch) return watchPrice(t.dataset.watch, t);
   if (t.dataset.shareGroup) return shareGroup(t.dataset.shareGroup);
@@ -902,7 +1018,13 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'sortSelect') { state.view.sort = e.target.value; renderGroups(); }
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'maxPrice') { state.view.maxPrice = e.target.value; renderGroups(); }
+  if (e.target.id === 'maxPrice') { state.view.maxPrice = e.target.value; const r = $('#priceRange'); if (r) r.value = e.target.value || r.max; renderGroups(); }
+  if (e.target.id === 'minPrice') { state.view.minPrice = e.target.value; renderGroups(); }
+  if (e.target.id === 'priceRange') {
+    state.view.maxPrice = e.target.value === e.target.max ? '' : e.target.value;
+    $('#maxPrice').value = state.view.maxPrice;
+    renderGroups();
+  }
 });
 
 window.addEventListener('popstate', () => {
@@ -954,7 +1076,10 @@ window.addEventListener('popstate', () => {
     if (!e.target.closest('.star')) return;
     const now = Date.now();
     taps = taps.filter((t) => now - t < 3000).concat(now);
-    if (taps.length >= 2) e.preventDefault(); // stay on the page while tapping
-    if (taps.length >= 5) { taps = []; location.href = '/owner.html'; }
+    e.preventDefault(); // stay on the page while tapping
+    clearTimeout(window.__starTimer);
+    if (taps.length >= 5) { taps = []; location.href = '/owner.html'; return; }
+    // A single tap still works as a normal "home" link, once the tapping has stopped.
+    window.__starTimer = setTimeout(function () { if (taps.length === 1) location.href = '/'; }, 700);
   }, true);
 })();

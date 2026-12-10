@@ -153,4 +153,46 @@ await test('categories', () => {
   assert.equal(categorise('dior sauvage').name, 'Beauty and health');
 });
 
+const { extractAttrs, groupAttrs } = await import('../lib/attributes.mjs');
+const { vagueCheck } = await import('../lib/vague.mjs');
+const { present } = await import('../lib/paywall.mjs');
+
+await test('attributes from titles', () => {
+  const a = extractAttrs('Apple iPhone 16 Pro Max 256GB Desert Titanium');
+  assert.deepEqual(a.storage, ['256GB']); assert.deepEqual(a.model, ['pro max']); assert.deepEqual(a.colour, ['titanium']);
+  assert.deepEqual(extractAttrs('Samsung 55" QLED 4K Smart TV Black').screen, ['55"']);
+  assert.deepEqual(extractAttrs('HP 15.6 inch Laptop 8GB RAM 512GB SSD Silver').storage, ['512GB']);
+  assert.deepEqual(extractAttrs('HP 15.6 inch Laptop 8GB RAM 512GB SSD Silver').screen, ['15.6"']);
+  const n = extractAttrs('Nike Air Max 90 Mens Trainers White UK Size 9');
+  assert.deepEqual(n.model, []); assert.deepEqual(n.size, ['UK 9']); assert.deepEqual(n.colour, ['white']);
+  assert.deepEqual(extractAttrs('Dior Sauvage Eau de Toilette 100ml').size, ['100ml']);
+  assert.deepEqual(extractAttrs('Ralph Lauren Cable Jumper Navy Size M').size, ['M']);
+  assert.deepEqual(extractAttrs('Space Gray iPad Air 64GB').colour, ['space grey']);
+  assert.deepEqual(extractAttrs('Lenovo Tab M10').size, []);
+  assert.deepEqual(groupAttrs(['iPhone 15 128GB Black', 'Apple iPhone 15 128 GB Blue']), { colour: ['black', 'blue'], storage: ['128GB'] });
+});
+
+await test('vague searches (free local check)', () => {
+  assert.equal(vagueCheck('iphone').vague, true);
+  assert.ok(vagueCheck('iphone').suggestions.includes('iPhone 16 Pro Max'));
+  assert.ok(vagueCheck('Nike Trainers').suggestions.includes('Nike Air Force 1'));
+  for (const q of ['tv', 'perfume', 'jumper', 'laptop']) assert.equal(vagueCheck(q).vague, true, q);
+  for (const q of ['iphone 16 pro 256gb', 'dior sauvage 100ml', 'sony wh-1000xm5', 'lego 75367']) assert.equal(vagueCheck(q).vague, false, q);
+});
+
+await test('locked offers: attrs present, shop and title not leaked', () => {
+  const r = { query: 'iphone', vague: true, suggestions: ['iPhone 16'], groups: [{ key: 'k', label: 'iPhone 16', offers: [
+    { id: 'a', retailer: 'SecretShop', title: 'SecretShop iPhone 16 Pro 256GB Pink', url: 'https://secret.example/x', price: 700 },
+    { id: 'b', retailer: 'Argos', title: 'iPhone 16 Pro 128GB Black', url: 'https://www.argos.co.uk/p', price: 750 },
+  ] }] };
+  const out = present(r, { subscriber: false, unlocked: new Set() });
+  const json = JSON.stringify(out);
+  assert.ok(!/SecretShop|secret\.example/.test(json));
+  assert.deepEqual(out.groups[0].attrs.storage.sort(), ['128GB', '256GB']);
+  assert.ok(out.groups[0].attrs.colour.includes('pink'));
+  assert.equal(out.vague, true); assert.deepEqual(out.suggestions, ['iPhone 16']);
+  // Older cached results without a planner verdict fall back to the local check.
+  assert.equal(present({ query: 'tv', groups: [] }, { subscriber: false, unlocked: new Set() }).vague, true);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
