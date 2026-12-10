@@ -402,6 +402,12 @@ function checkedSummary(data) {
   return `${checked} of ${all.length} prices were checked on the shop's own website just now; the rest are the shop's latest listed price.`;
 }
 
+// Shops that have the item but whose price we could not read: plain links, no comparison.
+function alsoAtHtml(data) {
+  if (!data.alsoAt || !data.alsoAt.length) return '';
+  return `<div class="also-at"><h3>Also sold at</h3><p class="muted">We found it at these shops but could not read their price. Check it on their site.</p><ul>${data.alsoAt.map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.retailer)}</a> <span class="muted">${esc(o.title)}</span>${o.tier === 'specialist' ? ' <span class="trust-note">(specialist shop: check before buying)</span>' : ''}</li>`).join('')}</ul></div>`;
+}
+
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
@@ -414,6 +420,7 @@ function renderResults(data) {
         <p>We looked at ${data.listingsSeen} listings, but none matching what you typed came from a seller we trust. Rather than send you to a marketplace or an unknown shop, we show nothing.</p>
         <p class="muted">Try the brand and product name without extra words, or check the spelling.</p>
       </div>
+      ${alsoAtHtml(data)}
       ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
     return;
   }
@@ -442,7 +449,8 @@ function renderResults(data) {
     </div>
     ${refineHtml(data)}
     <p class="muted" id="showing"></p>
-    <div id="groupList"></div>`;
+    <div id="groupList"></div>
+    ${alsoAtHtml(data)}`;
   renderGroups();
 }
 
