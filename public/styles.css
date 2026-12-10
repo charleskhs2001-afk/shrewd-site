@@ -448,3 +448,7 @@ dialog.agree h2 { margin: 0 0 8px; }
 .owner-box input { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; background: #fff; color: var(--navy); }
 .owner-box .btn { margin-top: 18px; width: 100%; }
 .owner-msg { min-height: 1.5em; margin-top: 12px; }
+
+.also-at { margin: 24px 0; padding: 16px; border: 1px solid #ddd; border-radius: 10px; }
+.also-at ul { margin: 8px 0 0; padding-left: 18px; }
+.also-at li { margin: 6px 0; }
