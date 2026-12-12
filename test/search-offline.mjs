@@ -1,7 +1,7 @@
 // Offline checks for the search pipeline: no network, no Claude calls, no cost.
 // Run with: node test/search-offline.mjs
 import assert from 'node:assert/strict';
-import { toResult, merge, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
+import { toResult, merge, shopHosts, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
 import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
 import { categorise } from '../lib/categories.mjs';
 
@@ -495,6 +495,15 @@ await test('payments: plans and packs in test mode', async () => {
   const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(old.kind, 'plus', 'old membership button buys Plus');
   await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
+});
+
+await test('enough shops counts different shops, not offers', async () => {
+  const r = { groups: [{ offers: [
+    { url: 'https://www.apple.com/uk/a', price: 799 }, { url: 'https://apple.com/uk/b', price: 899 },
+    { url: 'https://www.argos.co.uk/x', price: 789 }, { url: 'https://currys.co.uk/y', price: 0 },
+  ] }] };
+  assert.deepEqual([...shopHosts(r)].sort(), ['apple.com', 'argos.co.uk']);
+  assert.equal(shopHosts({ groups: [] }).size, 0);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -228,14 +228,14 @@ async function getSearch(query, level = DEFAULT_LEVEL) {
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
         try {
-          result = await aiSearch(query.trim().slice(0, 120), { level }); // what was typed, for Claude to read
+          result = await aiSearch(query.trim().slice(0, 120), { level, verify: (r) => verifyPrices(r, { fetchPage }).catch(() => {}) }); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level, query, cost: err.cost, failed: true });
           throw err;
         }
         costLog.record({ level, query, cost: result.cost });
         const checkStart = Date.now();
-        await verifyPrices(result, { fetchPage }).catch(() => {});
+        if (!result.verified) await verifyPrices(result, { fetchPage }).catch(() => {});
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
         const all = result.groups.flatMap((g) => g.offers);
         result.sourceStats = { ...result.sourceStats, pricesConfirmedOnShopPage: all.filter((o) => o.check === 'confirmed' || o.check === 'updated').length, pricesShown: all.length, withPhoto: all.filter((o) => o.image).length };
