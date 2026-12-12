@@ -182,6 +182,7 @@ const cacheFile = (key) => path.join(CACHE_DIR, crypto.createHash('sha1').update
 const memory = new Map();   // key -> result
 const inflight = new Map(); // key -> promise
 const recentFail = new Map(); // key -> time a search failed
+const jobCharges = new Map(); // key -> charges taken for the running search, refunded if it fails
 const offerIndex = new Map(); // offer id -> offer (for checkout and photos)
 
 // Keeps memory use flat however many different searches people make.
@@ -497,8 +498,15 @@ async function useAllowance(req, access, searchKey, level) {
   if (access.account) {
     counted.set(ck(`a:${access.account.id}`), charge);
     // If the store is unreachable, still allow the search; the device count still applies.
-    await accounts.spend(access.account, { monthly: a.useAcct ? split.monthly : 0, pack: split.pack })
-      .catch((err) => console.error('account credits failed:', err.message));
+    // If the store is unreachable, monthly credits still count on the device; bought pack
+    // credits cannot be tracked without the store, so such a search is refused instead.
+    const spent = await accounts.spend(access.account, { monthly: a.useAcct ? split.monthly : 0, pack: split.pack })
+      .then(() => true, (err) => { console.error('account credits failed:', err.message); return false; });
+    if (!spent && split.pack > 0) {
+      charge.acct = null; // nothing was taken from the account, so nothing to give back there
+      await refundAllowance(charge);
+      return { ok: false, why: 'store' };
+    }
   }
   return { ok: true, fresh: true, charge };
 }
@@ -750,6 +758,9 @@ async function handleApi(req, res, url) {
       return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
     }
     const allowed = await useAllowance(req, access0, baseKey, level);
+    if (!allowed.ok && allowed.why === 'store') {
+      return json(res, 503, { error: 'We could not check your credits just now. Please try again shortly. Your credits have not been used.' });
+    }
     if (!allowed.ok) {
       return json(res, 429, {
         limit: true,
@@ -768,7 +779,18 @@ async function handleApi(req, res, url) {
       // quick=1: answer within a few seconds either way. Slow networks (school and office
       // filters, weak phones) cut off long requests, so the page asks again until it's done.
       const job = getSearch(q, level.name);
-      job.catch(() => recentFail.set(key, Date.now()));
+      // Keep this request's charge with the job, so a failure refunds it even if the
+      // person's login or device cookie changes before the page asks again.
+      if (allowed.charge) {
+        if (!jobCharges.has(key)) jobCharges.set(key, new Set());
+        jobCharges.get(key).add(allowed.charge);
+      }
+      job.then(() => jobCharges.delete(key), async () => {
+        recentFail.set(key, Date.now());
+        const list = jobCharges.get(key);
+        jobCharges.delete(key);
+        if (list) for (const c of list) await refundAllowance(c).catch(() => {});
+      });
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), 8000))])
         : await job;
@@ -904,7 +926,8 @@ async function handleApi(req, res, url) {
       const acct = session.metadata?.uid ? await accounts.get(session.metadata.uid).catch(() => null) : null;
       const credits = Number(session.metadata?.credits) || (CATALOGUE.packs[session.kind] || {}).credits || 0;
       if (!acct) { console.error('pack paid but account missing:', id); return redirect(res, '/account.html?paid=pack-missing'); }
-      await accounts.addPack(acct, credits, session.id).catch((err) => console.error('pack credit failed:', id, err.message));
+      const added = await accounts.addPack(acct, credits, session.id).then(() => true, (err) => { console.error('pack credit failed:', id, err.message); return false; });
+      if (!added) return redirect(res, '/account.html?paid=pack-missing');
       return redirect(res, `/account.html?paid=pack&credits=${credits}`);
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
