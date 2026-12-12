@@ -6,6 +6,9 @@
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function chosen() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function apply() {
+    var ac = null;
+    try { ac = localStorage.getItem('accent'); } catch (e) { ac = null; }
+    if (ac && ac !== 'default') root.setAttribute('data-accent', ac); else root.removeAttribute('data-accent');
     var c = chosen();
     var dark = c ? c === 'dark' : !!(mq && mq.matches);
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -34,5 +37,10 @@
     if (t) { e.preventDefault(); toggle(); }
   });
   document.addEventListener('DOMContentLoaded', apply);
-  window.ShrewdTheme = { apply: apply, toggle: toggle };
+  window.ShrewdTheme = {
+    apply: apply, toggle: toggle,
+    // 'light', 'dark' or null to follow the device
+    set: function (v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* this visit only */ } apply(); },
+    chosen: chosen
+  };
 })();
