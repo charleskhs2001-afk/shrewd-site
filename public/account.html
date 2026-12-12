@@ -61,7 +61,7 @@
           <div class="plan-meter" aria-hidden="true"><i id="leftBar"></i></div>
           <p id="planText" class="muted"></p>
           <p id="packText"></p>
-          <div class="acct-row"><a class="btn" href="/">Search for a gift</a></div>
+          <div class="acct-row"><a class="btn" href="/">Start a search</a></div>
           <h3 class="acct-sub">Buy credits</h3>
           <p class="account-note">Credit packs never expire and are used after your monthly credits run out. Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15 credits a search.</p>
           <div class="pack-row" id="packBtns"></div>
@@ -349,6 +349,7 @@
           device: 'This device is already linked to another Shrewd account' + (mm ? ' (' + decodeURIComponent(mm[1]) + ')' : '') + '. Log in with that one, or contact us if this is a shared computer.'
         };
         if (texts[sm[1]]) setTimeout(function () { window.ShrewdToast(texts[sm[1]]); }, 300);
+        try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* old browser */ }
       }
       document.addEventListener('shrewd:auth', function () { load(); });
       load();

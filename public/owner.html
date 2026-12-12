@@ -21,20 +21,20 @@
   </header>
   <main class="wrap">
     <div class="owner-box">
-      <h1>Owner login</h1>
-      <div id="loggedIn" hidden>
-        <p>You are logged in as the owner. Every lowest price is unlocked in this browser.</p>
+      <h1 id="ownerH">Owner</h1>
+      <p class="muted" id="ownerSub">Checking…</p>
+      <div id="loggedIn" class="owner-actions" hidden>
         <a class="btn" href="/">Go to search</a>
-        <button type="button" class="btn btn-ghost" id="logout">Log out</button>
+        <button type="button" class="btn btn-ghost" id="logout">Log out of owner mode</button>
       </div>
       <form id="login" hidden>
         <label for="u">Username</label>
-        <input id="u" name="username" autocomplete="username" required>
+        <input id="u" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
         <label for="p">Password</label>
         <input id="p" name="password" type="password" autocomplete="current-password" required>
-        <button class="btn" type="submit">Log in</button>
+        <button class="btn" type="submit" id="loginBtn">Log in</button>
       </form>
-      <p class="owner-msg" id="msg" role="status"></p>
+      <p class="owner-msg" id="msg" role="status" hidden></p>
     </div>
     <section class="owner-box owner-wide" id="costs" hidden aria-labelledby="costsH">
       <h2 id="costsH">Real costs</h2>
@@ -49,7 +49,13 @@
   </main>
   <script>
     const $ = (s) => document.querySelector(s);
-    const show = (owner) => { $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner; if (owner) loadCosts(); };
+    const say = (t, bad) => { const m = $('#msg'); m.textContent = t || ''; m.hidden = !t; m.className = 'owner-msg' + (bad ? ' bad' : ''); };
+    const show = (owner) => {
+      $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner;
+      $('#ownerH').textContent = owner ? 'Owner mode is on' : 'Owner login';
+      $('#ownerSub').textContent = owner ? 'Every lowest price is unlocked and searches are unlimited in this browser. Running costs are below.' : 'For the site owner only. Customers log in from the Log in button on the main site.';
+      if (owner) loadCosts();
+    };
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function p(x) { return x == null ? '\u2013' : x < 100 ? Number(x).toFixed(x < 1 ? 3 : 2) + 'p' : '\u00a3' + (x / 100).toFixed(2); }
     function gbp(x) { return '\u00a3' + (x / 100).toFixed(2); }
@@ -79,20 +85,22 @@
     fetch('/api/config').then((r) => r.json()).then((c) => show(Boolean(c.owner))).catch(() => show(false));
     $('#login').addEventListener('submit', async (e) => {
       e.preventDefault();
-      $('#msg').textContent = 'Checking…';
+      say('');
+      if (!$('#u').value || !$('#p').value) { say('Please fill in both boxes.', true); return; }
+      $('#loginBtn').disabled = true;
       try {
         const r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) });
         const d = await r.json();
-        if (!r.ok) { $('#msg').textContent = d.error || 'Login failed.'; return; }
+        $('#loginBtn').disabled = false;
+        if (!r.ok) { say(d.error || 'Login failed.', true); $('#p').select(); return; }
         $('#p').value = '';
-        $('#msg').textContent = 'Logged in. Every lowest price is now unlocked.';
         show(true);
-      } catch { $('#msg').textContent = 'Could not reach the site. Please try again.'; }
+      } catch { $('#loginBtn').disabled = false; say('Could not reach the site. Please try again.', true); }
     });
     $('#logout').addEventListener('click', async () => {
       await fetch('/api/owner-logout', { method: 'POST' });
-      $('#msg').textContent = 'Logged out.';
       show(false);
+      say('Owner mode is off in this browser.');
     });
   </script>
 </body>

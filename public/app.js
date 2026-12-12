@@ -1188,6 +1188,12 @@ function applyConfig() {
     m.disabled = c.payments === 'off';
     if (m.disabled) m.title = 'Payments are not connected yet.';
   }
+  // The free plan's button: once logged in, it is already their plan.
+  for (const a of document.querySelectorAll('a.plan-btn[href*="signup"]')) {
+    if (!a.dataset.signupText) a.dataset.signupText = a.textContent;
+    if (c.account) { a.textContent = 'Your account'; a.setAttribute('href', '/account.html'); a.removeAttribute('data-auth'); }
+    else { a.textContent = a.dataset.signupText; a.setAttribute('href', '/account.html#signup'); a.setAttribute('data-auth', 'signup'); }
+  }
   for (const b of document.querySelectorAll('.plan-btn')) {
     if (c.subscriber) { b.textContent = c.plan === b.dataset.buy ? 'Your plan' : 'Change under Manage membership'; b.disabled = true; }
     else if (c.payments === 'off') { b.disabled = true; b.title = 'Payments are not connected yet.'; }
@@ -1288,7 +1294,11 @@ function refreshConfig() {
   configReady = api('/api/config').then((c) => { state.config = c; applyConfig(); }).catch(() => {});
   return configReady;
 }
-document.addEventListener('shrewd:auth', () => { refreshConfig(); });
+document.addEventListener('shrewd:auth', (e) => {
+  // Once logged in, sign-up prompts already on the page are out of date.
+  if (e.detail && e.detail.account) for (const n of document.querySelectorAll('.nudge')) if (n.querySelector('[data-auth="signup"]')) n.remove();
+  refreshConfig();
+});
 function needAccount(mode, reason, then) {
   if (!window.ShrewdAuth) { location.href = mode === 'signup' ? '/account.html#signup' : '/account.html'; return; }
   window.ShrewdAuth.open({ mode, reason, onDone: () => configReady.then(() => { if (then) then(); }) });

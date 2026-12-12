@@ -882,3 +882,10 @@ dialog.agree::backdrop { background: rgba(0, 0, 0, 0.5); }
 .list-info { min-width: 0; }
 .bar > .btn-light:last-child { margin-left: auto; }
 .searched .example-note { display: none; }
+.owner-box h1 { margin: 0 0 6px; }
+.owner-box > .muted { margin: 0 0 8px; }
+.owner-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.owner-actions .btn { width: auto; }
+.owner-msg { min-height: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-2); font-size: 14px; }
+.owner-msg.bad { background: var(--bad-bg); color: var(--bad); }
+.owner-wide { margin-top: 24px; overflow-x: auto; }

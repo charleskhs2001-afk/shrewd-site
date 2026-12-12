@@ -295,11 +295,12 @@
         return;
       }
       if (status === 0) { showError('We could not reach Shrewd. Please check your internet and try again.'); return; }
-      if (d.device) { showError(esc(d.error)); return; }
+      if (d.device) { showError(esc(d.error) + (sentMode === 'signup' ? ' <button type="button" class="text-link" data-auth-switch="login">Log in instead</button>' : '')); return; }
       if (status === 409 || d.exists) {
         showError('There is already an account for this email. <button type="button" class="text-link" data-auth-switch="login">Log in instead</button>');
         return;
       }
+      if (status === 401 && d.oauth) { showError(esc(d.error)); return; }
       if (status === 401) {
         showError('That email and password do not match. Check for typos (and Caps Lock). New here? <button type="button" class="text-link" data-auth-switch="signup">Create an account</button>');
         $('#authPw').select();
@@ -383,6 +384,10 @@
   function renderChip(c) {
     var slot = document.getElementById('accountSlot');
     if (!slot || !c) return;
+    if (!c.account && c.owner) {
+      slot.innerHTML = '<a class="btn btn-ghost-light auth-btn" href="/owner.html"><span>Owner</span></a>';
+      return;
+    }
     if (!c.account) {
       slot.innerHTML = '<a id="accountLink" class="btn btn-ghost-light auth-btn" href="/account.html" data-auth="login">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.8 4.2-5.6 7.5-5.6s6.2 1.8 7.5 5.6"/></svg><span>Log in</span></a>';

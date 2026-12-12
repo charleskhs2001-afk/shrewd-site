@@ -178,7 +178,7 @@
     var groups = [
       ['.example', 'zoom'], ['.example-note'], ['.pillars li'],
       ['.block > h2'], ['.block > .muted'], ['.gift-finder > *'], ['.steps li'], ['.plan'],
-      ['.credits-explain > *'], ['.faq-list details'], ['.legal-summary'], ['.legal-toc'], ['.acct-card'], ['.deal-list li'], ['footer.foot .wrap']
+      ['.credits-explain > *'], ['.faq-list details'], ['.legal-summary'], ['.legal-toc'], ['.deal-list li'], ['footer.foot .wrap']
     ];
     var io = new IntersectionObserver(function (entries) {
       for (var i = 0; i < entries.length; i++) {

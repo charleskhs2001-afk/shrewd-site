@@ -1211,7 +1211,7 @@ async function handleApi(req, res, url) {
       return json(res, 503, { error: 'Accounts are not available just now. Please try again shortly.' });
     }
     if (r.error && isLogin) accountAttemptAllowed(emailTriesKey(body.email), 8);
-    if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error, ...(r.exists ? { exists: true } : {}) });
+    if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error, ...(r.exists ? { exists: true } : {}), ...(r.oauth ? { oauth: r.oauth } : {}) });
     if (isLogin) {
       const refusal = await deviceRefusal(req, r.account.id);
       if (refusal) return json(res, 409, { error: refusal, device: true });
