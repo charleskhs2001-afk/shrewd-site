@@ -177,7 +177,7 @@
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     var groups = [
       ['.example', 'zoom'], ['.example-note'], ['.pillars li'],
-      ['.block > h2'], ['.block > .muted'], ['.gift-finder > *'], ['.steps li'], ['.plan'],
+      ['.block > h2', 'words'], ['.block > .muted'], ['.gift-finder > *'], ['.steps li'], ['.plan', 'zoom'],
       ['.credits-explain > *'], ['.faq-list details'], ['.legal-summary'], ['.legal-toc'], ['.deal-list li'], ['footer.foot .wrap']
     ];
     var io = new IntersectionObserver(function (entries) {
@@ -195,6 +195,7 @@
         if (el.getBoundingClientRect().top < vh * 0.9) continue; // already on screen: leave it be
         el.classList.add('rv');
         if (groups[g][1] === 'zoom') el.classList.add('rv-zoom');
+        if (groups[g][1] === 'words' && splitWords(el)) el.classList.add('rv-words');
         // Items in a row follow one another by a beat.
         var sib = 0, prev = el.previousElementSibling;
         while (prev && sib < 5) { sib++; prev = prev.previousElementSibling; }
@@ -204,11 +205,58 @@
     }
   }
 
+  // Headings rise in word by word. Only plain-text headings are split, so links stay intact.
+  function splitWords(h) {
+    for (var i = 0; i < h.childNodes.length; i++) if (h.childNodes[i].nodeType !== 3) return false;
+    var words = h.textContent.replace(/^\s+|\s+$/g, '').split(/\s+/);
+    if (words.length < 2 || words.length > 16) return false;
+    h.setAttribute('aria-label', words.join(' '));
+    var html = '';
+    for (var k = 0; k < words.length; k++) html += '<span class="wd" aria-hidden="true"><span style="transition-delay:' + (k * 55) + 'ms">' + words[k].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span></span> ';
+    h.innerHTML = html;
+    return true;
+  }
+
+  // Effects tied to the scroll position: the hero drifts up and fades, the example card
+  // tips forward into place, and a thin bar along the top shows how far down you are.
+  function buildScrollFx() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var bar = document.createElement('div');
+    bar.className = 'scroll-bar'; bar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bar);
+    var heroBits = document.querySelectorAll('.hero h1, .hero .lede, .hero .live');
+    var ex = document.querySelector('.example');
+    var ticking = false;
+    function update() {
+      ticking = false;
+      var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+      var vh = window.innerHeight || 800;
+      var max = Math.max(1, document.documentElement.scrollHeight - vh);
+      bar.style.transform = 'scaleX(' + Math.min(1, y / max) + ')';
+      var searched = document.body.className.indexOf('searched') >= 0;
+      for (var i = 0; i < heroBits.length; i++) {
+        if (searched || y > vh * 1.2) { heroBits[i].style.transform = ''; heroBits[i].style.opacity = ''; continue; }
+        heroBits[i].style.transform = 'translateY(' + (y * (0.18 + i * 0.06)).toFixed(1) + 'px)';
+        heroBits[i].style.opacity = Math.max(0, 1 - y / (vh * 0.7)).toFixed(3);
+      }
+      if (ex && !searched) {
+        var r = ex.getBoundingClientRect();
+        var t = Math.max(0, Math.min(1, (vh - r.top) / (vh * 0.75))); // 0 as it enters, 1 once well in view
+        ex.style.setProperty('--tilt', ((1 - t) * 16).toFixed(2) + 'deg');
+        ex.style.setProperty('--tsc', (0.92 + t * 0.08).toFixed(3));
+      }
+    }
+    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  }
+
   function start() {
     buildNav();
     buildFooter();
     buildIntro();
     buildReveal();
+    buildScrollFx();
     markChips();
     var res = document.getElementById('results');
     if (res && window.MutationObserver) new MutationObserver(function () { markChips(res); }).observe(res, { childList: true, subtree: true });

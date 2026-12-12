@@ -872,9 +872,16 @@ dialog.agree::backdrop { background: rgba(0, 0, 0, 0.5); }
 .example-note { max-width: 720px; margin: 12px auto 0; font-size: 13px; color: var(--fg-3); }
 
 /* ---------- Scroll motion: sections ease in as they come into view ---------- */
-.rv { opacity: 0; transform: translateY(32px); transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); transition-delay: var(--rv-d, 0ms); will-change: opacity, transform; }
+.rv { opacity: 0; transform: translateY(40px); filter: blur(8px); transition: opacity 0.9s var(--ease), transform 0.9s var(--ease), filter 0.9s var(--ease); transition-delay: var(--rv-d, 0ms); will-change: opacity, transform, filter; }
 .rv.rv-zoom { transform: translateY(40px) scale(0.94); }
-.rv.in { opacity: 1; transform: none; }
+.rv.in { opacity: 1; transform: none; filter: none; }
+.example.rv.in, .example:not(.rv) { transform: perspective(1400px) rotateX(var(--tilt, 0deg)) scale(var(--tsc, 1)); transform-origin: 50% 100%; transition: opacity 0.9s var(--ease), filter 0.9s var(--ease), transform 0.25s linear; }
+.rv-words { opacity: 1; transform: none; filter: none; }
+.rv-words .wd { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.08em; }
+.rv-words .wd > span { display: inline-block; transform: translateY(105%); opacity: 0; transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s var(--ease); }
+.rv-words.in .wd > span { transform: none; opacity: 1; }
+.scroll-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 400; height: 2px; background: var(--accent, var(--good)); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
+.hero h1, .hero .lede, .hero .live { will-change: transform, opacity; }
 .list-info { min-width: 0; }
 .bar > .btn-light:last-child { margin-left: auto; }
 .searched .example-note { display: none; }
