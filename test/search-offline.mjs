@@ -1,7 +1,7 @@
 // Offline checks for the search pipeline: no network, no Claude calls, no cost.
 // Run with: node test/search-offline.mjs
 import assert from 'node:assert/strict';
-import { toResult, merge, shopHosts, editDistance, plainName, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
+import { toResult, merge, shopHosts, editDistance, plainName, isListingUrl, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
 import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
 import { categorise } from '../lib/categories.mjs';
 
@@ -424,7 +424,8 @@ await test('levels: config, env overrides, wave plan and search cap', async () =
     const planned = waves.flat().reduce((n, x) => n + x.uses, 0);
     assert.ok(planned <= l.maxSearches, `${l.name} plans ${planned} > ${l.maxSearches}`);
   }
-  assert.equal(wavePlan(levelByName('quick'), { shops }).length, 1, 'quick is one lookup');
+  assert.equal(wavePlan(levelByName('quick'), { shops }).length, 1, 'quick is one wave');
+  assert.equal(wavePlan(levelByName('quick'), { shops })[0].length, 2, 'quick: whole web and big shops together');
   const b = searchBudget(5);
   assert.equal(b.take(3), 3); assert.equal(b.take(3), 2); assert.equal(b.take(1), 0);
   b.giveBack(1); assert.equal(b.left, 1);
@@ -528,6 +529,15 @@ await test('gta 6 matches Grand Theft Auto VI titles', async () => {
   assert.equal(plainName('Xbox Series X'), 'Xbox Series X');
   const r = toResult('gta 6', { products: [{ name: 'GTA 6', offers: [{ url: 'https://www.game.co.uk/en/grand-theft-auto-vi-ps5-1', title: 'Grand Theft Auto VI (PS5)', price: '£69.99' }] }] });
   assert.equal(r.groups.length, 1);
+});
+
+await test('links must be product pages, not search or category pages', async () => {
+  for (const u of ['https://www.argos.co.uk/search/iphone-16/', 'https://www.currys.co.uk/search?q=iphone', 'https://www.amazon.co.uk/s?k=gta+6', 'https://www.game.co.uk/en/browse/ps5', 'https://shop.example.co.uk/collections/jumpers', 'https://www.boots.com/', 'https://www.very.co.uk/e/q/iphone.end?text=iphone'])
+    assert.equal(isListingUrl(u), true, u);
+  for (const u of ['https://www.argos.co.uk/product/1234567', 'https://www.game.co.uk/en/grand-theft-auto-vi-ps5-123', 'https://shop.example.co.uk/collections/jumpers/products/arrow-knit', 'https://www.johnlewis.com/apple-iphone-16/p111'])
+    assert.equal(isListingUrl(u), false, u);
+  const r = toResult('iphone 16', { products: [{ name: 'iPhone 16', offers: [{ url: 'https://www.currys.co.uk/search?q=iphone+16', title: 'iPhone 16', price: '£799' }] }] });
+  assert.equal(r.groups.length, 0);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
