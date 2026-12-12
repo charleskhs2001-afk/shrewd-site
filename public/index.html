@@ -170,47 +170,69 @@
     </section>
 
     <section class="block plans" id="plans" aria-labelledby="plansTitle">
-      <p class="eyebrow">Unlocking the best price</p>
-      <h2 id="plansTitle">Free credits every month. Pay only to unlock the cheapest.</h2>
-      <p class="muted">You always see every price and every other shop. Only the shop with the very lowest price is kept for paying customers.</p>
+      <p class="eyebrow">Pricing</p>
+      <h2 id="plansTitle">Search free. Pay only when you want more.</h2>
+      <p class="muted">Every plan shows every price and every shop. Paying unlocks the very cheapest shop, gives you more credits for searches, and on Pro removes adverts.</p>
       <div class="plan-grid">
         <article class="plan">
-          <h3>One deal</h3>
-          <p class="plan-price"><span data-unlock-price>£2</span><small>once</small></p>
+          <h3>Free</h3>
+          <p class="plan-price">£0</p>
+          <p class="plan-for">To try Shrewd and for the odd search.</p>
           <ul>
-            <li>Reveals the cheapest shop for one product</li>
-            <li>Link straight to the product</li>
-            <li>Saved on this device under "Your unlocked deals"</li>
+            <li><span><strong><span data-free-credits>5</span> credits a month</strong> with a free account (1 without one)</span></li>
+            <li><span>See every price and every shop</span></li>
+            <li><span>Cheapest shop: <strong><span data-unlock-price>£2</span></strong> to unlock each one</span></li>
+            <li><span>Adverts shown</span></li>
           </ul>
-          <p class="plan-note">Unlock from any locked price in your results.</p>
-        </article>
-        <article class="plan plan-featured">
-          <p class="plan-tag">For big Christmas lists</p>
-          <h3>Plus</h3>
-          <p class="plan-price"><span data-plan-price="plus">£4.99</span><small>a month</small></p>
-          <ul>
-            <li>Every cheapest shop unlocked, on every search</li>
-            <li><span data-plan-credits="plus">80</span> credits a month</li>
-            <li>Cancel at any time</li>
-          </ul>
-          <button type="button" class="btn btn-light plan-btn" data-buy="plus">Join Plus</button>
+          <a class="btn btn-ghost plan-btn" href="/account.html#signup">Create a free account</a>
         </article>
         <article class="plan">
+          <h3>Plus</h3>
+          <p class="plan-price"><span data-plan-price="plus">£4.99</span><small>a month</small></p>
+          <p class="plan-for">For regular shoppers and Christmas lists.</p>
+          <ul>
+            <li><span><strong><span data-plan-credits="plus">80</span> credits a month</strong>, about 40 Standard searches</span></li>
+            <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
+            <li><span>All five search levels</span></li>
+            <li><span>Adverts shown</span></li>
+            <li><span>Cancel at any time</span></li>
+          </ul>
+          <button type="button" class="btn plan-btn" data-buy="plus">Join Plus</button>
+        </article>
+        <article class="plan plan-featured">
+          <p class="plan-tag">Best value</p>
           <h3>Pro</h3>
           <p class="plan-price"><span data-plan-price="pro">£9.99</span><small>a month</small></p>
+          <p class="plan-for">For big lists and the deepest searches.</p>
           <ul>
-            <li>Every cheapest shop unlocked, on every search</li>
-            <li><span data-plan-credits="pro">200</span> credits a month, for Deep and Ultimate searches</li>
-            <li>Cancel at any time</li>
+            <li><span><strong><span data-plan-credits="pro">200</span> credits a month</strong>, about 100 Standard searches or 13 Ultimate</span></li>
+            <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
+            <li><span>All five search levels</span></li>
+            <li><span><strong>No adverts</strong></span></li>
+            <li><span>Cancel at any time</span></li>
           </ul>
-          <button type="button" class="btn plan-btn" data-buy="pro">Join Pro</button>
+          <button type="button" class="btn btn-light plan-btn" data-buy="pro">Join Pro</button>
         </article>
       </div>
+
       <div class="credits-explain">
         <h3>How credits work</h3>
-        <p>Each search uses credits: Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15. Without an account you get 1 credit a month for a Quick search; a free account gets <span data-free-credits>5</span> credits a month. Monthly credits start again on the 1st.</p>
-        <p>Need more? Credit packs never expire and are used after your monthly credits run out: <span id="packList">30 for £2.49, 100 for £6.99, 300 for £17.99</span>. You need a free account to buy them.</p>
+        <p>Each search uses credits. Deeper searches look at more shops and check more carefully, so they use more. Monthly credits start again on the 1st.</p>
+        <table class="level-table">
+          <thead><tr><th>Search level</th><th>What it does</th><th>Credits</th></tr></thead>
+          <tbody>
+            <tr><td>Quick</td><td>A fast look across the web and the main shops</td><td>1</td></tr>
+            <tr><td>Standard</td><td>The whole web, then the big shops for this kind of item</td><td>2</td></tr>
+            <tr><td>Wide</td><td>More shops, including specialists</td><td>4</td></tr>
+            <tr><td>Deep</td><td>A wide search, then every offer double-checked</td><td>8</td></tr>
+            <tr><td>Ultimate</td><td>Our widest search, checked by our most careful reviewer</td><td>15</td></tr>
+          </tbody>
+        </table>
+        <h3>Need more credits?</h3>
+        <p>Credit packs never expire. They are used once your monthly credits run out. You need a free account to buy them.</p>
         <div class="pack-row" id="packButtons"></div>
+        <h3>Just want one deal?</h3>
+        <p>Unlock the cheapest shop for a single product for <span data-unlock-price>£2</span>, straight from your results. No plan needed.</p>
       </div>
     </section>
 

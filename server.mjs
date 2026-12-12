@@ -733,8 +733,10 @@ async function handleApi(req, res, url) {
       unlocks: access.unlocks,
       retailerCount: RETAILERS.length,
       verifiedSellers: ALLOW_VERIFIED_UK,
+      // Pro (and the owner) never see adverts.
+      adFree: isOwner(access.cookie) || access.planKind === 'pro',
       ads: {
-        client: env('ADSENSE_CLIENT'),
+        client: (isOwner(access.cookie) || access.planKind === 'pro') ? '' : env('ADSENSE_CLIENT'),
         slots: { top: env('ADSENSE_SLOT_TOP'), results: env('ADSENSE_SLOT_RESULTS'), footer: env('ADSENSE_SLOT_FOOTER') },
       },
     });

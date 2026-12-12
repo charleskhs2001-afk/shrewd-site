@@ -945,13 +945,37 @@ async function searchBarcode(code) {
 // away, which the law requires before the 14-day right to cancel can end.
 function agreeThen(kind, offerId) {
   if (state.config.payments !== 'live') return checkout(kind, offerId);
+  const c = state.config || {};
+  const plan = (c.plans || []).filter((p) => p.id === kind)[0];
+  const pack = (c.packs || []).filter((p) => p.id === kind)[0];
+  let title, price, points, tick;
+  if (kind === 'unlock') {
+    title = 'Unlock the cheapest shop';
+    price = shortMoney(c.unlockPrice) + ', one payment';
+    points = ['You see the shop and its link straight away.',
+      'If the shop charges more than we showed, or has sold out, when you open the link within 24 hours, email us within 14 days for a full refund.'];
+    tick = 'Show me the deal straight away. I understand that once it is shown, I cannot cancel it.';
+  } else if (pack) {
+    title = pack.credits + ' credits';
+    price = shortMoney(pack.price) + ', one payment';
+    points = ['Added to your account straight away.', 'They never expire, and are used once your monthly credits run out.'];
+    tick = 'Add my credits straight away. I understand that once they are added, I cannot cancel the purchase.';
+  } else {
+    const name = plan ? plan.name : 'Membership';
+    title = 'Join ' + name;
+    price = (plan ? shortMoney(plan.price) : '') + ' a month';
+    points = [(plan ? plan.credits + ' credits a month, ' : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
+      'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
+    tick = 'Start my plan straight away.';
+  }
   const d = document.createElement('dialog');
   d.className = 'agree';
   d.innerHTML = `
     <form method="dialog">
-      <h2>${kind === 'unlock' ? 'Before you unlock' : /^pack/.test(kind) ? 'Before you buy' : 'Before you join'}</h2>
-      <p>Shops can change their prices at any time. If the shop charges more than the price we showed, or has sold out, when you open the link within 24 hours, email us within 14 days and we will refund you in full.</p>
-      <label class="agree-tick"><input type="checkbox" required> I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a>. I want to see the deal straight away, and I understand that once it is shown I lose my 14-day right to cancel.</label>
+      <h2>${esc(title)}</h2>
+      <p class="agree-price">${esc(price)}</p>
+      <ul class="agree-points">${points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <label class="agree-tick"><input type="checkbox" required><span>${esc(tick)} I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a>.</span></label>
       <div class="agree-actions">
         <button type="button" class="btn btn-ghost" value="cancel">Cancel</button>
         <button type="submit" class="btn" value="ok">Continue to payment</button>
@@ -1036,10 +1060,11 @@ let adScriptLoaded = false;
 function fillAds() {
   const { client, slots } = state.config.ads;
   const consent = readConsent();
-  if (client && !consent) $('#consent').hidden = false;
+  if (client && !consent && !state.config.adFree) $('#consent').hidden = false;
   for (const el of document.querySelectorAll('.ad:not([data-filled])')) {
     el.dataset.filled = '1';
-    if (!client) { el.textContent = 'Advertisement'; continue; }
+    // No advert account set up yet, or an ad-free plan: no empty boxes either.
+    if (!client || state.config.adFree) { el.hidden = true; continue; }
     const slot = slots[el.dataset.slot];
     if (!slot || consent !== 'yes') { el.hidden = true; continue; }
     if (!adScriptLoaded) {
@@ -1068,8 +1093,8 @@ function applyConfig() {
     for (const el of document.querySelectorAll(`[data-plan-credits="${p.id}"]`)) el.textContent = p.credits;
   }
   for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerMonth;
-  if (c.packs && $('#packList')) {
-    $('#packList').textContent = c.packs.map((p) => `${p.credits} for ${shortMoney(p.price)}`).join(', ');
+  if (c.packs && $('#packButtons')) {
+    if ($('#packList')) $('#packList').textContent = c.packs.map((p) => `${p.credits} for ${shortMoney(p.price)}`).join(', ');
     $('#packButtons').innerHTML = c.packs.map((p) => `<button type="button" class="btn btn-ghost" data-buy="${esc(p.id)}" ${c.payments === 'off' ? 'disabled' : ''}>${p.credits} credits, ${esc(shortMoney(p.price))}</button>`).join('');
   }
   $('#reassure').textContent = c.verifiedSellers
