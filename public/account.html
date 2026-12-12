@@ -70,7 +70,7 @@
         <section class="acct-card" id="invite" aria-labelledby="invH">
           <h2 id="invH"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>Invite friends</h2>
           <div id="inviteBox" hidden>
-            <p>Share your link. When a friend signs up through it, you both get <strong>2 extra searches</strong> this month (up to 10 extra a month).</p>
+            <p>Share your link. When a friend signs up through it, you both get <strong>2 extra credits</strong> this month (up to 10 extra a month).</p>
             <div class="invite-row"><input id="inviteLink" type="text" readonly aria-label="Your invite link"><button type="button" class="btn" id="inviteCopy">Copy link</button></div>
             <p class="fine" id="inviteStats"></p>
           </div>
@@ -226,7 +226,7 @@
           $('#inviteOff').hidden = Boolean(ok);
           if (!ok) return;
           $('#inviteLink').value = d.link;
-          $('#inviteStats').textContent = (d.invited ? d.invited + (d.invited === 1 ? ' friend has' : ' friends have') + ' joined. ' : '') + 'Bonus searches this month: ' + d.bonus + ' of ' + d.cap + '.';
+          $('#inviteStats').textContent = (d.invited ? d.invited + (d.invited === 1 ? ' friend has' : ' friends have') + ' joined. ' : '') + 'Bonus credits this month: ' + d.bonus + ' of ' + d.cap + '.';
         };
         x.send();
       }
