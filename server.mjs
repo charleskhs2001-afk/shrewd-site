@@ -159,7 +159,7 @@ async function fetchPage(url) {
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       u = new URL(res.headers.get('location'), u);
       // A product link that redirects to the shop's home page means the product is gone.
-      if (startPath.length > 1 && (u.pathname === '/' || u.pathname === '')) throw Object.assign(new Error('product gone'), { gone: true });
+      if (startPath.length > 1 && (u.pathname === '/' || u.pathname === '' || /(^|\/)(search|searchresults|browse|category)(\/|$)|[?&](q|query|searchterm|text)=/i.test(u.pathname + u.search))) throw Object.assign(new Error('product gone'), { gone: true });
       continue;
     }
     if (res.status === 404 || res.status === 410) throw Object.assign(new Error(`shop responded ${res.status}`), { gone: true });
