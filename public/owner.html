@@ -69,9 +69,9 @@
           m += '<tr' + (x.low ? ' class="low"' : '') + '><td>' + esc(x.name) + '</td><td>' + gbp(x.pricePence) + '</td><td>' + x.credits + '</td><td>' + gbp(x.costPence) + '</td><td>' + gbp(x.feePence) + '</td><td>' + gbp(x.marginPence) + '</td><td>' + x.marginPct + '%</td></tr>';
         });
         $('#marginTable').innerHTML = m;
-        var r = '<tr><th>Search</th><th>When</th><th>Level</th><th>Cost</th><th>Web searches</th><th>Tokens</th></tr>';
+        var r = '<tr><th>Search</th><th>When</th><th>Level</th><th>Cost</th><th>Web searches</th><th>Tokens</th><th>Found</th></tr>';
         d.recent.forEach(function (x) {
-          r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td></tr>';
+          r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td><td>' + (x.found ? esc(x.found.shops + ' shops' + (x.found.closest ? ' (closest)' : '') + '; Claude gave ' + x.found.claudeOffers + ', wrong item ' + x.found.wrongItem + ', not allowed ' + x.found.notAllowed + ', no price ' + x.found.noPrice + (x.found.errors ? ', errors ' + x.found.errors : '')) : '') + '</td></tr>';
         });
         $('#recentTable').innerHTML = d.recent.length ? r : '<tr><td>No searches logged yet.</td></tr>';
       }).catch(function () { $('#costNote').textContent = 'Could not load costs.'; });

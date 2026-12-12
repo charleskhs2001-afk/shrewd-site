@@ -233,7 +233,11 @@ async function getSearch(query, level = DEFAULT_LEVEL) {
           if (err.cost) costLog.record({ level, query, cost: err.cost, failed: true });
           throw err;
         }
-        costLog.record({ level, query, cost: result.cost });
+        const ss = result.sourceStats || {};
+        costLog.record({ level, query, cost: result.cost, found: {
+          shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
+          claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
+          errors: (ss.searchErrors || []).length } });
         const checkStart = Date.now();
         if (!result.verified) await verifyPrices(result, { fetchPage }).catch(() => {});
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);

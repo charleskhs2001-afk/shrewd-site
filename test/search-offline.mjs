@@ -1,7 +1,7 @@
 // Offline checks for the search pipeline: no network, no Claude calls, no cost.
 // Run with: node test/search-offline.mjs
 import assert from 'node:assert/strict';
-import { toResult, merge, shopHosts, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
+import { toResult, merge, shopHosts, editDistance, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
 import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
 import { categorise } from '../lib/categories.mjs';
 
@@ -504,6 +504,23 @@ await test('enough shops counts different shops, not offers', async () => {
   ] }] };
   assert.deepEqual([...shopHosts(r)].sort(), ['apple.com', 'argos.co.uk']);
   assert.equal(shopHosts({ groups: [] }).size, 0);
+});
+
+await test('brand misspellings are recognised, everyday words are not', async () => {
+  for (const [q, b] of [['balenciga hoodie', 'Balenciaga'], ['moncleer jacket', 'Moncler'], ['nort face puffer', 'The North Face'], ['ofwhite jumper', 'Off-White'], ['arteryx jacket', "Arc'teryx"], ['patagnia fleece', 'Patagonia']]) assert.equal(brandIn(q) && brandIn(q).name, b, q);
+  for (const q of ['place mats', 'harbour view', 'spider plant', 'patagonian toothfish', 'christmas jumper', 'gaming chair']) assert.equal(brandIn(q), null, q);
+  assert.equal(editDistance('balenciga', 'balenciaga'), 1);
+});
+
+await test('Off-White at a designer shop counts as the label; nothing-found falls back to closest', async () => {
+  const data = { products: [{ name: 'Off-White Arrows Knit Jumper', offers: [
+    { url: 'https://www.farfetch.com/uk/shopping/men/off-white-diag-jumper-item-1.aspx', title: 'men\'s off-white diag-stripe crewneck jumper', price: '£420' },
+  ] }] };
+  const strict = toResult('Off-White jumper', data);
+  assert.equal(strict.groups.length, 1, 'designer shop title accepted');
+  const wrong = { products: [{ name: 'Off-White Arrows Knit Jumper', offers: [{ url: 'https://www.farfetch.com/uk/a.aspx', title: 'Off-White Diag Crewneck Sweatshirt', price: '£300' }] }] };
+  assert.equal(toResult('Off-White Arrows Knit Jumper', wrong).groups.length, 0, 'strict drops a different model');
+  assert.equal(toResult('Off-White Arrows Knit Jumper', wrong, [], { relaxed: true }).groups.length, 1, 'relaxed keeps same brand and kind');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
