@@ -974,3 +974,28 @@ main, footer.foot { position: relative; z-index: 1; }
   .hero { padding-top: 20px; }
   .cz-fab { display: none; }
 }
+
+/* ---------- while searching ---------- */
+.searching-top { display: flex; align-items: flex-start; gap: 16px; }
+.searching-top > div { flex: 1; min-width: 0; }
+.searching-top h2 { margin-bottom: 18px; }
+.search-mark { display: inline-flex; align-items: flex-end; gap: 3px; flex: none; width: 34px; height: 34px; padding: 6px 6px; border: 1px solid var(--line); border-radius: 10px; }
+.search-mark i { flex: 1; border-radius: 2px; background: var(--fg); animation: smk 1.2s var(--ease) infinite; }
+.search-mark i:nth-child(1) { height: 100%; }
+.search-mark i:nth-child(2) { height: 65%; animation-delay: 0.15s; }
+.search-mark i:nth-child(3) { height: 35%; background: var(--good); animation-delay: 0.3s; }
+@keyframes smk { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.45); } }
+.search-mark i { transform-origin: 50% 100%; }
+.search-clock { flex: none; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--fg-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.search-steps li { flex-wrap: wrap; }
+.search-steps li span { flex: 1; }
+.search-steps li small { display: none; flex-basis: 100%; padding-left: 26px; margin-top: -6px; font-size: 13px; font-weight: 400; color: var(--fg-3); }
+.search-steps li.active small { display: block; animation: fadeUp 0.4s var(--ease); }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.wait-tip { position: relative; margin-top: 22px; padding: 14px 16px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); min-height: 86px; }
+.wait-tip p { margin: 0; opacity: 0; transform: translateY(6px); transition: opacity 0.35s var(--ease), transform 0.35s var(--ease); }
+.wait-tip.in p { opacity: 1; transform: none; }
+.wait-tip .wt-h { font-size: 12.5px; font-weight: 600; color: var(--fg-2); margin-bottom: 4px; }
+.wait-tip .wt-b { font-size: 15px; color: var(--fg); line-height: 1.5; }
+.wait-tip.in .wt-b { transition-delay: 0.06s; }
+@media (prefers-reduced-motion: reduce) { .search-mark i { animation: none; } }

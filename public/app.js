@@ -823,22 +823,45 @@ function renderResults(data) {
 // happening now, and where the results will appear. The steps describe what the
 // search does; they move on a timer because the server answers in one go.
 let stepTimers = [];
+// True things worth knowing, shown one at a time while the search runs. No made-up numbers.
+const WAIT_TIPS = [
+  ['Why it takes a moment', 'We visit each shop’s own website to check today’s price, rather than trusting an old price list.'],
+  ['Only trusted shops', 'Marketplace sellers and overseas drop-shippers are left out, so every shop you see is a UK retailer we have checked.'],
+  ['Tip', 'Adding a model number, size or colour gets you an exact match, e.g. “AF400UK” or “9.5L black”.'],
+  ['Delivery', 'Prices are for the item. Delivery is added at the shop’s checkout, so glance at it before you pay.'],
+  ['Watch a price', 'Tap “Watch price” on any result and we will let you know if it drops.'],
+  ['Like for like', 'We group the same product together, so you compare the same size and model, not a cheaper look-alike.'],
+  ['Free to look', 'Every price is free to see. Only the name of the very cheapest shop is locked, and you choose whether to unlock it.'],
+];
+let tipTimer = null, clockTimer = null;
+function stopSearchingTimers() {
+  stepTimers.forEach(clearTimeout); stepTimers = [];
+  clearInterval(tipTimer); clearInterval(clockTimer); tipTimer = clockTimer = null;
+}
 function showSearching(q) {
-  stepTimers.forEach(clearTimeout);
+  stopSearchingTimers();
   const el = $('#results');
   el.setAttribute('aria-busy', 'true');
+  const lv = ((state.config && state.config.levels) || []).filter((l) => l.name === currentLevel())[0];
   el.innerHTML = `
     <div class="searching" role="status">
-      <p class="searching-label">Searching now</p>
-      <h2>“${esc(q)}”</h2>
+      <div class="searching-top">
+        <span class="search-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div>
+          <p class="searching-label">Searching now${lv ? ` · ${esc(lv.label)} search` : ''}</p>
+          <h2>“${esc(q)}”</h2>
+        </div>
+        <span class="search-clock" aria-hidden="true">0:00</span>
+      </div>
       <div class="track"><div class="runner"></div></div>
       <ol class="search-steps">
-        <li class="active">Finding it at UK retailers</li>
-        <li>Removing any seller not on our trusted list</li>
-        <li>Matching like for like and putting the cheapest first</li>
-        <li>Checking each price on the shop's own website</li>
+        <li class="active"><span>Finding it at UK retailers</span><small>Looking across the web and the main shops for this item</small></li>
+        <li><span>Removing any seller not on our trusted list</span><small>No marketplaces, no overseas drop-shippers</small></li>
+        <li><span>Matching like for like, cheapest first</span><small>Same product, same size, side by side</small></li>
+        <li><span>Checking each price on the shop’s own website</span><small>So you see today’s price, not an old one</small></li>
       </ol>
-      <p class="muted">This can take up to a minute while we check every shop. Your prices will appear right here.</p>
+      <div class="wait-tip" aria-live="off"><p class="wt-h"></p><p class="wt-b"></p><span class="wt-dots"></span></div>
+      <p class="muted search-note">This can take up to a minute while we check every shop. Your prices will appear right here.</p>
     </div>
     <div class="skeleton" aria-hidden="true">
       <div class="sk-head"><span class="sk-line w60"></span><span class="sk-line w30"></span></div>
@@ -851,6 +874,30 @@ function showSearching(q) {
     steps[n].className = 'active';
   };
   stepTimers = [setTimeout(advance(1), 2500), setTimeout(advance(2), 5500), setTimeout(advance(3), 8500)];
+  // A real clock, and an honest note if it runs long.
+  const started = Date.now(), clock = el.querySelector('.search-clock'), note = el.querySelector('.search-note');
+  clockTimer = setInterval(() => {
+    if (!clock.isConnected) return stopSearchingTimers();
+    const s = Math.floor((Date.now() - started) / 1000);
+    clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (s === 30) note.textContent = 'Still checking. Some shops’ websites are slow to answer, and deeper searches visit more of them.';
+    if (s === 60) note.textContent = 'Nearly there. Thanks for waiting: we would rather be right than quick.';
+  }, 1000);
+  // Tips, one at a time.
+  const box = el.querySelector('.wait-tip');
+  let n = Math.floor(Math.random() * WAIT_TIPS.length);
+  const showTip = () => {
+    if (!box.isConnected) return;
+    const t = WAIT_TIPS[n++ % WAIT_TIPS.length];
+    box.classList.remove('in');
+    setTimeout(() => {
+      box.querySelector('.wt-h').textContent = t[0];
+      box.querySelector('.wt-b').textContent = t[1];
+      box.classList.add('in');
+    }, 250);
+  };
+  showTip();
+  tipTimer = setInterval(showTip, 6000);
 }
 
 function setSearchBusy(busy) {
@@ -892,11 +939,13 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');
     if (state.query !== q) return; // a newer search has taken over
+    stopSearchingTimers();
     renderResults(data);
     if ('allowance' in data) renderAllowance(data.allowance);
     showNudges(data);
   } catch (err) {
     if (state.query !== q) return;
+    stopSearchingTimers();
     el.innerHTML = problemHtml(q, err);
   }
   stepTimers.forEach(clearTimeout);
