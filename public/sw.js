@@ -2,7 +2,7 @@
    Network first for every page, script and stylesheet, so a new version always shows
    as soon as it is online; the saved copy is only used when there is no connection.
    Nothing under /api/ is ever stored: prices, searches and accounts always come live. */
-var CACHE = 'shrewd-v1';
+var CACHE = 'shrewd-v2';
 var OFFLINE = '/offline.html';
 var PRECACHE = [OFFLINE, '/styles.css', '/favicon.svg', '/icons/icon-192.png'];
 

@@ -944,3 +944,96 @@ main a:not(.btn):not(.also-link) { color: var(--teal-ink); text-underline-offset
 .site-nav-list a, .site-nav-list button, .list-btn .list-label { white-space: nowrap; }
 .intro-strip li { text-align: left; }
 @media (min-width: 1081px) and (max-width: 1300px) { .site-nav-list a { padding: 0 9px; font-size: 14px; } }
+
+/* ==========================================================================
+   Visual identity refresh: one spacing scale, radii, shadows, icon set,
+   illustrations and gentle motion. Festive touches live under .festive on the
+   header: remove that one class after Christmas to switch them all off.
+   ========================================================================== */
+:root {
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 20px;
+  --shadow-sm: 0 1px 2px rgba(22, 36, 60, 0.06), 0 2px 6px rgba(22, 36, 60, 0.05);
+  --shadow-md: 0 2px 4px rgba(22, 36, 60, 0.06), 0 10px 28px rgba(22, 36, 60, 0.10);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --gold: #C9A96A;
+  --spot-bg: #E9EEF3;
+  --spot-ink: #2B7690;
+}
+[data-theme="dark"] {
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 30px rgba(0, 0, 0, 0.35);
+  --spot-bg: #22355A;
+  --spot-ink: #7CC4DA;
+}
+
+/* Logo mark: rounded star with a small sparkle */
+.star { color: var(--corn); fill: var(--corn); overflow: visible; }
+.brand { gap: 9px; letter-spacing: 0; }
+.brand .star { width: 24px; height: 24px; }
+
+/* Icon set */
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg[viewBox="0 0 24 24"]:not(.star) { stroke-linecap: round; stroke-linejoin: round; }
+.retailer .ico { width: 18px; height: 18px; color: var(--ink-soft); }
+.delivery { display: flex; align-items: center; gap: 6px; }
+.check .ico { width: 13px; height: 13px; stroke-width: 2.2; }
+.check-ok::before { content: none; }
+
+/* Hero illustration */
+.hero-art { display: block; width: min(300px, 78%); height: auto; margin: -12px auto 18px; }
+.cover:not(.festive) .hero-art .xmas { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-art { animation: art-in 0.7s var(--ease) both; }
+  .hero-art > g:last-child path { transform-box: fill-box; transform-origin: center; animation: twinkle 3.6s ease-in-out infinite; }
+  .hero-art > g:last-child path + path { animation-delay: 1.4s; }
+}
+@keyframes art-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.8); } }
+@media (max-width: 600px) { .hero-art { width: 210px; margin-top: -20px; } }
+
+/* Product cards */
+.shop { border-radius: var(--r-md); box-shadow: var(--shadow-sm); transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease), border-color 0.2s; }
+.shop:hover { box-shadow: var(--shadow-md); }
+.shop.is-cheapest:not(.locked) { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal), var(--shadow-sm); }
+.price { font-variant-numeric: tabular-nums lining-nums; letter-spacing: -0.015em; }
+.shop .price { font-size: 32px; font-weight: 700; }
+.photo-none { display: flex; flex-direction: column; gap: 6px; color: var(--ink-soft); background: var(--paper); }
+.shop .photo.photo-none { background: var(--paper); }
+.photo-none svg { width: 56px; height: 56px; fill: none; stroke: var(--teal-ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.offer .photo-none svg { width: 34px; height: 34px; }
+.offer .photo-none span { font-size: 10px; }
+.photo-none span { font-size: 12px; }
+
+/* Locked best price: blurred silhouette with a lock medallion */
+.photo-locked { position: relative; background: var(--navy-2); }
+.photo-locked::before { content: ''; position: absolute; inset: 18% 30%; border-radius: 40% 40% 12px 12px; background: rgba(231, 211, 174, 0.18); filter: blur(10px); }
+.photo-locked img { position: relative; }
+.lock-badge { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--corn); color: #16243C; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 6px rgba(231, 211, 174, 0.18); }
+.lock-badge .ico { width: 26px; height: 26px; stroke-width: 2; }
+.locked-badge { display: inline-flex; align-items: center; gap: 5px; }
+.locked-badge .ico { width: 12px; height: 12px; stroke-width: 2.4; }
+.shop.locked { border-radius: var(--r-md); }
+
+/* Spot illustrations for empty, limit and error states */
+.spot { display: block; width: 88px; height: 88px; margin: 0 auto var(--s4); }
+.spot-bg { fill: var(--spot-bg); }
+.spot-line { fill: none; stroke: var(--spot-ink); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.spot-fill { fill: var(--spot-ink); stroke: var(--spot-ink); }
+.searching .spot { width: 72px; height: 72px; }
+.problem-limit .spot-bg { fill: rgba(231, 211, 174, 0.12); }
+.problem-limit .spot-fill { fill: var(--corn); stroke: var(--corn); }
+.searching, .problem { border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+
+/* Gentle entrance for results */
+@media (prefers-reduced-motion: no-preference) {
+  #results .shop, #results .searching, #results .problem { animation: rise 0.35s var(--ease) both; }
+  #results .shop:nth-child(2) { animation-delay: 0.04s; }
+  #results .shop:nth-child(3) { animation-delay: 0.08s; }
+  #results .shop:nth-child(n+4) { animation-delay: 0.12s; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+[data-theme="dark"] .photo.photo-none, [data-theme="dark"] .shop .photo.photo-none { background: #22355A; color: rgba(236, 230, 216, 0.8); }
+[data-theme="dark"] .photo-none svg { stroke: #7CC4DA; opacity: 0.9; }
+[data-theme="dark"] .shop.locked .photo-locked { background: #1A2A47; }
+.shop.locked .check-ok { color: var(--corn); }

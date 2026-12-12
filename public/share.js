@@ -26,11 +26,20 @@
     c.width = 1080; c.height = 1350;
     var x = c.getContext('2d');
     x.fillStyle = '#16243C'; x.fillRect(0, 0, 1080, 1350);
-    x.fillStyle = '#E7D3AE'; x.fillRect(80, 80, 920, 6);
+    x.fillStyle = '#1E3050'; x.beginPath(); x.arc(960, 1180, 420, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#E7D3AE'; x.fillRect(80, 80, 120, 6);
     x.textBaseline = 'top';
-    x.fillStyle = '#E7D3AE';
-    x.font = 'bold 56px Georgia, serif';
-    x.fillText('★ Shrewd', 80, 130);
+    // The Shrewd mark: rounded star with a sparkle, drawn from the same path as the logo.
+    x.save(); x.translate(80, 124); x.scale(3, 3);
+    x.fillStyle = '#E7D3AE'; x.strokeStyle = '#E7D3AE'; x.lineWidth = 2.4; x.lineJoin = 'round';
+    if (window.Path2D) {
+      var star = new Path2D('M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z');
+      x.fill(star); x.stroke(star);
+      x.fill(new Path2D('M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z'));
+    }
+    x.restore();
+    x.font = 'bold 60px Georgia, serif';
+    x.fillText('Shrewd', 166, 132);
     x.fillStyle = '#FFFFFF';
     x.font = 'bold 64px Arial, sans-serif';
     var lines = wrap(x, name, 920, 4), y = 300;

@@ -278,11 +278,50 @@ function setupMiniBar() {
 }
 
 // ---------- results ----------
+// One icon set: 24px grid, 1.75 stroke, round ends. Drawn with currentColor.
+const ICONS = {
+  shop: '<path d="M4 9.5L5.5 4h13L20 9.5M4 9.5h16M4 9.5a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0 2.7 2.7 0 005.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/>',
+  truck: '<path d="M3 6.5h11v10H3zM14 10h4l3 3.5v3h-7M7 19a1.8 1.8 0 100-.01M17.5 19a1.8 1.8 0 100-.01"/>',
+  tag: '<path d="M3.5 12.5V4.5a1 1 0 011-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5M12 14.5v2"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/>',
+};
+const icon = (name, cls) => `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+
+// "No photo" placeholder: a simple drawing that fits the kind of product, guessed from its name.
+const PLACEHOLDERS = [
+  [/\b(phone|iphone|galaxy|pixel|tablet|ipad|laptop|macbook|chromebook|console|switch|playstation|ps5|xbox|tv|monitor|camera|headphones?|earbuds|airpods|speaker|watch)\b/i,
+    '<rect x="22" y="10" width="36" height="60" rx="7"/><path d="M34 62h12"/>'],
+  [/\b(lego|toy|game|puzzle|doll|figure|plush|teddy|card|cards|pokemon|topps|board)\b/i,
+    '<rect x="14" y="30" width="52" height="34" rx="5"/><path d="M22 30v-8h12v8M46 30v-8h12v8M14 44h52"/>'],
+  [/\b(perfume|aftershave|fragrance|edt|edp|ml|lotion|cream|serum|lipstick|makeup|shampoo)\b/i,
+    '<rect x="22" y="30" width="36" height="38" rx="8"/><path d="M32 30v-8h16v8M36 22v-8h8v8"/>'],
+  [/\b(jumper|hoodie|shirt|t-shirt|dress|coat|jacket|trainers?|shoes|boots|socks|scarf|hat|pyjamas)\b/i,
+    '<path d="M28 14l-16 10 6 12 8-4v34h28V32l8 4 6-12-16-10c-2 6-6 9-12 9s-10-3-12-9z"/>'],
+  [/\b(book|novel|annual|hardback|paperback|kindle)\b/i,
+    '<path d="M14 18c10-2 20 0 26 6 6-6 16-8 26-6v44c-10-2-20 0-26 6-6-6-16-8-26-6zM40 24v44"/>'],
+  [/\b(mug|kettle|toaster|air fryer|blender|pan|knife|coffee|chocolate|hamper|tea)\b/i,
+    '<path d="M16 26h40v26a14 14 0 01-14 14H30a14 14 0 01-14-14zM56 32h4a8 8 0 010 16h-4"/>'],
+];
+function placeholderArt(name) {
+  let art = '<path d="M14 30h52l-4 36H18zM28 30v-6a12 12 0 0124 0v6"/>'; // shopping bag
+  for (const [re, a] of PLACEHOLDERS) if (re.test(name || '')) { art = a; break; }
+  return `<div class="photo photo-none"><svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">${art}</svg><span>No photo available</span></div>`;
+}
+
 function photo(src, alt) {
   return src
     ? `<div class="photo"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer"></div>`
-    : '<div class="photo">No photo available</div>';
+    : placeholderArt(alt);
 }
+
+// Small spot illustrations for the limit and error states.
+const SPOTS = {
+  star: '<svg class="spot" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><circle cx="48" cy="48" r="44" class="spot-bg"/><path class="spot-fill" d="M46 22l7.2 15.3 16.8 2-12.4 11.5 3.3 16.6L46 59l-14.9 8.4 3.3-16.6L22 39.3l16.8-2z" stroke-width="5" stroke-linejoin="round"/><path class="spot-fill" d="M72 16c.8 4 2.2 5.4 6.2 6.2-4 .8-5.4 2.2-6.2 6.2-.8-4-2.2-5.4-6.2-6.2 4-.8 5.4-2.2 6.2-6.2z"/></svg>',
+  oops: '<svg class="spot" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><circle cx="48" cy="48" r="44" class="spot-bg"/><g class="spot-line"><circle cx="42" cy="42" r="18"/><path d="M55 55l14 14M36 37l12 10M48 37L36 47"/></g></svg>',
+  empty: '<svg class="spot" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><circle cx="48" cy="48" r="44" class="spot-bg"/><g class="spot-line"><path d="M24 40h48l-4 32H28zM38 40v-6a10 10 0 0120 0v6"/><path d="M40 56h16"/></g></svg>',
+};
 
 // Says plainly which kind of seller this is, so the shopper can judge for themselves.
 function trustLine(o) {
@@ -308,9 +347,9 @@ function rankLine(rank, price, cheapest) {
 // A short badge; the fuller explanation is in its tooltip and in the results summary.
 function checkLine(o, shopName) {
   const where = shopName ? `${esc(shopName)}'s website` : "the shop's website";
-  if (o.check === 'confirmed') return `<span class="check check-ok" title="Price confirmed on ${where} just now">Checked at shop</span>`;
-  if (o.check === 'updated') return `<span class="check check-ok" title="Price confirmed on ${where} just now. Shopping listings showed ${money(o.listedPrice)}.">Checked at shop</span>`;
-  return `<span class="check" title="This shop's website does not allow automatic checks, so this is its latest listed price. Confirm it on the shop's site.">Listed price</span>`;
+  if (o.check === 'confirmed') return `<span class="check check-ok" title="Price confirmed on ${where} just now">${icon('check')}Checked at shop</span>`;
+  if (o.check === 'updated') return `<span class="check check-ok" title="Price confirmed on ${where} just now. Shopping listings showed ${money(o.listedPrice)}.">${icon('check')}Checked at shop</span>`;
+  return `<span class="check" title="This shop's website does not allow automatic checks, so this is its latest listed price. Confirm it on the shop's site.">${icon('tag')}Listed price</span>`;
 }
 
 function shopCard(o, rank, cheapest) {
@@ -321,10 +360,10 @@ function shopCard(o, rank, cheapest) {
       ${photo(o.image, o.title)}
       <div class="price">${money(o.price)}</div>
       ${checkLine(o, o.retailer)}
-      <div class="retailer">${logo}<span>${esc(o.retailer)}</span></div>
+      <div class="retailer">${logo || icon('shop')}<span>${esc(o.retailer)}</span></div>
       ${trustLine(o)}
       <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
-      ${o.delivery ? `<div class="delivery">${esc(o.delivery)}</div>` : ''}
+      ${o.delivery ? `<div class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></div>` : ''}
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">Go to ${esc(o.retailer)}</a>
     </li>`;
 }
@@ -334,9 +373,9 @@ function lockedCard(o) {
   const off = c.payments === 'off';
   return `
     <li class="shop is-cheapest locked">
-      <span class="locked-badge">Best price</span>
+      <span class="locked-badge">${icon('lock')}Best price</span>
       <div class="rank rank-first"><span class="rank-no">1</span> Cheapest</div>
-      <div class="photo"><img src="${esc(o.image)}" alt="" loading="lazy"></div>
+      <div class="photo photo-locked">${o.image ? `<img src="${esc(o.image)}" alt="" loading="lazy">` : ''}<span class="lock-badge">${icon('lock')}</span></div>
       <div class="price">${money(o.price)}</div>
       ${checkLine(o, '')}
       <div class="retailer veiled" aria-hidden="true">Retailer name</div>
@@ -564,7 +603,7 @@ function problemHtml(q, err) {
     const n = c0.freePerMonth || 3;
     return `
       <div class="problem problem-limit" role="alert">
-        <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg></div>
+        ${SPOTS.star}
         <p class="searching-label">Free search used</p>
         <h2>Sign up free for ${n} searches a month</h2>
         <p>${esc(err.message)}</p>
@@ -584,7 +623,7 @@ function problemHtml(q, err) {
     const sub = c.subscriptionPrice ? shortMoney(c.subscriptionPrice) : '£5.99';
     return `
       <div class="problem problem-limit" role="alert">
-        <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg></div>
+        ${SPOTS.star}
         <p class="searching-label">Free searches used up</p>
         <h2>Keep finding the lowest prices</h2>
         <p>${esc(err.message)}</p>
@@ -603,7 +642,7 @@ function problemHtml(q, err) {
   const offline = err.status === undefined && /internet/i.test(err.message);
   return `
     <div class="problem" role="alert">
-      <div class="problem-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg></div>
+      ${SPOTS.oops}
       <p class="searching-label">Search did not finish</p>
       <h2>Sorry, we could not finish “${esc(q)}”</h2>
       <p>${esc(err.message)}</p>
@@ -635,7 +674,7 @@ function renderResults(data) {
     // Shops have it, but none showed a price we could read: show where to look.
     var n = data.alsoAt.length;
     el.innerHTML = `
-      <div class="searching">
+      <div class="searching">${SPOTS.empty}
         <p class="searching-label">Search finished: found at ${n} ${n === 1 ? 'shop' : 'shops'}, no prices to compare</p>
         <h2>“${esc(data.query)}”</h2>
         <p>We found it at the trusted shops below, but they did not show a price we could check, so we cannot say which is cheapest. Their links open the product on their own site.</p>
@@ -646,7 +685,7 @@ function renderResults(data) {
   }
   if (!data.groups.length) {
     el.innerHTML = `
-      <div class="searching">
+      <div class="searching">${SPOTS.empty}
         ${originHtml(data)}
         <p class="searching-label">Search finished: nothing found</p>
         <h2>“${esc(data.query)}”</h2>
@@ -826,7 +865,7 @@ function originHtml(data) {
   return '';
 }
 function linkProblem(msg) {
-  $('#results').innerHTML = `<div class="searching" role="alert"><p class="searching-label">Paste a link</p><h2>We could not use that link</h2><p>${esc(msg)}</p><div class="problem-actions"><button type="button" class="btn" data-focus-search>Type the product name</button></div></div>`;
+  $('#results').innerHTML = `<div class="searching" role="alert">${SPOTS.oops}<p class="searching-label">Paste a link</p><h2>We could not use that link</h2><p>${esc(msg)}</p><div class="problem-actions"><button type="button" class="btn" data-focus-search>Type the product name</button></div></div>`;
 }
 async function searchLink(raw) {
   const el = $('#results');
