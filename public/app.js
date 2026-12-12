@@ -257,6 +257,7 @@ function renderCountdown() {
   const xmas = new Date(now.getFullYear(), 11, 25);
   const days = Math.ceil((xmas - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const el = $('#countdown');
+  if (!el) return;
   if (days < 0 || days > 60) { el.hidden = true; return; }
   el.textContent = days === 0 ? 'Happy Christmas' : days === 1 ? '1 day to go' : `${days} days to go`;
   el.hidden = false;

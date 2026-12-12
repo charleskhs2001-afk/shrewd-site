@@ -52,11 +52,7 @@
     </div>
   </div>
 
-  <header class="cover festive" id="top">
-    <!-- Decoration only: a few slow snowflakes, switched off for anyone who prefers less motion. -->
-    <div class="snow" aria-hidden="true">
-      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-    </div>
+  <header class="cover" id="top">
     <div class="bar wrap">
       <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z"/></svg><span data-site-name>Shrewd</span></a>
       <nav class="bar-actions" aria-label="Your account">
@@ -76,10 +72,8 @@
     </div>
 
     <div class="hero wrap">
-      <svg class="hero-art" viewBox="0 0 320 180" aria-hidden="true" focusable="false"><ellipse cx="160" cy="168" rx="128" ry="8" fill="#0B1424" opacity=".45"/><g stroke-linejoin="round" stroke-linecap="round"><path d="M58 62h68l6 104H52z" fill="#22355A" stroke="#E7D3AE" stroke-width="3"/><path d="M74 62v-8a18 18 0 0136 0v8" fill="none" stroke="#E7D3AE" stroke-width="3"/><circle cx="74" cy="76" r="3" fill="#E7D3AE"/><circle cx="110" cy="76" r="3" fill="#E7D3AE"/><rect x="196" y="92" width="76" height="74" rx="6" fill="#3E92AC" stroke="#E7D3AE" stroke-width="3"/><rect x="190" y="80" width="88" height="20" rx="5" fill="#4FA3BD" stroke="#E7D3AE" stroke-width="3"/><path d="M234 80v86" stroke="#E7D3AE" stroke-width="8"/><path d="M234 80c-10-18-30-14-24-2 4 6 16 4 24 2zm0 0c10-18 30-14 24-2-4 6-16 4-24 2z" fill="#E7D3AE"/><g class="xmas"><path d="M258 104c6-4 12-2 14 3-5 1-9 4-11 9-3-4-4-8-3-12zM258 104c-2-7-8-9-13-7 3 3 4 8 3 13 4-1 8-3 10-6z" fill="#7FB38A"/><circle cx="257" cy="106" r="3.2" fill="#C9564B"/><circle cx="262" cy="110" r="2.6" fill="#C9564B"/></g><g transform="rotate(-14 160 118)"><path d="M126 96h52l18 22-18 22h-52a6 6 0 01-6-6v-32a6 6 0 016-6z" fill="#E7D3AE" stroke="#16243C" stroke-width="2"/><circle cx="182" cy="118" r="4" fill="#16243C"/><text x="149" y="131" text-anchor="middle" font-family="Georgia,serif" font-size="36" font-weight="700" fill="#16243C">£</text></g><circle cx="178" cy="70" r="24" fill="#F4F3EE" fill-opacity=".14" stroke="#FFFFFF" stroke-width="5"/><path d="M161 87l-15 15" stroke="#FFFFFF" stroke-width="8"/><path d="M168 60a14 14 0 0110-4" fill="none" stroke="#FFFFFF" stroke-width="3" opacity=".8"/></g><g fill="#E7D3AE"><path d="M146 22c.8 4.4 2.4 6 6.8 6.8-4.4.8-6 2.4-6.8 6.8-.8-4.4-2.4-6-6.8-6.8 4.4-.8 6-2.4 6.8-6.8z"/><path d="M284 46c.6 3 1.6 4 4.6 4.6-3 .6-4 1.6-4.6 4.6-.6-3-1.6-4-4.6-4.6 3-.6 4-1.6 4.6-4.6z" opacity=".8"/><circle cx="40" cy="40" r="2.5" opacity=".6"/><circle class="xmas" cx="300" cy="120" r="2" opacity=".6"/><circle class="xmas" cx="24" cy="110" r="2" opacity=".6"/></g></svg>
-      <p class="season"><span>Christmas shopping, sorted</span><span class="countdown" id="countdown" hidden></span></p>
-      <h1>Find out which trusted shop sells it for the least.</h1>
-      <p class="lede">Type any gift or product. We search established UK shops, check each price on the shop's own website, and show you who is cheapest. Free to search.</p>
+            <h1>Which trusted shop sells it for less?</h1>
+      <p class="lede">Type any product. We check established UK shops, confirm each price on the shop's own website, and list them cheapest first.</p>
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
@@ -114,22 +108,16 @@
       <p id="allowance" class="allowance" role="status" hidden></p>
       <div id="recent" class="recent" hidden></div>
       <div id="popular" class="recent popular" hidden></div>
-      <ul class="promise">
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-          <div><strong>One search, every trusted shop</strong>No need to visit each shop's website yourself.</div>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
-          <div><strong>Prices checked at the shop</strong>We confirm prices on the shop's own website wherever it lets us.</div>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-3 7.8-7 9-4-1.2-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>
-          <div><strong>Only safe places to buy</strong><span id="reassure">Established UK retailers only. No marketplaces, no overseas drop-shippers.</span></div>
-        </li>
-      </ul>
+      <figure class="example" aria-label="Example of a comparison">
+        <figcaption>Example layout <span>prices for illustration only</span></figcaption>
+        <ol>
+          <li class="ex-best"><span class="ex-shop">Shop A</span><span class="ex-tag">Cheapest</span><span class="ex-price">£89.99</span></li>
+          <li><span class="ex-shop">Shop B</span><span class="ex-diff">+£10.00</span><span class="ex-price">£99.99</span></li>
+          <li><span class="ex-shop">Shop C</span><span class="ex-diff">+£20.00</span><span class="ex-price">£109.99</span></li>
+        </ol>
+      </figure>
+      <p class="trust-line">Established UK retailers only <span aria-hidden="true">·</span> Prices checked on the shop's own site <span aria-hidden="true">·</span> <span id="reassure">No marketplaces or overseas drop-shippers</span></p>
     </div>
-    <div class="garland" aria-hidden="true"></div>
   </header>
 
   <main class="wrap" id="main">
@@ -147,7 +135,6 @@
     </section>
 
     <section class="block gifts" id="gifts" aria-labelledby="giftsTitle">
-      <p class="eyebrow">Christmas gift finder</p>
       <h2 id="giftsTitle">Stuck for ideas? Tell us who it is for.</h2>
       <p class="muted">Pick who the gift is for, your budget and what they like. Tap an idea to see which trusted shop sells it for the least. Each tap is a normal search.</p>
       <div class="gift-finder">
@@ -160,7 +147,6 @@
     </section>
 
     <section class="block how" id="how">
-      <p class="eyebrow">How it works</p>
       <h2>Three steps to the best price</h2>
       <ol class="steps">
         <li><h3>Search</h3><p>Type the gift as you would say it. If we cannot find an exact match, we show the closest products, and you can narrow it down by brand, type or size.</p></li>
@@ -170,7 +156,6 @@
     </section>
 
     <section class="block plans" id="plans" aria-labelledby="plansTitle">
-      <p class="eyebrow">Pricing</p>
       <h2 id="plansTitle">Search free. Pay only when you want more.</h2>
       <p class="muted">Every plan shows every price and every shop. Paying unlocks the very cheapest shop, gives you more credits for searches, and on Pro removes adverts.</p>
       <div class="plan-grid">
@@ -237,7 +222,6 @@
     </section>
 
     <section class="block faq" id="faq" aria-labelledby="faqTitle">
-      <p class="eyebrow">Questions</p>
       <h2 id="faqTitle">Good to know</h2>
       <div class="faq-list">
         <details>
@@ -271,7 +255,6 @@
   </main>
 
   <footer class="cover foot">
-    <div class="garland" aria-hidden="true"></div>
     <div class="wrap">
       <div class="foot-brand"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z"/></svg><span data-site-name>Shrewd</span></div>
       <p class="foot-xmas">Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
