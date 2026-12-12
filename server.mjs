@@ -263,7 +263,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null };
   } catch {
     return { s: [] };
   }
@@ -301,6 +301,8 @@ function loginAllowed(ip) {
   return t.n <= 5; // five tries per 15 minutes
 }
 
+const liveUid = (cookie) => Boolean(cookie.uid && !(cookie.ux && cookie.ux < Date.now()));
+
 async function getAccess(req) {
   const cookie = readAccessCookie(req);
   const unlocks = [];
@@ -310,7 +312,9 @@ async function getAccess(req) {
     if (s?.paid && s.kind === 'unlock') unlocks.push(payments.snapshot(s));
   }
   // A deleted account (or a store wiped by a redeploy) simply means "logged out".
-  const account = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+  // Without "Stay logged in", the login lasts SHORT_LOGIN_MS (ux is when it ends).
+  const live = liveUid(cookie);
+  const account = live ? await accounts.get(cookie.uid).catch(() => null) : null;
   // Membership comes from the account (any device) or from this browser's cookie.
   let sub = null;
   if (account?.sub && await payments.subscriptionActive(account.sub)) sub = account.sub;
@@ -334,7 +338,8 @@ function accountAttemptAllowed(key, max = 30, add = 1) {
 }
 const emailTriesKey = (e) => `e:${String(e || '').trim().toLowerCase().slice(0, 254)}`;
 const emailLocked = (e) => !accountAttemptAllowed(emailTriesKey(e), 8, 0);
-const accountView = (a) => (a ? { email: a.email } : null);
+const accountView = (a) => (a ? { email: a.email, since: a.created || null } : null);
+const SHORT_LOGIN_MS = 12 * 3600 * 1000;
 // What the browser sees of a watched item: never the shop, so the paywall still holds.
 const watchView = (w) => ({ q: w.q, key: w.key, label: w.label, price: w.price, was: typeof w.was === 'number' ? w.was : null, seen: w.seen || null });
 const popularSearches = (n) => popular.list(n, (k) => fresh(memory.get(k)));
@@ -551,7 +556,7 @@ async function handleApi(req, res, url) {
   // ---------- "Watch this price" (logged-in accounts only, nothing re-searched) ----------
   if (route === 'GET /api/account/watch' || route === 'POST /api/account/watch' || route === 'POST /api/account/unwatch') {
     const cookie = readAccessCookie(req);
-    const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+    const acct = liveUid(cookie) ? await accounts.get(cookie.uid).catch(() => null) : null;
     if (!acct) return json(res, 401, { error: 'Log in or create a free account to watch prices.', login: true });
     if (route === 'GET /api/account/watch') {
       // Refresh each item from the cache if anyone has searched it since. Free: no lookups.
@@ -783,7 +788,7 @@ async function handleApi(req, res, url) {
       cookie.sub = session.subscription;
       cookie.cust = session.customer;
       // Logged in: keep the membership on the account too, so it works on any device.
-      const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+      const acct = liveUid(cookie) ? await accounts.get(cookie.uid).catch(() => null) : null;
       if (acct) await accounts.linkSubscription(acct, session.subscription, session.customer).catch((err) => console.error('link membership failed:', err.message));
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
@@ -836,13 +841,15 @@ async function handleApi(req, res, url) {
       return json(res, 503, { error: 'Accounts are not available just now. Please try again shortly.' });
     }
     if (r.error && isLogin) accountAttemptAllowed(emailTriesKey(body.email), 8);
-    if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error });
+    if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error, ...(r.exists ? { exists: true } : {}) });
     const cookie = readAccessCookie(req);
     // Membership bought on this device before logging in moves onto the account.
     if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
       await accounts.linkSubscription(r.account, cookie.sub, cookie.cust).catch(() => {});
     }
     cookie.uid = r.account.id;
+    // "Stay logged in" (the default) keeps the login for as long as the cookie lasts (400 days).
+    if (body.remember === false) cookie.ux = Date.now() + SHORT_LOGIN_MS; else delete cookie.ux;
     let invite = null;
     if (!isLogin && body.ref) invite = await applyInvite(req, r.account, body.ref).catch((err) => { console.error('invite failed:', err.message); return null; });
     await accounts.noteSeen(r.account, seenHashes(req)).catch(() => {});
@@ -874,17 +881,36 @@ async function handleApi(req, res, url) {
   if (route === 'POST /api/account/logout') {
     const cookie = readAccessCookie(req);
     delete cookie.uid;
+    delete cookie.ux;
     // Membership that came from the account stays with the account, not this browser.
     const acct = (await getAccess(req)).account;
     if (acct && acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; }
     return json(res, 200, { ok: true }, { 'Set-Cookie': accessCookieHeader(cookie) });
   }
 
+  if (route === 'POST /api/account/password') {
+    if (!accountAttemptAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+    const body = await readBody(req).catch(() => null);
+    const acct = (await getAccess(req)).account;
+    if (!acct) return json(res, 401, { error: 'Please log in first.' });
+    if (emailLocked(acct.email)) return json(res, 429, { error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
+    let r;
+    try {
+      r = await accounts.changePassword(acct, String(body?.current || ''), String(body?.password || ''));
+    } catch (err) {
+      console.error('password change failed:', err.message);
+      return json(res, 503, { error: 'Accounts are not available just now. Please try again shortly.' });
+    }
+    if (r.wrong) { accountAttemptAllowed(emailTriesKey(acct.email), 8); return json(res, 401, { error: r.error }); }
+    if (r.error) return json(res, 400, { error: r.error });
+    return json(res, 200, { ok: true });
+  }
+
   if (route === 'POST /api/account/delete') {
     if (!accountAttemptAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
     const body = await readBody(req).catch(() => null);
     const cookie = readAccessCookie(req);
-    const acct = cookie.uid ? await accounts.get(cookie.uid).catch(() => null) : null;
+    const acct = liveUid(cookie) ? await accounts.get(cookie.uid).catch(() => null) : null;
     if (!acct) return json(res, 401, { error: 'Please log in first.' });
     if (emailLocked(acct.email)) return json(res, 429, { error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
     const { account } = await accounts.login(acct.email, String(body?.password || ''));

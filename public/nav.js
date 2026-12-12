@@ -1,0 +1,186 @@
+// Site-wide navigation: one consistent menu in the header of every page, a tidy
+// "Menu" button on phones, a consistent footer link row, a dismissible first-visit
+// "How Shrewd works" strip on the home page, and tap-to-explain popovers for the
+// small labels on results ("Checked at shop", "Listed price", "Specialist shop").
+// Plain ES5-style code so it runs on older school Chromebooks.
+(function () {
+  'use strict';
+  var onHome = location.pathname === '/' || location.pathname === '/index.html';
+  var home = onHome ? '' : '/';
+  var LINKS = [
+    { href: home + '#top', label: 'Search', key: 'search' },
+    { href: home + '#gifts', label: 'Gift finder', key: 'gifts' },
+    { href: '/deals', label: 'Best deals', key: 'deals' },
+    { href: home + '#plans', label: 'Pricing', key: 'plans' },
+    { href: home + '#how', label: 'How it works', key: 'how' }
+  ];
+
+  function current(key) {
+    var p = location.pathname;
+    if (key === 'deals') return p.indexOf('/deals') === 0;
+    if (key === 'search') return onHome;
+    return false;
+  }
+
+  function buildNav() {
+    var bar = document.querySelector('header .bar');
+    if (!bar || bar.querySelector('.site-nav')) return;
+    var nav = document.createElement('nav');
+    nav.className = 'site-nav';
+    nav.setAttribute('aria-label', 'Main');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-btn';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'siteNavList');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span>';
+    var ul = document.createElement('ul');
+    ul.id = 'siteNavList';
+    ul.className = 'site-nav-list';
+    var html = '';
+    for (var i = 0; i < LINKS.length; i++) {
+      var l = LINKS[i];
+      html += '<li><a href="' + l.href + '"' + (current(l.key) ? ' aria-current="page"' : '') + '>' + l.label + '</a></li>';
+    }
+    // My list only exists on the home page (it opens the list drawer there).
+    html += onHome
+      ? '<li class="nav-only-menu"><button type="button" data-open-list>My list</button></li>'
+      : '<li class="nav-only-menu"><a href="/#list">My list</a></li>';
+    html += '<li class="nav-only-menu"><a href="/account.html"' + (location.pathname === '/account.html' ? ' aria-current="page"' : '') + '>Your account</a></li>';
+    html += '<li class="nav-only-phone"><button type="button" data-theme-toggle>Light or dark mode</button></li>';
+    ul.innerHTML = html;
+    nav.appendChild(btn);
+    nav.appendChild(ul);
+    var brand = bar.querySelector('.brand');
+    if (brand && brand.nextSibling) bar.insertBefore(nav, brand.nextSibling); else bar.appendChild(nav);
+
+    function close() { btn.setAttribute('aria-expanded', 'false'); nav.classList.remove('open'); }
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      nav.classList.toggle('open', open);
+      if (open) { var a = ul.querySelector('a,button'); if (a) a.focus(); }
+    });
+    ul.addEventListener('click', function (e) { if (e.target.closest('a,button')) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && nav.classList.contains('open')) { close(); btn.focus(); } });
+    document.addEventListener('click', function (e) { if (!nav.contains(e.target)) close(); });
+  }
+
+  // Pages with a thin footer get the same link row as the home page.
+  function buildFooter() {
+    var foot = document.querySelector('footer.foot');
+    if (!foot) {
+      if (document.querySelector('.site-foot-auto') || !document.querySelector('main')) return;
+      foot = document.createElement('footer');
+      foot.className = 'cover foot site-foot-auto';
+      foot.innerHTML = '<div class="wrap"></div>';
+      document.body.appendChild(foot);
+    }
+    if (foot.querySelector('.foot-links')) return;
+    var wrap = foot.querySelector('.wrap') || foot;
+    var p = document.createElement('p');
+    p.className = 'foot-links';
+    p.innerHTML = '<a href="/">Search</a><a href="/#gifts">Gift finder</a><a href="/deals">Best deals</a><a href="/#plans">Pricing</a><a href="/#how">How it works</a><a href="/account.html">Your account</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a>';
+    // Replace the old one-line "Back to search · Privacy" paragraph if that is all there is.
+    var old = wrap.querySelector('p');
+    if (old && wrap.children.length === 1) wrap.replaceChild(p, old); else wrap.insertBefore(p, wrap.firstChild);
+  }
+
+  // First visit: a short three-step strip under the search box, hidden once dismissed.
+  function buildIntro() {
+    if (!onHome) return;
+    var seen = false;
+    try { seen = localStorage.getItem('shrewd-intro-done') === '1'; } catch (e) {}
+    if (seen) return;
+    var after = document.querySelector('.search-tools') || document.getElementById('searchForm');
+    if (!after) return;
+    var box = document.createElement('section');
+    box.className = 'intro-strip';
+    box.setAttribute('aria-labelledby', 'introTitle');
+    box.innerHTML =
+      '<h2 id="introTitle">How Shrewd works</h2>' +
+      '<ol>' +
+      '<li><span class="n" aria-hidden="true">1</span><span><strong>Type a gift</strong> or product, the way you would say it.</span></li>' +
+      '<li><span class="n" aria-hidden="true">2</span><span><strong>See the prices</strong> from trusted UK shops side by side.</span></li>' +
+      '<li><span class="n" aria-hidden="true">3</span><span><strong>Buy at the cheapest shop.</strong> Prices are free to see; the shop name for the very cheapest costs <span data-unlock-price>£2</span> to unlock.</span></li>' +
+      '</ol>' +
+      '<button type="button" class="intro-close">Got it, hide this</button>';
+    after.parentNode.insertBefore(box, after.nextSibling);
+    box.querySelector('.intro-close').addEventListener('click', function () {
+      try { localStorage.setItem('shrewd-intro-done', '1'); } catch (e) {}
+      box.parentNode.removeChild(box);
+      var q = document.getElementById('q'); if (q) q.focus();
+    });
+  }
+
+  // Tap-to-explain for the small labels on results.
+  var EXPLAIN = {
+    'Checked at shop': 'We opened the shop\'s own website just now and the price matched. Still check the final price and delivery before you pay.',
+    'Listed price': 'This is the latest price the shop has published. Its website does not let us check automatically, so confirm the price on the shop\'s site.',
+    'Specialist shop': 'A smaller or specialist seller that is not on our checked list of established UK retailers. Check its reviews, returns and contact details before buying.'
+  };
+  var pop = null;
+  function hidePop() { if (pop) { pop.parentNode.removeChild(pop); pop = null; } }
+  function explainFor(el) {
+    var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    for (var k in EXPLAIN) { if (t.indexOf(k) === 0) return { title: k, text: EXPLAIN[k] }; }
+    return null;
+  }
+  function markChips(root) {
+    var els = (root || document).querySelectorAll('.check, .trust');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.getAttribute('data-explain') || !explainFor(el)) continue;
+      el.setAttribute('data-explain', '1');
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-haspopup', 'dialog');
+      el.setAttribute('aria-label', explainFor(el).title + ': tap for what this means');
+    }
+  }
+  function showPop(el) {
+    var info = explainFor(el);
+    if (!info) return;
+    hidePop();
+    pop = document.createElement('div');
+    pop.className = 'explain-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', info.title);
+    pop.innerHTML = '<strong></strong><p></p><button type="button" class="btn btn-small">OK</button>';
+    pop.querySelector('strong').textContent = info.title;
+    pop.querySelector('p').textContent = info.text;
+    document.body.appendChild(pop);
+    var r = el.getBoundingClientRect();
+    var w = pop.offsetWidth;
+    var left = Math.max(8, Math.min(r.left + window.pageXOffset, window.pageXOffset + document.documentElement.clientWidth - w - 8));
+    pop.style.left = left + 'px';
+    pop.style.top = (r.bottom + window.pageYOffset + 6) + 'px';
+    var ok = pop.querySelector('button');
+    ok.addEventListener('click', function () { hidePop(); el.focus(); });
+    ok.focus();
+  }
+  document.addEventListener('click', function (e) {
+    var chip = e.target.closest ? e.target.closest('[data-explain]') : null;
+    if (chip) { e.preventDefault(); e.stopPropagation(); showPop(chip); return; }
+    if (pop && !pop.contains(e.target)) hidePop();
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') hidePop();
+    var t = e.target;
+    if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('data-explain')) { e.preventDefault(); showPop(t); }
+  });
+
+  function start() {
+    buildNav();
+    buildFooter();
+    buildIntro();
+    markChips();
+    var res = document.getElementById('results');
+    if (res && window.MutationObserver) new MutationObserver(function () { markChips(res); }).observe(res, { childList: true, subtree: true });
+    if (onHome && location.hash === '#list') {
+      var b = document.querySelector('[data-open-list]');
+      if (b) setTimeout(function () { b.click(); }, 300);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

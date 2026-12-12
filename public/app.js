@@ -49,8 +49,7 @@ function loadPopular() {
 // ---------- watch this price (needs a free account; no emails, nothing re-searched) ----------
 async function watchPrice(key, btn) {
   if (!state.config || !state.config.account) {
-    toast('Create a free account to watch prices.');
-    setTimeout(() => { location.href = '/account.html#signup'; }, 1200);
+    needAccount('signup', 'Create a free account to watch this price. It takes 10 seconds.', () => watchPrice(key, btn));
     return;
   }
   btn.disabled = true;
@@ -575,8 +574,8 @@ function problemHtml(q, err) {
           <li>Takes 10 seconds: just an email and password</li>
         </ul>
         <div class="problem-actions">
-          <a class="btn btn-light" href="/account.html#signup">Sign up free</a>
-          <a class="btn btn-ghost-light" href="/account.html">Log in</a>
+          <a class="btn btn-light" href="/account.html#signup" data-auth="signup" data-auth-handled data-auth-rerun>Sign up free</a>
+          <a class="btn btn-ghost-light" href="/account.html" data-auth="login" data-auth-handled data-auth-rerun>Log in</a>
         </div>
       </div>`;
   }
@@ -597,7 +596,7 @@ function problemHtml(q, err) {
         <div class="problem-actions">
           <button type="button" class="btn btn-light" data-subscribe>Become a member</button>
           <a class="btn btn-ghost-light" href="#plans">Compare plans</a>
-          ${c.account ? '' : '<a class="btn btn-ghost-light" href="/account.html">Log in</a>'}
+          ${c.account ? '' : '<a class="btn btn-ghost-light" href="/account.html" data-auth="login" data-auth-handled data-auth-rerun>Log in</a>'}
         </div>
       </div>`;
   }
@@ -666,14 +665,20 @@ function renderResults(data) {
   // The single cheapest price anywhere in these results, so it is the first thing seen.
   const best = data.groups.reduce((b, g) => (!b || g.from < b.g.from ? { g } : b), null).g;
   const prices = data.groups.reduce((n, g) => n + g.retailers, 0);
+  const shopSet = {};
+  data.groups.forEach((g) => (g.offers || []).forEach((o) => { if (o.retailer) shopSet[o.retailer] = 1; }));
+  const shops = Math.max(Object.keys(shopSet).length, data.groups.reduce((m, g) => Math.max(m, g.retailers || 0), 0));
   const found = `Search finished: ${data.groups.length} ${data.groups.length === 1 ? 'product' : 'products'}, ${prices} ${prices === 1 ? 'price' : 'prices'} compared.`;
 
   el.innerHTML = `
     <div class="results-head">
       <div class="intro">
+        ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p class="crumb"><button type="button" data-search="${esc(state.base)}" data-keep-base>‹ Back to “${esc(state.base)}”</button></p>` : ''}
         <p class="searching-label">${found}</p>
         <h2>Prices for “${esc(data.query)}”</h2>
+        <p class="summary-line">${shops} ${shops === 1 ? 'shop' : 'shops'} checked. Cheapest price: <strong>${money(best.from)}</strong>.</p>
         <p>${note}</p>
+        <div class="summary-actions"><button type="button" class="btn btn-ghost" data-focus-search>Change search</button>${data.groups.length > 1 ? '<button type="button" class="btn btn-ghost" data-jump-filters>Filters and sorting</button>' : ''}</div>
         <p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Delivery costs are not included; the shop shows them at checkout.</p>
       </div>
       <div class="best-bar">
@@ -1018,8 +1023,7 @@ function applyConfig() {
     if (c.subscriber) { b.textContent = 'You are a member'; b.disabled = true; }
     else if (c.payments === 'off') { b.disabled = true; b.title = 'Payments are not connected yet.'; }
   }
-  const acct = $('#accountLink');
-  if (acct) acct.textContent = c.account ? 'Your account' : 'Log in / Sign up';
+  if (window.ShrewdAuth) window.ShrewdAuth.renderChip(c);
   renderAllowance(c.allowance);
   renderDeals();
   fillAds();
@@ -1030,6 +1034,7 @@ function renderAllowance(a) {
   const el = $('#allowance');
   if (!el) return;
   if (state.config) state.config.allowance = a;
+  if (state.config && window.ShrewdAuth) window.ShrewdAuth.renderChip(state.config);
   if (!a) { el.hidden = true; return; }
   const n = a.leftThisMonth;
   let text = `${n} search${n === 1 ? '' : 'es'} left this month`;
@@ -1058,6 +1063,28 @@ function shareGroup(key) {
     url,
   });
 }
+
+// ---------- logging in without leaving the page (public/auth.js draws the sheet) ----------
+// After logging in, the shopper carries on exactly where they were: the search they were
+// stopped on runs again, or the price they tried to watch gets watched.
+window.ShrewdToast = toast;
+let configReady = Promise.resolve();
+function refreshConfig() {
+  configReady = api('/api/config').then((c) => { state.config = c; applyConfig(); }).catch(() => {});
+  return configReady;
+}
+document.addEventListener('shrewd:auth', () => { refreshConfig(); });
+function needAccount(mode, reason, then) {
+  if (!window.ShrewdAuth) { location.href = mode === 'signup' ? '/account.html#signup' : '/account.html'; return; }
+  window.ShrewdAuth.open({ mode, reason, onDone: () => configReady.then(() => { if (then) then(); }) });
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-auth-rerun]');
+  if (!a) return;
+  e.preventDefault();
+  const q = state.query;
+  needAccount(a.dataset.auth, a.dataset.auth === 'signup' ? `Sign up free and we will carry on with “${q}”.` : `Log in and we will carry on with “${q}”.`, () => { if (q) search(q, { push: false }); });
+});
 
 document.addEventListener('click', (e) => {
   if (e.target.id === 'listBackdrop') return closeList();
@@ -1114,6 +1141,15 @@ document.addEventListener('click', (e) => {
   if (t.id === 'consentYes') return setConsent('yes');
   if (t.id === 'consentNo') return setConsent('no');
   if (t.id === 'clearRecent') { try { localStorage.removeItem(RECENT_KEY); } catch {} renderRecent(); return loadPopular(); }
+  if ('jumpFilters' in t.dataset) {
+    const sec = document.querySelector('.filters');
+    if (!sec) return;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const tg = $('#filtersToggle');
+    const first = tg && tg.offsetParent ? tg : sec.querySelector('button, select, input');
+    if (first) first.focus();
+    return;
+  }
   if ('focusSearch' in t.dataset) {
     const q = $('#q');
     q.scrollIntoView({ behavior: 'smooth', block: 'center' });

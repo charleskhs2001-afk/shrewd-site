@@ -11,71 +11,107 @@
   <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="/theme.js"></script>
+  <script src="/nav.js" defer></script>
 </head>
 <body>
   <header class="cover festive">
     <div class="bar wrap">
       <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.9L22 9.3l-5.8 4.6 2 7.1L12 17l-6.2 4 2-7.1L2 9.3l7.4-.4z"/></svg><span>Shrewd</span></a>
-      <span class="bar-actions"><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="btn btn-light" href="/">Back to search</a></span>
+      <span class="bar-actions"><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><a class="btn btn-ghost-light" href="/">Search</a><span id="accountSlot" class="account-slot"></span></span>
     </div>
   </header>
   <main class="wrap">
-    <div class="owner-box">
-      <h1>Your account</h1>
+    <div class="acct-page">
+      <div id="loggedOut" hidden>
+        <section class="acct-card acct-out">
+          <svg class="auth-art" viewBox="0 0 64 64" aria-hidden="true"><path class="a-tag" d="M10 22l18-14h26v40H28L10 34z"/><circle class="a-hole" cx="21" cy="28" r="3.5"/><path class="a-string" d="M17.5 28C10 28 6 22 4 16"/><path class="a-star" d="M41 17l2.6 6.1 6.6.5-5 4.3 1.6 6.4L41 30.9l-5.8 3.4 1.6-6.4-5-4.3 6.6-.5z"/></svg>
+          <h1>Your account</h1>
+          <p>An account keeps your search allowance, watched prices and membership with you on any device: phone, laptop or school computer.</p>
+          <div class="acct-row">
+            <a class="btn" href="#signup" data-auth="signup">Create a free account</a>
+            <a class="btn btn-ghost" href="#login" data-auth="login">Log in</a>
+          </div>
+        </section>
+      </div>
 
       <div id="loggedIn" hidden>
-        <p>You are logged in as <strong id="who"></strong>.</p>
-        <p id="left"></p>
-        <div class="invite-box" id="inviteBox" hidden>
-          <h2>Invite friends</h2>
-          <p>Share your link. When a friend signs up through it, you both get <strong>2 extra searches</strong> this month (up to 10 extra a month).</p>
-          <div class="invite-row"><input id="inviteLink" type="text" readonly aria-label="Your invite link"><button type="button" class="btn" id="inviteCopy">Copy link</button></div>
-          <p class="fine" id="inviteStats"></p>
-        </div>
-        <a class="btn" href="/">Go to search</a>
-        <button type="button" class="btn btn-ghost" id="logout">Log out</button>
+        <h1>Your account</h1>
+        <div class="acct-hello"><span class="acct-avatar" id="avatar" aria-hidden="true"></span><p>Logged in as <strong id="who"></strong></p></div>
+        <nav aria-label="Account sections"><ul class="acct-nav">
+          <li><a href="#plan">Plan</a></li><li><a href="#membership">Membership</a></li><li><a href="#watch">Watched prices</a></li><li><a href="#invite">Invite friends</a></li><li><a href="#password">Password</a></li><li><a href="#delete">Delete</a></li>
+        </ul></nav>
 
-        <div class="watch-box">
-          <h2>Prices you are watching</h2>
+        <section class="acct-card" id="plan" aria-labelledby="planH">
+          <h2 id="planH"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Your plan and searches left</h2>
+          <p class="plan-big" id="leftBig"></p>
+          <div class="plan-meter" aria-hidden="true"><i id="leftBar"></i></div>
+          <p id="planText" class="muted"></p>
+          <div class="acct-row"><a class="btn" href="/">Search for a gift</a></div>
+        </section>
+
+        <section class="acct-card" id="membership" aria-labelledby="memH">
+          <h2 id="memH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.3L12 16.9l-5.6 3.2 1.4-6.3L3 9.5l6.4-.6z"/></svg>Membership</h2>
+          <p id="memText"></p>
+          <div class="acct-row"><button type="button" class="btn" id="manageBtn" hidden>Manage or cancel membership</button><a class="btn" id="joinBtn" href="/#plans" hidden>See membership</a></div>
+          <p class="acct-msg" id="memMsg" role="status"></p>
+        </section>
+
+        <section class="acct-card" id="watch" aria-labelledby="watchH">
+          <h2 id="watchH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watched prices</h2>
           <p class="account-note">The last price we saw for each item. It updates whenever the item is searched again; we do not send emails. Tap an item to search for today's prices.</p>
           <ul id="watchList" class="watch-list"></ul>
-        </div>
+        </section>
 
-        <div class="danger-zone">
-          <h2>Delete my account</h2>
-          <p class="account-note">This deletes your email, password and search counts from Shrewd straight away. It does not cancel a membership: if you are a member, use “Manage membership” on the home page to cancel it first.</p>
+        <section class="acct-card" id="invite" aria-labelledby="invH">
+          <h2 id="invH"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>Invite friends</h2>
+          <div id="inviteBox" hidden>
+            <p>Share your link. When a friend signs up through it, you both get <strong>2 extra searches</strong> this month (up to 10 extra a month).</p>
+            <div class="invite-row"><input id="inviteLink" type="text" readonly aria-label="Your invite link"><button type="button" class="btn" id="inviteCopy">Copy link</button></div>
+            <p class="fine" id="inviteStats"></p>
+          </div>
+          <p id="inviteOff" class="muted" hidden>Invites are not available just now.</p>
+        </section>
+
+        <section class="acct-card" id="password" aria-labelledby="pwH">
+          <h2 id="pwH"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>Change password</h2>
+          <form id="pwForm" novalidate>
+            <input type="email" autocomplete="username" id="pwUser" hidden aria-hidden="true" tabindex="-1">
+            <label for="curPw">Current password</label>
+            <input id="curPw" type="password" autocomplete="current-password" maxlength="200" required>
+            <label for="newPw">New password</label>
+            <input id="newPw" type="password" autocomplete="new-password" minlength="8" maxlength="200" required aria-describedby="newPwHint">
+            <p class="fine" id="newPwHint" aria-live="polite">At least 8 characters. A short phrase is easy to remember.</p>
+            <button class="btn" type="submit" id="pwSubmit">Change password</button>
+          </form>
+          <p class="acct-msg" id="pwMsg" role="status"></p>
+        </section>
+
+        <section class="acct-card danger" id="delete" aria-labelledby="delH">
+          <h2 id="delH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>Delete my account</h2>
+          <p class="account-note">This deletes your email, password and search counts from Shrewd straight away. It does not cancel a membership: cancel it first under Membership above.</p>
           <form id="deleteForm">
             <label for="dp">Type your password to confirm</label>
             <input id="dp" type="password" autocomplete="current-password" required>
             <button class="btn btn-ghost" type="submit">Delete my account</button>
           </form>
-        </div>
+          <p class="acct-msg" id="msg" role="status"></p>
+        </section>
       </div>
-
-      <div id="loggedOut" hidden>
-        <p>An account keeps your search allowance and membership with you on any device: phone, laptop or school computer.</p>
-        <div class="account-tabs" role="tablist">
-          <button type="button" class="btn" id="tabLogin" role="tab">Log in</button>
-          <button type="button" class="btn btn-ghost" id="tabSignup" role="tab">Sign up</button>
-        </div>
-        <form id="authForm">
-          <label for="email">Email</label>
-          <input id="email" type="email" autocomplete="email" maxlength="254" required>
-          <label for="pw">Password</label>
-          <input id="pw" type="password" autocomplete="current-password" minlength="8" maxlength="200" required>
-          <button class="btn" type="submit" id="submit">Log in</button>
-        </form>
-        <p class="account-note">We do not send emails, so we do not check your address and cannot reset a forgotten password. Please use a password you will remember (at least 8 characters). See our <a href="/privacy.html">privacy notice</a>.</p>
-      </div>
-
-      <p class="owner-msg" id="msg" role="status"></p>
     </div>
   </main>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/auth.js"></script>
   <script>
     // Written in plain older JavaScript so it works on school Chromebooks and old phones.
     (function () {
       function $(s) { return document.querySelector(s); }
-      var mode = 'login';
+      var toastTimer;
+      window.ShrewdToast = function (t) {
+        var el = $('#toast');
+        el.textContent = t; el.hidden = false; el.className = 'toast show';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.className = 'toast'; el.hidden = true; }, 2600);
+      };
 
       function post(path, body, done) {
         var x = new XMLHttpRequest();
@@ -89,15 +125,7 @@
         x.onerror = function () { done(false, { error: 'Could not reach the site. Please try again.' }); };
         x.send(JSON.stringify(body || {}));
       }
-
-      function setMode(m) {
-        mode = m;
-        $('#tabLogin').className = m === 'login' ? 'btn' : 'btn btn-ghost';
-        $('#tabSignup').className = m === 'signup' ? 'btn' : 'btn btn-ghost';
-        $('#submit').textContent = m === 'login' ? 'Log in' : 'Create account';
-        $('#pw').setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
-        $('#msg').textContent = '';
-      }
+      function say(id, text, bad) { var el = $(id); el.textContent = text; el.className = 'acct-msg' + (bad ? ' bad' : ''); }
 
       function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
       function pounds(n) { return '\u00a3' + Number(n).toFixed(2); }
@@ -135,6 +163,7 @@
         x.send();
       }
 
+      var canManage = false;
       function load() {
         var x = new XMLHttpRequest();
         x.open('GET', '/api/config');
@@ -142,17 +171,32 @@
           var c = {};
           try { c = JSON.parse(x.responseText); } catch (e) {}
           var acct = c.account;
+          if (window.ShrewdAuth) window.ShrewdAuth.renderChip(c);
           $('#loggedIn').hidden = !acct;
           $('#loggedOut').hidden = Boolean(acct);
-          if (acct) {
-            $('#who').textContent = acct.email;
-            loadWatch();
-            loadInvite();
-            var a = c.allowance;
-            $('#left').textContent = c.owner ? 'Owner: no search limit.'
-              : a ? (a.leftThisMonth + ' search' + (a.leftThisMonth === 1 ? '' : 'es') + ' left this month' + (a.member ? ' (member).' : '.'))
-              : '';
+          if (!acct) {
+            if (window.ShrewdAuth && (location.hash === '#signup' || location.hash === '#login')) window.ShrewdAuth.open({ mode: location.hash.slice(1) });
+            return;
           }
+          $('#who').textContent = acct.email;
+          $('#pwUser').value = acct.email;
+          $('#avatar').textContent = acct.email.charAt(0).toUpperCase();
+          var a = c.allowance;
+          if (c.owner) { $('#leftBig').textContent = 'No search limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; }
+          else if (a) {
+            var per = a.perMonth || 1, n = a.leftThisMonth;
+            $('#leftBig').textContent = n + ' search' + (n === 1 ? '' : 'es') + ' left this month';
+            $('#leftBar').style.width = Math.max(0, Math.min(100, Math.round(100 * n / per))) + '%';
+            $('#planText').textContent = (a.member ? 'Member: ' : 'Free account: ') + per + ' searches a month' + (a.perDay ? ', up to ' + a.perDay + ' a day' : '') + '. Counts start again on the 1st of each month.';
+          }
+          canManage = Boolean(c.canManage);
+          $('#memText').textContent = c.subscriber
+            ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are a member: every cheapest shop is unlocked and you get ' + (c.memberPerMonth || 100) + ' searches a month.')
+            : 'Membership unlocks every cheapest shop and gives you ' + (c.memberPerMonth || 100) + ' searches a month, for \u00a3' + Number(c.subscriptionPrice || 5.99).toFixed(2) + ' a month. Cancel at any time.';
+          $('#manageBtn').hidden = !canManage;
+          $('#joinBtn').hidden = Boolean(c.subscriber) || c.payments === 'off';
+          loadWatch();
+          loadInvite();
         };
         x.send();
       }
@@ -163,8 +207,10 @@
         x.onload = function () {
           var d = {};
           try { d = JSON.parse(x.responseText); } catch (e) {}
-          if (x.status !== 200 || !d.link) { $('#inviteBox').hidden = true; return; }
-          $('#inviteBox').hidden = false;
+          var ok = x.status === 200 && d.link;
+          $('#inviteBox').hidden = !ok;
+          $('#inviteOff').hidden = Boolean(ok);
+          if (!ok) return;
           $('#inviteLink').value = d.link;
           $('#inviteStats').textContent = (d.invited ? d.invited + (d.invited === 1 ? ' friend has' : ' friends have') + ' joined. ' : '') + 'Bonus searches this month: ' + d.bonus + ' of ' + d.cap + '.';
         };
@@ -178,26 +224,31 @@
         else { document.execCommand('copy'); done(); }
       };
 
-      $('#tabLogin').onclick = function () { setMode('login'); };
-      $('#tabSignup').onclick = function () { setMode('signup'); };
-      if (location.hash === '#signup') setMode('signup');
-
-      $('#authForm').onsubmit = function (e) {
-        e.preventDefault();
-        $('#msg').textContent = 'Checking…';
-        var ref = null;
-        try { ref = localStorage.getItem('shrewdRef'); } catch (err) { ref = null; }
-        post('/api/account/' + mode, { email: $('#email').value, password: $('#pw').value, ref: mode === 'signup' ? ref : null }, function (ok, d) {
-          if (!ok) { $('#msg').textContent = d.error || 'That did not work. Please try again.'; return; }
-          $('#pw').value = '';
-          $('#msg').textContent = mode === 'signup' ? ('Account created. You are logged in.' + (d.invite && d.invite.ok ? ' Thanks for joining through a friend: you have ' + d.invite.bonus + ' extra searches this month.' : '')) : 'Logged in.';
-          if (mode === 'signup') { try { localStorage.removeItem('shrewdRef'); } catch (err) { /* ignore */ } }
-          load();
+      $('#manageBtn').onclick = function () {
+        say('#memMsg', 'Opening membership settings\u2026');
+        post('/api/portal', {}, function (ok, d) {
+          if (ok && d.url) { location.href = d.url; return; }
+          say('#memMsg', d.error || 'We could not open membership settings. Please try again.', true);
         });
       };
 
-      $('#logout').onclick = function () {
-        post('/api/account/logout', {}, function () { $('#msg').textContent = 'Logged out.'; load(); });
+      $('#newPw').oninput = function () {
+        var s = window.ShrewdAuth ? window.ShrewdAuth.strength(this.value) : null;
+        $('#newPwHint').textContent = s ? s.text : 'At least 8 characters. A short phrase is easy to remember.';
+      };
+      $('#pwForm').onsubmit = function (e) {
+        e.preventDefault();
+        var cur = $('#curPw').value, next = $('#newPw').value;
+        if (!cur) { say('#pwMsg', 'Please type your current password.', true); $('#curPw').focus(); return; }
+        if (next.length < 8) { say('#pwMsg', 'Please choose a new password of at least 8 characters.', true); $('#newPw').focus(); return; }
+        $('#pwSubmit').disabled = true;
+        say('#pwMsg', 'Changing\u2026');
+        post('/api/account/password', { current: cur, password: next }, function (ok, d) {
+          $('#pwSubmit').disabled = false;
+          if (!ok) { say('#pwMsg', d.error || 'That did not work. Please try again.', true); return; }
+          $('#curPw').value = ''; $('#newPw').value = '';
+          say('#pwMsg', 'Password changed. Use your new password next time you log in.');
+        });
       };
 
       $('#deleteForm').onsubmit = function (e) {
@@ -205,14 +256,15 @@
         if (!window.confirm('Delete your account for good? This cannot be undone.')) return;
         post('/api/account/delete', { password: $('#dp').value }, function (ok, d) {
           $('#dp').value = '';
-          if (!ok) { $('#msg').textContent = d.error || 'That did not work. Please try again.'; return; }
-          $('#msg').textContent = d.hadMembership
-            ? 'Your account has been deleted. If you have not already, cancel your membership through Stripe (the link is in your payment receipt email).'
-            : 'Your account has been deleted.';
+          if (!ok) { say('#msg', d.error || 'That did not work. Please try again.', true); return; }
+          window.ShrewdToast(d.hadMembership
+            ? 'Account deleted. If you have not already, cancel your membership through Stripe (the link is in your receipt email).'
+            : 'Your account has been deleted.');
           load();
         });
       };
 
+      document.addEventListener('shrewd:auth', function () { load(); });
       load();
     })();
   </script>
