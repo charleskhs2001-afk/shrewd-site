@@ -7,6 +7,8 @@
    After logging in, out or signing up, a 'shrewd:auth' event fires on document. */
 (function () {
   var sheet = null, lastFocus = null, mode = 'login', busy = false, pending = null;
+  // From /api/config: which sign-in buttons to show, and whether we send emails.
+  var opts = { google: false, microsoft: false, email: false }, optsLoaded = false;
 
   function $(s, root) { return (root || document).querySelector(s); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -38,6 +40,9 @@
     '<path class="a-string" d="M17.5 28C10 28 6 22 4 16"/>' +
     '<path class="a-star" d="M41 17l2.6 6.1 6.6.5-5 4.3 1.6 6.4L41 30.9l-5.8 3.4 1.6-6.4-5-4.3 6.6-.5z"/></svg>';
 
+  var GOOGLE = '<svg class="oauth-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h5.9a5 5 0 01-2.2 3.3v2.8h3.6c2.1-1.9 3.3-4.8 3.3-8.1z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0012 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 010-4.2V7H2.1a11 11 0 000 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 002.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>';
+  var MICROSOFT = '<svg class="oauth-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#F25022" d="M2 2h9.5v9.5H2z"/><path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00A4EF" d="M2 12.5h9.5V22H2z"/><path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z"/></svg>';
+
   var EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
   function build() {
@@ -53,6 +58,11 @@
           '<button type="button" role="tab" id="authTabLogin" aria-controls="authForm" data-auth-tab="login">Log in</button>' +
           '<button type="button" role="tab" id="authTabSignup" aria-controls="authForm" data-auth-tab="signup">Create account</button>' +
         '</div>' +
+        '<div class="auth-oauth" id="authOAuth" hidden>' +
+          '<a class="btn btn-ghost oauth-btn" id="authGoogle" href="/auth/google" hidden>' + GOOGLE + '<span>Continue with Google</span></a>' +
+          '<a class="btn btn-ghost oauth-btn" id="authMicrosoft" href="/auth/microsoft" hidden>' + MICROSOFT + '<span>Continue with Microsoft</span></a>' +
+          '<p class="auth-or"><span>or use your email</span></p>' +
+        '</div>' +
         '<form id="authForm" class="auth-form" role="tabpanel" novalidate>' +
           '<label for="authEmail">Email</label>' +
           '<input id="authEmail" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required>' +
@@ -66,6 +76,15 @@
           '<div class="auth-error" id="authError" role="alert" hidden></div>' +
           '<button type="submit" class="btn auth-submit" id="authSubmit">Log in</button>' +
           '<p class="auth-fine" id="authFine"></p>' +
+        '</form>' +
+        '<form id="authCode" class="auth-form auth-code" novalidate hidden>' +
+          '<p id="authCodeText"></p>' +
+          '<label for="authCodeIn">6-digit code</label>' +
+          '<input id="authCodeIn" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required>' +
+          '<div class="auth-error" id="authCodeError" role="alert" hidden></div>' +
+          '<button type="submit" class="btn auth-submit" id="authCodeSubmit">Confirm my email</button>' +
+          '<p class="auth-fine"><button type="button" class="text-link" id="authResend">Send a new code</button> \u00b7 <button type="button" class="text-link" data-auth-close>Do this later</button></p>' +
+          '<p class="auth-fine">Until you confirm, your account has one Quick search a month and cannot buy credit packs.</p>' +
         '</form>' +
       '</div>';
     document.body.appendChild(sheet);
@@ -91,6 +110,88 @@
     $('#authPw').oninput = meter;
     $('#authEmail').oninput = function () { showError(''); };
     $('#authForm').onsubmit = submit;
+    $('#authCode').onsubmit = submitCode;
+    $('#authResend').onclick = resend;
+    $('#authCodeIn').oninput = function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); codeError(''); };
+    loadOpts();
+  }
+
+  function loadOpts() {
+    if (optsLoaded) { showOpts(); return; }
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/config');
+    x.onload = function () {
+      var c = {};
+      try { c = JSON.parse(x.responseText); } catch (e) { c = {}; }
+      var s = c.signin || {};
+      opts = { google: Boolean(s.google), microsoft: Boolean(s.microsoft), email: Boolean(c.email) };
+      optsLoaded = true;
+      showOpts();
+    };
+    x.send();
+  }
+  function showOpts() {
+    if (!sheet) return;
+    var back = '?return=' + encodeURIComponent(location.pathname + location.search);
+    $('#authGoogle').hidden = !opts.google;
+    $('#authMicrosoft').hidden = !opts.microsoft;
+    $('#authGoogle').setAttribute('href', '/auth/google' + back);
+    $('#authMicrosoft').setAttribute('href', '/auth/microsoft' + back);
+    $('#authOAuth').hidden = !(opts.google || opts.microsoft) || !$('#authCode').hidden;
+    setFine();
+  }
+
+  // ---------- the "check your email" step ----------
+  var codeEmail = '';
+  function codeError(html) { var el = $('#authCodeError'); el.innerHTML = html || ''; el.hidden = !html; }
+  function showCode(email, text) {
+    codeEmail = email;
+    $('#authForm').hidden = true;
+    $('#authOAuth').hidden = true;
+    $('.auth-tabs', sheet).hidden = true;
+    $('#authCode').hidden = false;
+    $('#authTitle').textContent = 'Check your email for a 6-digit code';
+    $('#authReason').textContent = '';
+    $('#authCodeText').textContent = text;
+    codeError('');
+    $('#authCodeIn').value = '';
+    setTimeout(function () { $('#authCodeIn').focus(); }, 30);
+  }
+  function hideCode() {
+    if (!sheet) return;
+    $('#authCode').hidden = true;
+    $('#authForm').hidden = false;
+    $('.auth-tabs', sheet).hidden = false;
+  }
+  function submitCode(e) {
+    e.preventDefault();
+    var code = $('#authCodeIn').value;
+    if (!/^\d{6}$/.test(code)) { codeError('The code is 6 numbers. Please check the email from us.'); $('#authCodeIn').focus(); return; }
+    var b = $('#authCodeSubmit');
+    b.disabled = true;
+    post('/api/account/verify', { code: code }, function (status, d) {
+      b.disabled = false;
+      if (status === 200) {
+        var done = pending;
+        pending = null;
+        close(true);
+        fire(d.account || { email: codeEmail });
+        if (window.ShrewdToast) window.ShrewdToast('Email confirmed. Your free monthly credits are ready.');
+        if (done) done(d.account);
+        return;
+      }
+      codeError(esc(d.error || (status === 0 ? 'We could not reach Shrewd. Please try again.' : 'That did not work. Please try again.')));
+    });
+  }
+  function resend() {
+    var b = $('#authResend');
+    b.disabled = true;
+    post('/api/account/verify/resend', {}, function (status, d) {
+      setTimeout(function () { b.disabled = false; }, 3000);
+      if (status === 200 && d.verified) { codeError(''); close(true); fire(d.account); return; }
+      if (status === 200) { codeError(''); $('#authCodeText').textContent = 'We have sent a new code to ' + codeEmail + '. It works for 30 minutes. Only the newest code works.'; return; }
+      codeError(esc(d.error || 'We could not send a code just now. Please try again shortly.'));
+    });
   }
 
   // A rough guide only: length matters most, then mixing kinds of characters.
@@ -128,12 +229,20 @@
     $('#authTitle').textContent = login ? 'Welcome back' : 'Create your free account';
     $('#authSubmit').textContent = login ? 'Log in' : 'Create account';
     $('#authPw').setAttribute('autocomplete', login ? 'current-password' : 'new-password');
-    $('#authFine').innerHTML = login
-      ? 'Forgotten your password? We do not send emails, so we cannot reset it. You can create a new account instead.'
-      : 'We do not send emails or check your address, so choose a password you will remember. See our <a href="/privacy.html">privacy notice</a>.';
+    setFine();
     showError('');
     meter();
     if (focusTab) (login ? tl : ts).focus();
+  }
+
+  function setFine() {
+    if (!sheet) return;
+    var login = mode === 'login';
+    $('#authFine').innerHTML = login
+      ? 'Forgotten your password? We cannot reset it by email yet. You can create a new account instead.'
+      : (opts.email
+        ? 'We will email you a 6-digit code to confirm your address. One account per device. See our <a href="/privacy.html">privacy notice</a>.'
+        : 'We do not send emails or check your address, so choose a password you will remember. One account per device. See our <a href="/privacy.html">privacy notice</a>.');
   }
 
   function showError(html) {
@@ -167,6 +276,14 @@
       if (status === 200) {
         if (sentMode === 'signup') { try { localStorage.removeItem('shrewdRef'); } catch (err) { /* ignore */ } }
         $('#authPw').value = '';
+        if (d.verify) {
+          // Logged in already, but the email address still needs its code.
+          fire(d.account || { email: email });
+          showCode(email, sentMode === 'signup'
+            ? (d.emailSent ? 'We have sent a code to ' + email + '. Type it here to confirm your address and get your free monthly credits. It works for 30 minutes.' : 'Your account is ready, but we could not send the email just now. Tap \u201cSend a new code\u201d in a minute.')
+            : 'Your email address is not confirmed yet. Type the code from our email, or send a new one.');
+          return;
+        }
         var done = pending;
         pending = null;
         close(true);
@@ -178,6 +295,7 @@
         return;
       }
       if (status === 0) { showError('We could not reach Shrewd. Please check your internet and try again.'); return; }
+      if (d.device) { showError(esc(d.error)); return; }
       if (status === 409 || d.exists) {
         showError('There is already an account for this email. <button type="button" class="text-link" data-auth-switch="login">Log in instead</button>');
         return;
@@ -215,18 +333,21 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
-  function open(opts) {
-    opts = opts || {};
+  function open(o) {
+    o = o || {};
     if (!sheet) build();
     lastFocus = document.activeElement;
-    pending = typeof opts.onDone === 'function' ? opts.onDone : null;
-    setMode(opts.mode || 'login', false);
+    pending = typeof o.onDone === 'function' ? o.onDone : null;
+    hideCode();
+    setMode(o.mode || 'login', false);
+    showOpts();
     var r = $('#authReason');
-    r.textContent = opts.reason || 'Your searches, watched prices and membership, on any device.';
+    r.textContent = o.reason || 'Your searches, watched prices and membership, on any device.';
     sheet.hidden = false;
     document.documentElement.className += ' auth-open';
     setTimeout(function () {
       sheet.className = 'auth-layer is-open';
+      if (o.mode === 'verify' && o.email) { showCode(o.email, o.text || 'Type the 6-digit code from our email, or send a new one.'); return; }
       var em = $('#authEmail');
       (em.value ? $('#authPw') : em).focus();
     }, 10);

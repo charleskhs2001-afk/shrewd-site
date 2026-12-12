@@ -31,12 +31,26 @@
             <a class="btn" href="#signup" data-auth="signup">Create a free account</a>
             <a class="btn btn-ghost" href="#login" data-auth="login">Log in</a>
           </div>
+          <div class="acct-row" id="oauthRow" hidden>
+            <a class="btn btn-ghost oauth-btn" id="pgGoogle" href="/auth/google" hidden>Continue with Google</a>
+            <a class="btn btn-ghost oauth-btn" id="pgMicrosoft" href="/auth/microsoft" hidden>Continue with Microsoft</a>
+          </div>
         </section>
       </div>
 
       <div id="loggedIn" hidden>
         <h1>Your account</h1>
         <div class="acct-hello"><span class="acct-avatar" id="avatar" aria-hidden="true"></span><p>Logged in as <strong id="who"></strong></p></div>
+        <section class="verify-banner" id="verifyBox" hidden aria-labelledby="verifyH">
+          <h2 id="verifyH">Check your email for a 6-digit code</h2>
+          <p>Confirm your email address to get your free monthly credits and buy credit packs. Until then your account has one Quick search a month.</p>
+          <form id="verifyForm" class="invite-row" novalidate>
+            <input id="verifyCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code">
+            <button type="submit" class="btn">Confirm</button>
+          </form>
+          <p class="fine"><button type="button" class="text-link" id="verifyResend">Send a new code</button></p>
+          <p class="acct-msg" id="verifyMsg" role="status"></p>
+        </section>
         <nav aria-label="Account sections"><ul class="acct-nav">
           <li><a href="#plan">Plan</a></li><li><a href="#membership">Membership</a></li><li><a href="#watch">Watched prices</a></li><li><a href="#invite">Invite friends</a></li><li><a href="#password">Password</a></li><li><a href="#delete">Delete</a></li>
         </ul></nav>
@@ -63,7 +77,9 @@
 
         <section class="acct-card" id="watch" aria-labelledby="watchH">
           <h2 id="watchH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watched prices</h2>
-          <p class="account-note">The last price we saw for each item. It updates whenever the item is searched again; we do not send emails. Tap an item to search for today's prices.</p>
+          <p class="account-note">The last price we saw for each item. It updates whenever the item is searched again, and we re-check it every few days. Tap an item to search for today's prices.</p>
+          <p class="fine" id="watchLimitText"></p>
+          <label class="auth-remember" id="priceEmailRow" hidden><input type="checkbox" id="priceEmails"> Email me when a watched price drops</label>
           <ul id="watchList" class="watch-list"></ul>
         </section>
 
@@ -95,7 +111,7 @@
           <h2 id="delH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>Delete my account</h2>
           <p class="account-note">This deletes your email, password and search counts from Shrewd straight away. It does not cancel a membership: cancel it first under Membership above.</p>
           <form id="deleteForm">
-            <label for="dp">Type your password to confirm</label>
+            <label for="dp" id="dpLabel">Type your password to confirm</label>
             <input id="dp" type="password" autocomplete="current-password" required>
             <button class="btn btn-ghost" type="submit">Delete my account</button>
           </form>
@@ -179,11 +195,21 @@
           if (window.ShrewdAuth) window.ShrewdAuth.renderChip(c);
           $('#loggedIn').hidden = !acct;
           $('#loggedOut').hidden = Boolean(acct);
+          var si = c.signin || {};
+          $('#pgGoogle').hidden = !si.google; $('#pgMicrosoft').hidden = !si.microsoft;
+          $('#oauthRow').hidden = !(si.google || si.microsoft);
           if (!acct) {
             if (window.ShrewdAuth && (location.hash === '#signup' || location.hash === '#login')) window.ShrewdAuth.open({ mode: location.hash.slice(1) });
             return;
           }
           $('#who').textContent = acct.email;
+          $('#verifyBox').hidden = acct.verified !== false;
+          $('#priceEmailRow').hidden = !c.email;
+          $('#priceEmails').checked = acct.priceEmails !== false;
+          $('#watchLimitText').textContent = c.watchLimit ? 'Your plan can watch up to ' + c.watchLimit + ' prices (Free 3, Plus 20, Pro 50).' : '';
+          $('#password').hidden = !acct.hasPassword;
+          $('#dpLabel').textContent = acct.hasPassword ? 'Type your password to confirm' : 'Type DELETE to confirm';
+          $('#dp').type = acct.hasPassword ? 'password' : 'text';
           $('#pwUser').value = acct.email;
           $('#avatar').textContent = acct.email.charAt(0).toUpperCase();
           var a = c.allowance;
@@ -294,6 +320,36 @@
         });
       };
 
+      $('#verifyForm').onsubmit = function (e) {
+        e.preventDefault();
+        post('/api/account/verify', { code: $('#verifyCode').value }, function (ok, d) {
+          if (!ok) { say('#verifyMsg', d.error || 'That did not work. Please try again.', true); return; }
+          window.ShrewdToast('Email confirmed. Your free monthly credits are ready.');
+          load();
+        });
+      };
+      $('#verifyResend').onclick = function () {
+        post('/api/account/verify/resend', {}, function (ok, d) {
+          say('#verifyMsg', ok ? 'We have sent a new code. Only the newest code works.' : (d.error || 'We could not send a code just now.'), !ok);
+        });
+      };
+      $('#priceEmails').onchange = function () {
+        var on = this.checked;
+        post('/api/account/price-emails', { on: on }, function (ok) { window.ShrewdToast(ok ? (on ? 'Price-drop emails on.' : 'Price-drop emails off.') : 'That did not work. Please try again.'); });
+      };
+      var sm = /[?&]signin=([a-z]+)/.exec(location.search);
+      if (sm) {
+        var mm = /[?&]m=([^&]+)/.exec(location.search);
+        var texts = {
+          ok: 'Logged in. Welcome back.', 'new': 'Account created. You are logged in.',
+          cancelled: 'Sign-in was cancelled.', expired: 'That sign-in took too long. Please try again.',
+          failed: 'We could not sign you in just now. Please try again.', busy: 'Too many attempts. Please wait 15 minutes and try again.',
+          unverified: 'Your Google email address is not verified, so we cannot use it.',
+          link: 'There is already a Shrewd account with this email. Log in with your password first.',
+          device: 'This device is already linked to another Shrewd account' + (mm ? ' (' + decodeURIComponent(mm[1]) + ')' : '') + '. Log in with that one, or contact us if this is a shared computer.'
+        };
+        if (texts[sm[1]]) setTimeout(function () { window.ShrewdToast(texts[sm[1]]); }, 300);
+      }
       document.addEventListener('shrewd:auth', function () { load(); });
       load();
     })();

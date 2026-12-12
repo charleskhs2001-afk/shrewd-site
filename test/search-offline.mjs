@@ -540,4 +540,165 @@ await test('links must be product pages, not search or category pages', async ()
   assert.equal(r.groups.length, 0);
 });
 
+
+await test('unlock price: 10% of the saving, up to the next 9p, 49p to £2, free under £1', async () => {
+  const { unlockPence } = await import('../lib/unlock-price.mjs');
+  const e = {};
+  assert.equal(unlockPence(0.99, e), null);
+  assert.equal(unlockPence(0, e), null);
+  assert.equal(unlockPence(1, e), 49);
+  assert.equal(unlockPence(3, e), 49);
+  assert.equal(unlockPence(7.9, e), 79);
+  assert.equal(unlockPence(8, e), 89);
+  assert.equal(unlockPence(15, e), 159);
+  assert.equal(unlockPence(19.5, e), 199);
+  assert.equal(unlockPence(46, e), 200);
+  assert.equal(unlockPence(8, { UNLOCK_PERCENT: '20' }), 169);
+  assert.equal(unlockPence(3, { UNLOCK_FREE_UNDER_PENCE: '500' }), null);
+});
+
+await test('paywall: small savings and single shops are not locked; locked offers carry their price', async () => {
+  const { present } = await import('../lib/paywall.mjs');
+  const mk = (a, b) => ({ query: 'x', groups: [{ key: 'k', label: 'X', offers: [{ id: '1', retailer: 'A', title: 'X', price: a, url: 'https://a' }, ...(b ? [{ id: '2', retailer: 'B', title: 'X', price: b, url: 'https://b' }] : [])] }] });
+  const acc = { subscriber: false, unlocked: new Set() };
+  assert.equal(present(mk(10, 10.5), acc, { env: {} }).groups[0].offers[0].locked, false);
+  assert.equal(present(mk(10), acc, { env: {} }).groups[0].offers[0].locked, false);
+  const o = present(mk(10, 18), acc, { env: {} }).groups[0].offers[0];
+  assert.equal(o.locked, true);
+  assert.equal(o.unlockPrice, 0.89);
+  assert.equal(o.retailer, undefined);
+});
+
+await test('price-drop rules, watch limits and masking', async () => {
+  const { worthEmail, watchLimit, dueWatches, maskEmail } = await import('../lib/watch-rules.mjs');
+  assert.equal(worthEmail(100, 95), true);
+  assert.equal(worthEmail(30, 29), false);
+  assert.equal(worthEmail(20, 18), true);
+  assert.equal(worthEmail(20, 21), false);
+  assert.equal(watchLimit('free', {}), 3);
+  assert.equal(watchLimit('plus', {}), 20);
+  assert.equal(watchLimit('pro', { WATCH_LIMIT_PRO: '7' }), 7);
+  const now = Date.now(), day = 86400000;
+  const due = dueWatches([{ q: 'a', added: now - day }, { q: 'b', added: now - 5 * day }, { q: 'c', added: now - 9 * day, checked: now - 4 * day }], now, 3);
+  assert.deepEqual(due.map((x) => x.w.q), ['b', 'c']);
+  assert.equal(maskEmail('jane.smith@gmail.com'), 'j***@gmail.com');
+});
+
+await test('device lock: first account keeps the device', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createDeviceLock } = await import('../lib/watch-rules.mjs');
+  const lock = createDeviceLock(memoryStore(), { hash: (d) => d });
+  assert.equal((await lock.check('dev1', 'a')).ok, true);
+  await lock.bind('dev1', 'a');
+  await lock.bind('dev1', 'b');
+  assert.equal((await lock.check('dev1', 'a')).ok, true);
+  const r = await lock.check('dev1', 'b');
+  assert.equal(r.ok, false);
+  assert.equal(r.acctId, 'a');
+  assert.equal((await lock.check(null, 'b')).ok, true);
+  const off = createDeviceLock(memoryStore(), { hash: (d) => d, enabled: false });
+  await off.bind('d', 'a');
+  assert.equal((await off.check('d', 'b')).ok, true);
+});
+
+await test('email codes: right code verifies, 5 wrong tries lock it, resend limited', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createAccounts } = await import('../lib/accounts.mjs');
+  const accts = createAccounts(memoryStore());
+  const { account } = await accts.signup('new@example.com', 'longpassword', { verified: false });
+  assert.equal(accts.isVerified(account), false);
+  const t0 = Date.now();
+  const { code } = await accts.newCode(account, t0);
+  assert.match(code, /^\d{6}$/);
+  assert.ok((await accts.newCode(account, t0 + 1000)).error, 'one a minute');
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.ok((await accts.checkCode(account, wrong, t0 + 2000)).error);
+  assert.equal((await accts.checkCode(account, code, t0 + 3000)).ok, true);
+  assert.equal(accts.isVerified(account), true);
+  const b = (await accts.signup('b@example.com', 'longpassword', { verified: false })).account;
+  const c2 = (await accts.newCode(b, t0)).code;
+  for (let i = 0; i < 5; i++) await accts.checkCode(b, c2 === '000000' ? '111111' : '000000', t0);
+  assert.ok((await accts.checkCode(b, c2, t0)).error, 'locked after 5 wrong');
+  assert.ok((await accts.checkCode(b, c2, t0 + 31 * 60000)).error, 'expired');
+  // Old accounts (no flag) count as verified.
+  assert.equal(accts.isVerified({ id: 'x' }), true);
+});
+
+await test('Google and Microsoft sign-in: claims, linking and PKCE', async () => {
+  const { emailFromClaims, decodeJwt, pkcePair, authorizeUrl } = await import('../lib/oauth.mjs');
+  const crypto = await import('node:crypto');
+  const g = { iss: 'https://accounts.google.com', aud: 'cid', email: 'A@Gmail.com', email_verified: true, nonce: 'n', exp: Date.now() / 1000 + 60 };
+  assert.deepEqual(emailFromClaims('google', g, { clientId: 'cid', nonce: 'n' }), { email: 'a@gmail.com', trusted: true });
+  assert.equal(emailFromClaims('google', { ...g, email_verified: false }, { clientId: 'cid', nonce: 'n' }).error, 'unverified');
+  assert.equal(emailFromClaims('google', g, { clientId: 'other', nonce: 'n' }).error, 'wrong audience');
+  assert.equal(emailFromClaims('google', g, { clientId: 'cid', nonce: 'x' }).error, 'wrong nonce');
+  const ms = { iss: 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0', aud: 'm', tid: '9188040d-6c67-4c5b-b112-36a304b66dad', preferred_username: 'b@outlook.com' };
+  assert.deepEqual(emailFromClaims('microsoft', ms, { clientId: 'm' }), { email: 'b@outlook.com', trusted: true });
+  assert.equal(emailFromClaims('microsoft', { ...ms, tid: '11111111-1111-1111-1111-111111111111', iss: 'https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0' }, { clientId: 'm' }).trusted, false);
+  const tok = 'x.' + Buffer.from(JSON.stringify({ email: 'z@z.com' })).toString('base64url') + '.y';
+  assert.equal(decodeJwt(tok).email, 'z@z.com');
+  const { verifier, challenge } = pkcePair();
+  assert.equal(crypto.createHash('sha256').update(verifier).digest('base64url'), challenge);
+  const u = new URL(authorizeUrl({ name: 'google', authUrl: 'https://accounts.google.com/o/oauth2/v2/auth', clientId: 'cid', scope: 'openid email' }, { redirectUri: 'https://s/cb', state: 'st', challenge, nonce: 'n' }));
+  assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(u.searchParams.get('state'), 'st');
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createAccounts } = await import('../lib/accounts.mjs');
+  const accts = createAccounts(memoryStore());
+  const pw = (await accts.signup('c@work.com', 'longpassword', { verified: false })).account;
+  assert.equal((await accts.oauthLogin('c@work.com', 'microsoft', { trusted: false })).error, 'link');
+  const linked = await accts.oauthLogin('c@work.com', 'google', { trusted: true });
+  assert.equal(linked.account.id, pw.id);
+  assert.equal(accts.isVerified(linked.account), true);
+  const made = await accts.oauthLogin('new@gmail.com', 'google');
+  assert.equal(made.created, true);
+  assert.equal(accts.hasPassword(made.account), false);
+});
+
+await test('cache keys: more spellings share one search', async () => {
+  const { queryKey } = await import('../lib/query-key.mjs');
+  assert.equal(queryKey('Jumpers'), queryKey('jumper'));
+  assert.equal(queryKey("Men's Watches!"), queryKey('mens watch'));
+  assert.equal(queryKey('storage boxes'), queryKey('storage box'));
+  assert.equal(queryKey('glasses'), queryKey('glass'));
+  assert.notEqual(queryKey('iphone 15'), queryKey('iphone 16'));
+});
+
+await test('planner plans are reused from the store without calling Claude', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { setPlanStore, planSearch } = await import('../lib/ai-search.mjs');
+  const st = memoryStore();
+  await st.set('plan:test widget xyz', { at: Date.now(), plan: { category: 'Toys', product: 'Test Widget', shops: [], specialist: [] } });
+  setPlanStore(st);
+  const p = await planSearch('Test Widget XYZ');
+  assert.equal(p.product, 'Test Widget');
+  setPlanStore(null);
+});
+
+await test('email: off without a key, Resend request shape with one, no shop in price email', async () => {
+  const { createMailer, priceDropEmail } = await import('../lib/email.mjs');
+  const logs = [];
+  const off = createMailer({}, { log: (m) => logs.push(m) });
+  assert.equal(off.enabled, false);
+  assert.equal((await off.send({ to: 'a@b.com', subject: 's', text: 't' })).off, true);
+  let seen = null;
+  const on = createMailer({ RESEND_API_KEY: 'k', EMAIL_FROM: 'Shrewd <a@b.com>' }, { fetchImpl: async (u, o) => { seen = { u, o }; return { ok: true }; } });
+  await on.send({ to: 'x@y.com', subject: 'S', text: 'T', html: 'H' });
+  assert.equal(seen.u, 'https://api.resend.com/emails');
+  assert.equal(seen.o.headers.Authorization, 'Bearer k');
+  assert.deepEqual(JSON.parse(seen.o.body).to, ['x@y.com']);
+  const m = priceDropEmail({ label: 'Thing', was: 50, now: 40, searchUrl: 'https://s/?q=thing', unsubscribeUrl: 'https://s/u' });
+  assert.ok(m.text.includes('£40.00') && m.html.includes('https://s/u'));
+});
+
+await test('cost log: spend per level per day', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createCostLog } = await import('../lib/costs.mjs');
+  const log = createCostLog(memoryStore());
+  log.record({ level: 'watch', query: 'a', cost: { pence: 3.5 } });
+  log.record({ level: 'watch', query: 'b', cached: true });
+  log.record({ level: 'quick', query: 'c', cost: { pence: 2 } });
+  assert.equal(await log.spentToday('watch'), 3.5);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -1103,3 +1103,19 @@ svg[viewBox="0 0 24 24"]:not(.star) { stroke-linecap: round; stroke-linejoin: ro
 .legal-toc a:hover { text-decoration: underline; }
 @media (max-width: 600px) { .legal-toc ol { columns: 1; } }
 [data-theme="dark"] .legal-summary { background: rgba(255, 255, 255, 0.04); }
+
+/* ---------- Google / Microsoft sign-in, email code, prompts ---------- */
+.auth-oauth { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 6px; }
+.auth-oauth[hidden], .oauth-btn[hidden], .auth-code[hidden], .auth-tabs[hidden], .nudge[hidden] { display: none; }
+.oauth-btn { width: 100%; gap: 10px; }
+.oauth-logo { width: 18px; height: 18px; flex: none; }
+.auth-or { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth-code #authCodeIn { font-size: 24px; letter-spacing: 0.3em; text-align: center; }
+.verify-banner { background: var(--white); border: 1px solid var(--teal); border-radius: var(--radius); padding: 18px 20px; margin: 0 0 18px; }
+.verify-banner h2 { margin: 0 0 6px; font-size: 18px; color: var(--teal-ink); }
+.verify-banner .invite-row input { letter-spacing: 0.2em; }
+.nudge { margin: 24px 0; background: var(--white); border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: var(--radius); padding: 18px 20px; }
+.nudge p { margin: 0 0 12px; }
+.nudge-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.first-note { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: rgba(62, 146, 172, 0.12); color: var(--teal-ink); font-weight: 600; }

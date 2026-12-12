@@ -369,6 +369,13 @@ function shopCard(o, rank, cheapest) {
     </li>`;
 }
 
+// Each locked shop carries its own unlock price, worked out on the server from the saving.
+function unlockPriceOf(o) { return o && typeof o.unlockPrice === 'number' ? o.unlockPrice : state.config.unlockPrice; }
+function lockedOffer(id) {
+  const groups = (state.data && state.data.groups) || [];
+  for (const g of groups) for (const o of g.offers) if (o.id === id) return o;
+  return null;
+}
 function lockedCard(o) {
   const c = state.config;
   const off = c.payments === 'off';
@@ -381,8 +388,8 @@ function lockedCard(o) {
       ${checkLine(o, '')}
       <div class="retailer veiled" aria-hidden="true">Retailer name</div>
       <div class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</div>
-      <p class="saving">${money(o.saving)} less than the next shop. Unlock to see where.</p>
-      <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(c.unlockPrice)}`}</button>
+      <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
+      <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(unlockPriceOf(o))}`}</button>
       ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or unlock everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
       ${off ? '<small>Payments are not connected yet.</small>' : ''}
     </li>`;
@@ -599,6 +606,61 @@ function alsoAtHtml(data) {
 
 // A friendly panel for anything that stops a search. Running out of free searches gets
 // a clear way to carry on (membership); anything else gets a retry button.
+// ---------- prompts at the right moment ----------
+// Each kind of prompt shows at most once per browser session, under the results.
+function onceThisSession(name) {
+  try {
+    if (sessionStorage.getItem('shrewdNudge:' + name)) return false;
+    sessionStorage.setItem('shrewdNudge:' + name, '1');
+  } catch (err) { /* private mode: show it */ }
+  return true;
+}
+function nudgeHtml(text, buttons) {
+  return `<div class="nudge" role="note"><p>${text}</p><div class="nudge-actions">${buttons}</div></div>`;
+}
+function showNudges(data) {
+  const c = state.config || {};
+  const list = $('#groupList');
+  if (!list || !data.groups || !data.groups.length) return;
+  const head = $('#results .intro');
+  if (data.firstFree && head) {
+    head.insertAdjacentHTML('afterbegin', '<p class="first-note">Your first search is on us, at Standard level.</p>');
+  }
+  const cards = [];
+  const a = c.allowance;
+  const pack = (c.packs || [])[0];
+  const plus = (c.plans || []).filter((p) => p.id === 'plus')[0];
+  const pro = (c.plans || []).filter((p) => p.id === 'pro')[0];
+  const paying = c.payments !== 'off';
+  if (data.firstFree && a && a.guest) {
+    const std = (c.levels || []).filter((l) => l.name === 'standard')[0];
+    const n = c.freePerMonth || 5;
+    const more = std && std.credits ? Math.floor(n / std.credits) : 2;
+    cards.push(nudgeHtml(`That was a Standard search. Sign up free for ${n} credits a month, enough for ${more} more like it.`,
+      '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
+  }
+  // (a) A locked cheapest shop that saves a good amount.
+  let best = null;
+  data.groups.forEach((g) => { const o = g.offers[0]; if (o && o.locked && o.saving >= 5 && (!best || o.saving > best.saving)) best = o; });
+  if (best && paying && !c.subscriber && onceThisSession('saving')) {
+    cards.push(nudgeHtml(`The cheapest shop here saves you ${money(best.saving)}. Unlock it for ${shortMoney(unlockPriceOf(best))}${plus ? `, or get every cheapest shop with Plus for ${shortMoney(plus.price)} a month` : ''}.`,
+      `<button type="button" class="btn" data-unlock="${esc(best.id)}">Unlock for ${shortMoney(unlockPriceOf(best))}</button>${plus ? '<button type="button" class="btn btn-ghost" data-buy="plus">Join Plus</button>' : ''}`));
+  }
+  // (b) Running low on credits.
+  if (a && !c.owner && typeof a.left === 'number' && a.left <= 2 && !data.firstFree && onceThisSession('low')) {
+    const left = `You have ${a.left} credit${a.left === 1 ? '' : 's'} left.`;
+    if (a.guest) cards.push(nudgeHtml(`${left} Sign up free for ${c.freePerMonth || 5} credits a month.`, '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
+    else if (a.unverified) cards.push(nudgeHtml(`${left} Confirm your email address to get ${c.freePerMonth || 5} credits a month. Check your email for a 6-digit code.`, '<a class="btn" href="/account.html">Enter my code</a>'));
+    else if (paying && a.plan === 'free') cards.push(nudgeHtml(`${left} ${pack ? `Get ${pack.credits} credits for ${shortMoney(pack.price)}` : 'Buy a credit pack'}${plus ? `, or join Plus for ${plus.credits} credits a month` : ''}.`,
+      `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${plus ? '<button type="button" class="btn btn-ghost" data-buy="plus">Join Plus</button>' : ''}`));
+    else if (paying && a.plan === 'plus') cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${pro.credits} credits a month` : ''}.`,
+      `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${pro ? '<a class="btn btn-ghost" href="/account.html#membership">About Pro</a>' : ''}`));
+    else if (paying && a.plan === 'pro' && pack) cards.push(nudgeHtml(`${left} Top up with a credit pack. Monthly credits start again on the 1st.`,
+      `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>`));
+  }
+  if (cards.length) list.insertAdjacentHTML('afterend', cards.join(''));
+}
+
 function upgradeButtons(c, b) {
   const plans = (b && b.plans) || c.plans || [];
   const packs = (b && b.packs) || c.packs || [];
@@ -628,6 +690,16 @@ function problemHtml(q, err) {
           <a class="btn btn-light" href="/account.html#signup" data-auth="signup" data-auth-handled data-auth-rerun>Sign up free</a>
           <a class="btn btn-ghost-light" href="/account.html" data-auth="login" data-auth-handled data-auth-rerun>Log in</a>
         </div>
+      </div>`;
+  }
+  if (err.limit && err.body && err.body.verify) {
+    return `
+      <div class="problem problem-limit" role="alert">
+        ${SPOTS.star}
+        <p class="searching-label">Confirm your email</p>
+        <h2>Check your email for a 6-digit code</h2>
+        <p>${esc(err.message)}</p>
+        <div class="problem-actions"><a class="btn btn-light" href="/account.html">Enter my code</a></div>
       </div>`;
   }
   if (err.limit) {
@@ -817,6 +889,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     if (state.query !== q) return; // a newer search has taken over
     renderResults(data);
     if ('allowance' in data) renderAllowance(data.allowance);
+    showNudges(data);
   } catch (err) {
     if (state.query !== q) return;
     el.innerHTML = problemHtml(q, err);
@@ -951,7 +1024,7 @@ function agreeThen(kind, offerId) {
   let title, price, points, tick;
   if (kind === 'unlock') {
     title = 'Unlock the cheapest shop';
-    price = shortMoney(c.unlockPrice) + ', one payment';
+    price = shortMoney(unlockPriceOf(lockedOffer(offerId))) + ', one payment';
     points = ['You see the shop and its link straight away.',
       'If the shop charges more than we showed, or has sold out, when you open the link within 24 hours, email us within 14 days for a full refund.'];
     tick = 'Show me the deal straight away. I understand that once it is shown, I cannot cancel it.';
@@ -1086,7 +1159,8 @@ function applyConfig() {
   const c = state.config;
   document.title = `${c.siteName}: the lowest price from shops you can trust`;
   for (const el of document.querySelectorAll('[data-site-name]')) el.textContent = c.siteName;
-  for (const el of document.querySelectorAll('[data-unlock-price]')) el.textContent = shortMoney(c.unlockPrice);
+  const rule = c.unlockRule;
+  if (rule) for (const el of document.querySelectorAll('[data-unlock-price]')) el.textContent = `${shortMoney(rule.minPence / 100)} to ${shortMoney(rule.maxPence / 100)}`;
   for (const el of document.querySelectorAll('[data-sub-price]')) el.textContent = shortMoney(c.subscriptionPrice);
   for (const p of c.plans || []) {
     for (const el of document.querySelectorAll(`[data-plan-price="${p.id}"]`)) el.textContent = shortMoney(p.price);

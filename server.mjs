@@ -10,7 +10,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
-import { aiSearch } from './lib/ai-search.mjs';
+import { aiSearch, setPlanStore } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
@@ -27,6 +27,10 @@ import dns from 'node:dns/promises';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
 import { createCostLog } from './lib/costs.mjs';
+import { unlockPence, unlockRule } from './lib/unlock-price.mjs';
+import { createMailer, verifyCodeEmail, priceDropEmail } from './lib/email.mjs';
+import { providerConfig, enabledProviders, pkcePair, authorizeUrl, exchangeCode, decodeJwt, emailFromClaims } from './lib/oauth.mjs';
+import { worthEmail, watchLimit, dueWatches, maskEmail, createDeviceLock } from './lib/watch-rules.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -61,7 +65,6 @@ const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '599'));
 // Each fresh search costs money, so a result is reused for a day; the price check on
 // the shops' own pages still runs when it is first found.
 const CACHE_MS = Number(env('SEARCH_CACHE_HOURS', '24')) * 3600 * 1000;
-const LOCK_SINGLE_OFFERS = env('LOCK_SINGLE_OFFERS') === '1';
 const ALLOW_VERIFIED_UK = env('ALLOW_VERIFIED_UK', '1') !== '0';
 const TRUST_PROXY = env('TRUST_PROXY') === '1';
 const SECURE = PUBLIC_URL.startsWith('https://');
@@ -87,6 +90,13 @@ const priceHistory = createHistory(store);
 const deals = createDeals(store);
 const costLog = createCostLog(store);
 const CATALOGUE = buildCatalogue(process.env);
+setPlanStore(store);
+// Email (Resend) and Google/Microsoft sign-in are each off until their settings are set.
+const mailer = createMailer(process.env);
+const deviceLock = createDeviceLock(store, {
+  hash: (d) => crypto.createHmac('sha256', SECRET).update('devlock:' + d).digest('hex').slice(0, 32),
+  enabled: env('DEVICE_LOCK').toLowerCase() !== 'off',
+});
 if ((process.env.NODE_ENV === 'production' || env('RENDER')) && !store.persistent) {
   console.warn('Warning: accounts are stored on this server\'s disk and will be lost on the next deploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep them.');
 }
@@ -193,13 +203,45 @@ function remember(key, result) {
 }
 
 function index(result) {
-  for (const g of result.groups) for (const o of g.offers) { o.shownAt ||= result.checkedAt || result.fetchedAt; offerIndex.set(o.id, o); }
+  for (const g of result.groups) {
+    // The saving the cheapest shop shows, kept with it so checkout charges the price shown.
+    if (g.offers[0]) g.offers[0].groupSaving = g.offers[1] ? Math.round((g.offers[1].price - g.offers[0].price) * 100) / 100 : 0;
+    for (const o of g.offers) { o.shownAt ||= result.checkedAt || result.fetchedAt; offerIndex.set(o.id, o); }
+  }
   if (offerIndex.size > 50000) {
     for (const k of [...offerIndex.keys()].slice(0, 10000)) offerIndex.delete(k);
   }
 }
 
-const fresh = (r) => r && Date.now() - r.fetchedAt < (r.groups.length ? CACHE_MS : 30 * 60 * 1000);
+// How long a result is reused: SEARCH_CACHE_HOURS (default 24) for results with prices,
+// SEARCH_CACHE_EMPTY_MINUTES (default 30) for results with none. A popular search (3 or
+// more different people in the last 24 hours) keeps its result for
+// SEARCH_CACHE_POPULAR_HOURS (default 24), but never for less than the normal time.
+const EMPTY_CACHE_MS = Number(env('SEARCH_CACHE_EMPTY_MINUTES', '30')) * 60 * 1000;
+const POPULAR_CACHE_MS = Math.max(CACHE_MS, Number(env('SEARCH_CACHE_POPULAR_HOURS', '24')) * 3600 * 1000);
+const isPopularNow = (r) => Boolean(r && r.query) && popular.recent(queryKey(r.query), 24 * 3600 * 1000) >= 3;
+const fresh = (r) => {
+  if (!r) return false;
+  const age = Date.now() - r.fetchedAt;
+  if (!r.groups.length) return age < EMPTY_CACHE_MS;
+  if (age < CACHE_MS) return true;
+  return POPULAR_CACHE_MS > CACHE_MS && age < POPULAR_CACHE_MS && isPopularNow(r);
+};
+
+// A fresh result for this search at this level, or at any higher level (a Deep result
+// answers a Quick request just as well, at no cost). Returns { key, result } or null.
+async function freshAtOrAbove(baseKey, levelName) {
+  const own = levelKey(baseKey, levelName);
+  const r = await readCache(own);
+  if (fresh(r)) return { key: own, result: r };
+  const i = LEVELS.findIndex((l) => l.name === levelName);
+  for (const l of LEVELS.slice(i + 1).reverse()) {
+    const k = levelKey(baseKey, l.name);
+    const hr = await readCache(k);
+    if (fresh(hr) && hr.groups.length) return { key: k, result: hr };
+  }
+  return null;
+}
 
 async function readCache(key) {
   if (memory.has(key)) return memory.get(key);
@@ -217,11 +259,15 @@ async function readCache(key) {
 // Standard keeps the plain key, so results cached before levels existed still count.
 const levelKey = (key, level) => (!level || level === DEFAULT_LEVEL ? key : `${key}#${level}`);
 
-async function getSearch(query, level = DEFAULT_LEVEL) {
+// costLevel: the name the cost log uses (the price-drop checker logs as 'watch').
+async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}) {
   const key = levelKey(normalise(query), level);
   const cached = await readCache(key);
   if (fresh(cached)) return cached;
+  const higher = await freshAtOrAbove(normalise(query), level);
+  if (higher) return higher.result;
   if (inflight.has(key)) return inflight.get(key);
+  const logLevel = costLevel || level;
   const p = (async () => {
     try {
       // With an Anthropic API key, Claude searches the live web; otherwise the old Bing route.
@@ -230,11 +276,11 @@ async function getSearch(query, level = DEFAULT_LEVEL) {
         try {
           result = await aiSearch(query.trim().slice(0, 120), { level, verify: (r) => verifyPrices(r, { fetchPage }).catch(() => {}) }); // what was typed, for Claude to read
         } catch (err) {
-          if (err.cost) costLog.record({ level, query, cost: err.cost, failed: true });
+          if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
           throw err;
         }
         const ss = result.sourceStats || {};
-        costLog.record({ level, query, cost: result.cost, found: {
+        costLog.record({ level: logLevel, query, cost: result.cost, found: {
           shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
           errors: (ss.searchErrors || []).length } });
@@ -361,7 +407,11 @@ function accountAttemptAllowed(key, max = 30, add = 1) {
 }
 const emailTriesKey = (e) => `e:${String(e || '').trim().toLowerCase().slice(0, 254)}`;
 const emailLocked = (e) => !accountAttemptAllowed(emailTriesKey(e), 8, 0);
-const accountView = (a) => (a ? { email: a.email, since: a.created || null } : null);
+const accountView = (a) => (a ? {
+  email: a.email, since: a.created || null,
+  verified: !needsVerify(a), hasPassword: accounts.hasPassword(a), priceEmails: accounts.priceEmailsOn(a),
+  providers: Array.isArray(a.providers) ? a.providers : [],
+} : null);
 const SHORT_LOGIN_MS = 12 * 3600 * 1000;
 // What the browser sees of a watched item: never the shop, so the paywall still holds.
 const watchView = (w) => ({ q: w.q, key: w.key, label: w.label, price: w.price, was: typeof w.was === 'number' ? w.was : null, seen: w.seen || null });
@@ -444,9 +494,13 @@ const counted = new Map(); // "who|search|level" -> { at, charge }, so repeat re
 //    count, so making extra accounts on one device does not give extra free credits,
 //    while the account's count follows the person to a new device.
 //  - Logged out: the internet connection and the device cookie.
+// An account still waiting for its email code (only while email is switched on) gets a
+// visitor's allowance: one Quick credit a month, and no credit packs.
+const needsVerify = (acct) => Boolean(mailer.enabled && acct && !accounts.isVerified(acct));
 function allowanceState(req, access, now = new Date()) {
   const member = Boolean(access.subscriber && access.sub);
   const acct = access.account;
+  const unverified = !member && needsVerify(acct);
   const dev = deviceId(req);
   const whos = member ? [`m:${access.sub}`] : [`f:${clientIp(req)}`, ...(dev ? [`d:${dev}`] : [])];
   const month = now.toISOString().slice(0, 7);
@@ -458,20 +512,20 @@ function allowanceState(req, access, now = new Date()) {
   // Invite bonuses add to this month's credits for the account that earned them.
   const bonus = acct && useAcct ? accounts.bonusFor(acct, now) : 0;
   const plan = member ? (access.planKind || 'plus') : acct ? 'free' : 'visitor';
-  const perMonth = (MONTHLY[plan] || 0) + bonus;
+  const perMonth = unverified ? MONTHLY.visitor : (MONTHLY[plan] || 0) + bonus;
   const monthlyLeft = Math.max(0, perMonth - m);
   const pack = acct ? accounts.packCredits(acct) : 0;
-  return { member, plan, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
+  return { member, plan, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
 function allowanceView(req, access) {
   if (isOwner(access.cookie)) return null;
   const a = allowanceState(req, access);
   return {
-    plan: a.plan, member: a.member, guest: a.guest,
+    plan: a.plan, member: a.member, guest: a.guest, ...(a.unverified ? { unverified: true } : {}),
     left: a.left, monthlyLeft: a.monthlyLeft, packCredits: a.pack, perMonth: a.perMonth,
     leftThisMonth: a.left, // older pages
-    levels: a.guest ? [VISITOR_LEVEL] : LEVELS.map((l) => l.name),
+    levels: a.guest || a.unverified ? [VISITOR_LEVEL] : LEVELS.map((l) => l.name),
   };
 }
 
@@ -485,13 +539,14 @@ const upgradeOptions = () => ({
 async function useAllowance(req, access, searchKey, level) {
   if (isOwner(access.cookie)) return { ok: true };
   const a = allowanceState(req, access);
-  if (a.guest && level.name !== VISITOR_LEVEL) return { ok: false, guest: true, why: 'level', need: level.credits, have: a.left };
+  if (a.guest && level.name !== VISITOR_LEVEL && !level.firstFree) return { ok: false, guest: true, why: 'level', need: level.credits, have: a.left };
+  if (a.unverified && level.name !== VISITOR_LEVEL) return { ok: false, unverified: true, plan: a.plan, why: 'verify', need: level.credits, have: a.left };
   const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
   const ck = (w) => `${w}|${searchKey}|${level.name}`;
   const seen = counted.get(ck(first));
   if (seen && Date.now() - seen.at < 30 * 60 * 1000) return { ok: true };
   const split = splitCharge(level.credits, a.monthlyLeft, a.pack);
-  if (!split.ok) return { ok: false, member: a.member, guest: a.guest, plan: a.plan, why: 'credits', need: split.need, have: split.have };
+  if (!split.ok) return { ok: false, member: a.member, guest: a.guest, unverified: a.unverified, plan: a.plan, why: 'credits', need: split.need, have: split.have };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
   const charge = { at: Date.now(), month: a.month, whos: a.whos, acct: access.account ? access.account.id : null, useAcct: Boolean(a.useAcct), monthly: split.monthly, pack: split.pack, refunded: false };
@@ -539,6 +594,7 @@ function limitMessage(allowed, level) {
   const lv = `${level.label} search`;
   if (allowed.why === 'level') return `${level.label} searches need a free account. Visitors can make one Quick search a month. Sign up free for ${MONTHLY.free} credits a month.`;
   const have = `You need ${allowed.need} credit${allowed.need === 1 ? '' : 's'} for a ${lv} and have ${allowed.have}.`;
+  if (allowed.why === 'verify' || allowed.unverified) return `${allowed.why === 'verify' ? `${level.label} searches need a verified email address.` : have} Check your email for a 6-digit code to confirm your address and get ${MONTHLY.free} credits a month.`;
   if (allowed.guest) return `${have} Sign up free for ${MONTHLY.free} credits a month.`;
   const plus = CATALOGUE.plans.plus, pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
   const money = (p) => `£${(p / 100).toFixed(2)}`;
@@ -594,6 +650,148 @@ async function applyInvite(req, newAcct, code) {
   await accounts.countInvite(inviter);
   return { ok: true, bonus: mine };
 }
+
+// ---------- price-drop emails ----------
+// No cron on Render's free plan, so the check rides on incoming requests: at most once an
+// hour, a few watched items are looked at. Cheapest first: a newer cached result (from
+// anyone's search) is free; otherwise one Quick search, only within a daily budget
+// (PRICE_WATCH_DAILY_PENCE, default 50p) and at most once every PRICE_WATCH_EVERY_DAYS
+// (default 3) per item. Those searches are logged in the cost log as level 'watch'.
+const WATCH_INDEX = 'watch-index';
+const WATCH_EVERY_DAYS = Number(env('PRICE_WATCH_EVERY_DAYS', '3'));
+const WATCH_DAILY_PENCE = Number(env('PRICE_WATCH_DAILY_PENCE', '50'));
+const WATCH_PER_RUN = Number(env('PRICE_WATCH_PER_RUN', '4'));
+const WATCH_RUN_MS = 60 * 60 * 1000;
+const watcherQueue = new Set();
+// Remembers which accounts watch something (the store cannot list keys).
+function noteWatcher(id) {
+  if (watcherQueue.has(id)) return;
+  watcherQueue.add(id);
+  (async () => {
+    const ix = (await store.get(WATCH_INDEX).catch(() => null)) || { ids: [], cursor: 0 };
+    if (!ix.ids.includes(id)) { ix.ids.push(id); await store.set(WATCH_INDEX, ix); }
+  })().catch(() => {}).finally(() => watcherQueue.delete(id));
+}
+let watchRunning = false, watchLastRun = 0;
+function maybeCheckWatches() {
+  if (watchRunning || Date.now() - watchLastRun < WATCH_RUN_MS || env('PRICE_WATCH') === 'off') return;
+  watchRunning = true;
+  watchLastRun = Date.now();
+  checkWatches().catch((err) => console.error('price watch failed:', err.message)).finally(() => { watchRunning = false; });
+}
+async function checkWatches() {
+  // The last run time is kept in the store too, so waking from sleep does not run it every time.
+  const last = await store.get('watch-last-run').catch(() => null);
+  if (last && Date.now() - last < WATCH_RUN_MS) { watchLastRun = last; return; }
+  await store.set('watch-last-run', Date.now());
+  const ix = (await store.get(WATCH_INDEX)) || { ids: [], cursor: 0 };
+  if (!ix.ids.length) return;
+  let done = 0, visited = 0;
+  const keep = [];
+  for (let i = 0; i < ix.ids.length && done < WATCH_PER_RUN; i++) {
+    const at = (ix.cursor + i) % ix.ids.length;
+    visited++;
+    const acct = await accounts.get(ix.ids[at]).catch(() => null);
+    if (!acct || !accounts.watching(acct).length) { keep.push(ix.ids[at]); continue; }
+    done += await checkAccountWatches(acct, WATCH_PER_RUN - done);
+  }
+  // Drop accounts that are gone or watch nothing any more.
+  const alive = [];
+  for (const id of ix.ids) {
+    if (!keep.includes(id)) { alive.push(id); continue; }
+    const a = await accounts.get(id).catch(() => null);
+    if (a && accounts.watching(a).length) alive.push(id);
+  }
+  await store.set(WATCH_INDEX, { ids: alive, cursor: alive.length ? (ix.cursor + visited) % alive.length : 0 });
+}
+// Looks at up to max due items on one account. Returns how many were looked at.
+async function checkAccountWatches(acct, max) {
+  const list = accounts.watching(acct).map((w) => ({ ...w }));
+  const due = dueWatches(list, Date.now(), WATCH_EVERY_DAYS).slice(0, max);
+  if (!due.length) return 0;
+  const drops = [];
+  for (const { w } of due) {
+    let r = null;
+    const base = normalise(w.q);
+    // (i) Free: any fresh cached result newer than what we last saw, at any level.
+    for (const l of LEVELS) {
+      const c = await readCache(levelKey(base, l.name));
+      if (fresh(c) && c.fetchedAt > (w.seen || 0) && (!r || c.fetchedAt > r.fetchedAt)) r = c;
+    }
+    // (ii) Otherwise one Quick search, within the daily budget.
+    if (!r) {
+      const spent = await costLog.spentToday('watch').catch(() => Infinity);
+      if (spent >= WATCH_DAILY_PENCE) { w.checked = w.checked || 0; break; }
+      r = await getSearch(w.q, 'quick', { costLevel: 'watch' }).catch(() => null);
+    }
+    w.checked = Date.now();
+    const g = r && r.groups && r.groups.find((x) => x.key === w.key);
+    if (!g || typeof g.from !== 'number') continue;
+    if (worthEmail(w.price, g.from)) drops.push({ label: w.label, was: w.price, now: g.from, q: w.q });
+    if (Math.abs(g.from - w.price) >= 0.01) w.was = w.price;
+    w.price = g.from;
+    w.seen = r.fetchedAt;
+  }
+  const fresh0 = await accounts.get(acct.id).catch(() => null) || acct;
+  // Only the items checked here change; anything added or removed meanwhile is kept.
+  const byId = new Map(list.map((w) => [`${w.q}|${w.key}`, w]));
+  await accounts.saveWatching(fresh0, accounts.watching(fresh0).map((w) => byId.get(`${w.q}|${w.key}`) || w)).catch(() => {});
+  if (drops.length && mailer.enabled && accounts.isVerified(fresh0) && accounts.priceEmailsOn(fresh0)) {
+    for (const d of drops.slice(0, 3)) {
+      const mail = priceDropEmail({ label: d.label, was: d.was, now: d.now, searchUrl: `${PUBLIC_URL}/?q=${encodeURIComponent(d.q)}`, unsubscribeUrl: `${PUBLIC_URL}/api/account/unsubscribe?u=${fresh0.id}&t=${unsubToken(fresh0.id)}`, siteName: SITE_NAME });
+      await mailer.send({ to: fresh0.email, ...mail }).catch((err) => console.error('price email failed:', err.message));
+    }
+  }
+  return due.length;
+}
+
+// ---------- a visitor's first search, at Standard ----------
+// FIRST_SEARCH_LEVEL (default standard; set quick to turn off). Only for a device and
+// connection that have never searched; it still costs the visitor's one credit. The page
+// asks several times while a search runs, so the same search keeps its level for 30 minutes.
+const FIRST_LEVEL = levelByName(env('FIRST_SEARCH_LEVEL', 'standard')) || levelByName(VISITOR_LEVEL);
+const firstJobs = new Map(); // who -> { key, at }
+const firstHash = (v) => crypto.createHmac('sha256', SECRET).update('first:' + v).digest('hex').slice(0, 24);
+async function firstSearchLevel(req, access, baseKey) {
+  if (FIRST_LEVEL.name === VISITOR_LEVEL) return null;
+  const whos = [`ip:${clientIp(req)}`, ...(deviceId(req) ? [`dev:${deviceId(req)}`] : [])];
+  const lvl = { ...FIRST_LEVEL, credits: levelByName(VISITOR_LEVEL).credits, firstFree: true };
+  const job = firstJobs.get(whos[whos.length - 1]);
+  if (job && job.key === baseKey && Date.now() - job.at < 30 * 60 * 1000) return lvl;
+  const a = allowanceState(req, access);
+  if (!a.guest || a.m > 0 || a.left < 1) return null;
+  for (const w of whos) if (await store.get(`first:${firstHash(w)}`).catch(() => true)) return null;
+  for (const w of whos) {
+    await store.set(`first:${firstHash(w)}`, 1).catch(() => {});
+    firstJobs.set(w, { key: baseKey, at: Date.now() });
+  }
+  if (firstJobs.size > 20000) firstJobs.clear();
+  return lvl;
+}
+
+// ---------- one account per device, email codes ----------
+// The device cookie (shrewd_dev) is linked to the first account that logs in or signs up
+// on it. Logging out does not undo this. The owner is exempt; DEVICE_LOCK=off turns it off.
+async function deviceRefusal(req, acctId) {
+  if (isOwner(readAccessCookie(req))) return null;
+  const dev = deviceId(req);
+  const c = await deviceLock.check(dev, acctId).catch(() => ({ ok: true }));
+  if (c.ok) return null;
+  const other = await accounts.get(c.acctId).catch(() => null);
+  if (!other) { await deviceLock.unbind(dev).catch(() => {}); return null; } // that account was deleted
+  return `This device is already linked to another Shrewd account (${maskEmail(other.email)}). Log in with that one, or contact us if this is a shared computer.`;
+}
+async function bindDevice(req, acctId) {
+  if (isOwner(readAccessCookie(req))) return;
+  await deviceLock.bind(deviceId(req), acctId).catch((err) => console.error('device lock failed:', err.message));
+}
+async function sendCode(acct) {
+  const c = await accounts.newCode(acct);
+  if (c.error) return c;
+  await mailer.send({ to: acct.email, ...verifyCodeEmail({ code: c.code, siteName: SITE_NAME }) });
+  return { ok: true };
+}
+const unsubToken = (id) => crypto.createHmac('sha256', SECRET).update('unsub:' + id).digest('base64url').slice(0, 32);
 
 // ---------- routes ----------
 async function handleApi(req, res, url) {
@@ -654,6 +852,7 @@ async function handleApi(req, res, url) {
         list.push(item);
       }
       if (changed) await accounts.saveWatching(acct, list).catch(() => {});
+      if (list.length) noteWatcher(acct.id);
       return json(res, 200, { watching: list.map(watchView) });
     }
     const body = await readBody(req).catch(() => null);
@@ -664,7 +863,13 @@ async function handleApi(req, res, url) {
     const r = await readCache(normalise(q));
     const g = r?.groups?.find((x) => x.key === gkey);
     if (!g || typeof g.from !== 'number') return json(res, 404, { error: 'That price has expired. Please search again.' });
+    // Free accounts may watch 3 items, Plus 20, Pro 50 (WATCH_LIMIT_FREE/PLUS/PRO).
+    const wAccess = await getAccess(req);
+    const limit = watchLimit(isOwner(wAccess.cookie) ? 'pro' : wAccess.planKind || 'free');
+    const others = accounts.watching(acct).filter((w) => !(w.q === (r.query || q) && w.key === gkey)).length;
+    if (others >= limit) return json(res, 409, { error: `You can watch up to ${limit} prices on your plan. Stop watching one on your account page, or move to a bigger plan.`, limit });
     const list = await accounts.watch(acct, { q: r.query || q, key: gkey, label: String(g.label || q).slice(0, 160), price: g.from, seen: r.fetchedAt, added: Date.now() });
+    noteWatcher(acct.id);
     return json(res, 200, { ok: true, watching: list.map(watchView) });
   }
 
@@ -713,7 +918,8 @@ async function handleApi(req, res, url) {
     return json(res, 200, {
       siteName: SITE_NAME,
       payments: payments.enabled ? 'live' : payments.fake ? (env('DEV_FAKE_PAYMENTS') === '1' ? 'test' : 'free') : 'off',
-      unlockPrice: UNLOCK_PENCE / 100,
+      unlockPrice: UNLOCK_PENCE / 100, // older pages; the real price is per offer (unlockRule)
+      unlockRule: unlockRule(process.env),
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: CATALOGUE.plans.plus.pricePence / 100,
       freePerMonth: FREE_PER_MONTH,
@@ -730,6 +936,10 @@ async function handleApi(req, res, url) {
       canManage: Boolean(access.subscriber && access.cust),
       account: accountView(access.account),
       allowance: allowanceView(req, access),
+      // Which sign-in buttons to show and whether emails are sent at all.
+      signin: enabledProviders(process.env),
+      email: mailer.enabled,
+      watchLimit: access.account ? watchLimit(isOwner(access.cookie) ? 'pro' : access.planKind || 'free') : null,
       unlocks: access.unlocks,
       retailerCount: RETAILERS.length,
       verifiedSellers: ALLOW_VERIFIED_UK,
@@ -749,11 +959,14 @@ async function handleApi(req, res, url) {
     const visitor = !access0.account && !access0.subscriber;
     const askedLevel = url.searchParams.get('level');
     // Visitors who name no level get Quick, the only one open to them.
-    const level = levelByName(askedLevel) || levelByName(visitor ? VISITOR_LEVEL : DEFAULT_LEVEL);
+    let level = levelByName(askedLevel) || levelByName(visitor ? VISITOR_LEVEL : DEFAULT_LEVEL);
     const baseKey = normalise(q);
+    // A visitor's very first search runs at FIRST_SEARCH_LEVEL (Standard), for their one credit.
+    const firstFree = visitor && !isOwner(access0.cookie) && level.name === VISITOR_LEVEL ? await firstSearchLevel(req, access0, baseKey) : null;
+    if (firstFree) level = firstFree;
     const key = levelKey(baseKey, level.name);
-    const cached = await readCache(key);
-    const wasCached = fresh(cached);
+    // A fresh result at this level or a higher one costs nothing to serve.
+    const wasCached = Boolean(await freshAtOrAbove(baseKey, level.name));
     const failed = recentFail.get(key);
     if (failed && Date.now() - failed < 60000 && url.searchParams.get('quick')) {
       recentFail.delete(key);
@@ -771,6 +984,7 @@ async function handleApi(req, res, url) {
       return json(res, 429, {
         limit: true,
         signup: Boolean(allowed.guest),
+        ...(allowed.unverified ? { verify: true } : {}),
         level: level.name,
         need: allowed.need,
         have: allowed.have,
@@ -806,8 +1020,9 @@ async function handleApi(req, res, url) {
         popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
         approveDeal(baseKey);
       }
-      const shown = present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS });
+      const shown = present(result, access);
       shown.level = level.name;
+      if (level.firstFree) shown.firstFree = true;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
       const hist = await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
@@ -862,6 +1077,7 @@ async function handleApi(req, res, url) {
     const buyer = kind === 'unlock' ? null : await getAccess(req);
     // Packs are kept on an account, so they need one.
     if (PACK_KINDS.includes(kind) && !buyer.account) return json(res, 401, { error: 'Please log in or create a free account to buy credits. They are kept on your account.', login: true });
+    if (PACK_KINDS.includes(kind) && needsVerify(buyer.account)) return json(res, 403, { error: 'Please confirm your email address first. Check your email for a 6-digit code, or ask for a new one on your account page.', verify: true });
     if (PLAN_KINDS.includes(kind) && buyer.sub) {
       // Two subscriptions at once would charge twice, so a change of plan goes through cancelling first.
       return json(res, 409, { error: buyer.planKind === kind ? `You are already on ${CATALOGUE.plans[kind].name}.` : `You already have ${CATALOGUE.plans[buyer.planKind || 'plus'].name}. To change plan, cancel it under Manage membership first, then join ${CATALOGUE.plans[kind].name}.` });
@@ -878,6 +1094,9 @@ async function handleApi(req, res, url) {
       }
       offer = offerIndex.get(id);
       if (!offer) return json(res, 404, { error: 'That price has expired. Please search again.' });
+      // The price comes from the saving we showed, never from the browser.
+      var unlockAmount = unlockPence(offer.groupSaving || 0);
+      if (!unlockAmount) return json(res, 409, { error: 'This shop is free to see now. Please search again.' });
       // Check the price on the shop's own page once more before taking any money. If the
       // shop now charges more than we showed, or has sold out, no payment is taken.
       try {
@@ -898,6 +1117,7 @@ async function handleApi(req, res, url) {
         offer,
         query: q,
         accountId: buyer && buyer.account ? buyer.account.id : null,
+        amountPence: kind === 'unlock' ? unlockAmount : null,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -980,13 +1200,26 @@ async function handleApi(req, res, url) {
     if (isLogin && emailLocked(body.email)) return json(res, 429, { error: 'Too many wrong passwords for this email. Please wait 15 minutes and try again.' });
     let r;
     try {
-      r = !isLogin ? await accounts.signup(body.email, body.password) : await accounts.login(body.email, body.password);
+      // One account per device: a new account cannot be made on a device already linked to one.
+      if (!isLogin) {
+        const refusal = await deviceRefusal(req, null);
+        if (refusal) return json(res, 409, { error: refusal, device: true });
+      }
+      r = !isLogin ? await accounts.signup(body.email, body.password, { verified: !mailer.enabled }) : await accounts.login(body.email, body.password);
     } catch (err) {
       console.error('account store failed:', err.message);
       return json(res, 503, { error: 'Accounts are not available just now. Please try again shortly.' });
     }
     if (r.error && isLogin) accountAttemptAllowed(emailTriesKey(body.email), 8);
     if (r.error) return json(res, route.endsWith('signup') ? (r.exists ? 409 : 400) : 401, { error: r.error, ...(r.exists ? { exists: true } : {}) });
+    if (isLogin) {
+      const refusal = await deviceRefusal(req, r.account.id);
+      if (refusal) return json(res, 409, { error: refusal, device: true });
+    }
+    await bindDevice(req, r.account.id);
+    // New accounts get a 6-digit code by email (only when email is switched on).
+    let emailSent = false;
+    if (!isLogin && needsVerify(r.account)) emailSent = await sendCode(r.account).then((x) => Boolean(x.ok), () => false);
     const cookie = readAccessCookie(req);
     // Membership bought on this device before logging in moves onto the account.
     if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
@@ -998,7 +1231,42 @@ async function handleApi(req, res, url) {
     let invite = null;
     if (!isLogin && body.ref) invite = await applyInvite(req, r.account, body.ref).catch((err) => { console.error('invite failed:', err.message); return null; });
     await accounts.noteSeen(r.account, seenHashes(req)).catch(() => {});
-    return json(res, 200, { ok: true, account: accountView(r.account), ...(invite ? { invite } : {}) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+    return json(res, 200, { ok: true, account: accountView(r.account), ...(invite ? { invite } : {}), ...(needsVerify(r.account) ? { verify: true, emailSent } : {}) }, { 'Set-Cookie': accessCookieHeader(cookie) });
+  }
+
+  // ---------- email verification ----------
+  if (route === 'POST /api/account/verify' || route === 'POST /api/account/verify/resend') {
+    if (!accountAttemptAllowed(clientIp(req))) return json(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+    const acct = (await getAccess(req)).account;
+    if (!acct) return json(res, 401, { error: 'Please log in first.' });
+    if (!needsVerify(acct)) return json(res, 200, { ok: true, verified: true, account: accountView(acct) });
+    if (route.endsWith('resend')) {
+      const x = await sendCode(acct).catch((err) => { console.error('code email failed:', err.message); return { error: 'We could not send the email just now. Please try again in a few minutes.' }; });
+      return x.ok ? json(res, 200, { ok: true, sent: true }) : json(res, 429, { error: x.error });
+    }
+    const body = await readBody(req).catch(() => null);
+    const r = await accounts.checkCode(acct, body ? body.code : '');
+    if (r.error) return json(res, 400, { error: r.error });
+    return json(res, 200, { ok: true, verified: true, account: accountView(acct) });
+  }
+
+  // "Email me when a watched price drops", on or off.
+  if (route === 'POST /api/account/price-emails') {
+    const acct = (await getAccess(req)).account;
+    if (!acct) return json(res, 401, { error: 'Please log in first.' });
+    const body = await readBody(req).catch(() => null);
+    await accounts.setPriceEmails(acct, Boolean(body && body.on));
+    return json(res, 200, { ok: true, priceEmails: accounts.priceEmailsOn(acct) });
+  }
+
+  // The link at the foot of every price email: turns price emails off, no login needed.
+  if (route === 'GET /api/account/unsubscribe') {
+    const id = String(url.searchParams.get('u') || ''), t = String(url.searchParams.get('t') || '');
+    const ok = /^[a-f0-9]{24}$/.test(id) && t.length === unsubToken(id).length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(unsubToken(id)));
+    const acct = ok ? await accounts.get(id).catch(() => null) : null;
+    if (acct) await accounts.setPriceEmails(acct, false).catch(() => {});
+    const msg = acct ? 'You will not get any more price-drop emails from us. You can turn them back on from your account page.' : 'That link has not worked. You can turn price emails off from your account page.';
+    return send(res, acct ? 200 : 400, `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price emails | ${SITE_NAME}</title><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap"><div class="problem"><h2>${acct ? 'Price emails turned off' : 'Link not recognised'}</h2><p>${msg}</p><div class="problem-actions"><a class="btn" href="/account.html">Your account</a></div></div></main></body></html>`, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
   }
 
   if (route === 'GET /api/account/invite') {
@@ -1058,8 +1326,11 @@ async function handleApi(req, res, url) {
     const acct = liveUid(cookie) ? await accounts.get(cookie.uid).catch(() => null) : null;
     if (!acct) return json(res, 401, { error: 'Please log in first.' });
     if (emailLocked(acct.email)) return json(res, 429, { error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
-    const { account } = await accounts.login(acct.email, String(body?.password || ''));
-    if (!account) { accountAttemptAllowed(emailTriesKey(acct.email), 8); return json(res, 401, { error: 'That password is not right.' }); }
+    // Accounts made with Google or Microsoft have no password: typing DELETE confirms instead.
+    const { account } = accounts.hasPassword(acct)
+      ? await accounts.login(acct.email, String(body?.password || ''))
+      : { account: String(body?.password || '').trim().toUpperCase() === 'DELETE' ? acct : null };
+    if (!account) { accountAttemptAllowed(emailTriesKey(acct.email), 8); return json(res, 401, { error: accounts.hasPassword(acct) ? 'That password is not right.' : 'Please type DELETE to confirm.' }); }
     await accounts.remove(acct);
     delete cookie.uid;
     if (acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; }
@@ -1067,6 +1338,80 @@ async function handleApi(req, res, url) {
   }
 
   return json(res, 404, { error: 'Not found.' });
+}
+
+// ---------- Google and Microsoft sign-in ----------
+// /auth/google and /auth/microsoft send the person to the provider with a random state,
+// a nonce and a PKCE challenge, kept in a short-lived signed cookie. The callback checks
+// them, swaps the code for an id_token, reads the email and logs in (or makes an account).
+const OAUTH_COOKIE = 'shrewd_oauth';
+function readOAuthCookie(req) {
+  const raw = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(OAUTH_COOKIE + '='));
+  if (!raw) return null;
+  const [body, sig] = raw.slice(OAUTH_COOKIE.length + 1).split('.');
+  if (!body || !sig) return null;
+  const got = Buffer.from(sig), want = Buffer.from(sign('oauth:' + body));
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  try { return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
+}
+function oauthCookieHeader(value) {
+  if (!value) return `${OAUTH_COOKIE}=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0${SECURE ? '; Secure' : ''}`;
+  const body = Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${OAUTH_COOKIE}=${body}.${sign('oauth:' + body)}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${SECURE ? '; Secure' : ''}`;
+}
+const safeReturn = (r) => (typeof r === 'string' && /^\/(?![\/\\])[^\s]*$/.test(r) && r.length < 300 ? r : null);
+
+async function handleOAuth(req, res, url) {
+  const m = /^\/auth\/(google|microsoft)(\/callback)?\/?$/.exec(url.pathname);
+  const cfg = m ? providerConfig(m[1], process.env) : null;
+  if (!cfg) return redirect(res, '/account.html');
+  const redirectUri = `${PUBLIC_URL}/auth/${cfg.name}/callback`;
+  const back = (why, extra = '') => redirect(res, `/account.html?signin=${why}${extra}`, { 'Set-Cookie': oauthCookieHeader(null) });
+  if (!m[2]) {
+    if (!accountAttemptAllowed(clientIp(req))) return redirect(res, '/account.html?signin=busy');
+    const st = crypto.randomBytes(16).toString('base64url'), nonce = crypto.randomBytes(16).toString('base64url');
+    const { verifier, challenge } = pkcePair();
+    const value = { p: cfg.name, st, v: verifier, n: nonce, ret: safeReturn(url.searchParams.get('return')), exp: Date.now() + 10 * 60 * 1000 };
+    return redirect(res, authorizeUrl(cfg, { redirectUri, state: st, challenge, nonce }), { 'Set-Cookie': oauthCookieHeader(value) });
+  }
+  const saved = readOAuthCookie(req);
+  const st = String(url.searchParams.get('state') || '');
+  if (url.searchParams.get('error')) return back('cancelled');
+  if (!saved || saved.p !== cfg.name || saved.exp < Date.now() || !st || !sameText(st, saved.st)) return back('expired');
+  let claims;
+  try {
+    const tokens = await exchangeCode(cfg, { code: String(url.searchParams.get('code') || ''), redirectUri, verifier: saved.v });
+    claims = decodeJwt(tokens.id_token);
+  } catch (err) {
+    console.error(`${cfg.name} sign-in failed:`, err.message);
+    return back('failed');
+  }
+  const who = emailFromClaims(cfg.name, claims, { clientId: cfg.clientId, nonce: saved.n });
+  if (who.error) { console.error(`${cfg.name} sign-in refused:`, who.error); return back(who.error === 'unverified' ? 'unverified' : 'failed'); }
+  // Make sure a new account would not break the one-account-per-device rule first.
+  let r;
+  try {
+    const existingId = await store.get(`acct-email:${who.email}`);
+    const refusal = await deviceRefusal(req, existingId || null);
+    if (refusal) return back('device', `&m=${encodeURIComponent(refusal.match(/\(([^)]+)\)/)[1])}`);
+    r = await accounts.oauthLogin(who.email, cfg.name, { trusted: who.trusted });
+  } catch (err) {
+    console.error('account store failed:', err.message);
+    return back('failed');
+  }
+  if (r.error === 'link') return back('link');
+  if (r.error) return back('failed');
+  await bindDevice(req, r.account.id);
+  const cookie = readAccessCookie(req);
+  if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
+    await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, cookie.pk === 'pro' ? 'pro' : 'plus').catch(() => {});
+  }
+  cookie.uid = r.account.id;
+  delete cookie.ux;
+  await accounts.noteSeen(r.account, seenHashes(req)).catch(() => {});
+  const to = saved.ret || `/account.html?signin=${r.created ? 'new' : 'ok'}`;
+  res.setHeader('Set-Cookie', [accessCookieHeader(cookie), oauthCookieHeader(null)]);
+  return redirect(res, to);
 }
 
 async function handleStatic(req, res, url) {
@@ -1155,7 +1500,9 @@ function indexHtml(html, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, PUBLIC_URL);
+    maybeCheckWatches();
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+    if (url.pathname.startsWith('/auth/') && req.method === 'GET') return await handleOAuth(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
     return await handleStatic(req, res, url);
   } catch (err) {
