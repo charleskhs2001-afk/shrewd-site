@@ -232,5 +232,20 @@
   }
   fab.addEventListener('click', function () { click('tap'); open(); });
 
+  // Keep clear of the boxes that sit along the bottom of the screen (add to home screen, cookies).
+  function dodge() {
+    var lift = 0, boxes = document.querySelectorAll('#installPrompt, .consent, .install');
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      if (b.hidden || !b.offsetHeight) continue;
+      var r = b.getBoundingClientRect();
+      if (r.top < innerHeight && r.left < 140) lift = Math.max(lift, innerHeight - r.top + 10);
+    }
+    fab.style.transform = lift ? 'translateY(' + (-lift) + 'px)' : '';
+  }
+  if (window.MutationObserver) new MutationObserver(dodge).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true });
+  window.addEventListener('resize', dodge);
+  setTimeout(dodge, 1500);
+
   applyHoliday(false);
 })();
