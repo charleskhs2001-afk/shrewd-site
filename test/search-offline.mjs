@@ -360,4 +360,141 @@ await test('deal page never shows the locked shop', async () => {
   assert.ok(html.includes('£20.00'));
 });
 
+await test('cost tracker: price from a fake usage object', async () => {
+  const { usageCost, createTracker, margin, stripeFeePence } = await import('../lib/costs.mjs');
+  const env = { USD_TO_GBP: '0.8' };
+  const u = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, server_tool_use: { web_search_requests: 3 } };
+  const c = usageCost('claude-haiku-5-5', u, env);
+  // 0.10 + 0.50 + 0.125 + 0.01 tokens, plus 3 x $0.01 web searches
+  assert.ok(Math.abs(c.usd - 0.765) < 1e-9, String(c.usd));
+  assert.ok(Math.abs(c.pence - 61.2) < 1e-9, String(c.pence));
+  assert.equal(c.webSearches, 3);
+  assert.ok(Math.abs(usageCost('claude-opus-5-5', { input_tokens: 1000, output_tokens: 1000 }, env).usd - 0.024) < 1e-9);
+  assert.ok(Math.abs(usageCost('claude-sonnet-5-5', { input_tokens: 1e6 }, { WEB_SEARCH_USD_PER_1000: '5' }).usd - 2) < 1e-9);
+  assert.ok(Math.abs(usageCost('x', { server_tool_use: { web_search_requests: 2 } }, { WEB_SEARCH_USD_PER_1000: '5' }).usd - 0.01) < 1e-9, 'env overrides web search price');
+  const t = createTracker(env);
+  t.add('claude-haiku-5-5', { input_tokens: 2000, output_tokens: 500, server_tool_use: { web_search_requests: 1 } });
+  t.add('claude-sonnet-5-5', { input_tokens: 1000, output_tokens: 100 });
+  t.add('claude-haiku-5-5', null);
+  const tot = t.totals();
+  assert.equal(tot.calls, 2); assert.equal(tot.webSearches, 1); assert.equal(tot.inputTokens, 3000);
+  assert.equal(Object.keys(tot.byModel).length, 2);
+  assert.equal(stripeFeePence(1000, {}), 35);
+  const m = margin({ pricePence: 499, credits: 80 }, 3, {});
+  assert.equal(m.costPence, 240); assert.ok(!m.low);
+  assert.ok(margin({ pricePence: 499, credits: 80 }, 5, {}).low, 'under 30% flagged');
+});
+
+await test('cost log: per-level aggregates, cache hits free, rolling', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createCostLog } = await import('../lib/costs.mjs');
+  const { LEVELS } = await import('../lib/levels.mjs');
+  const log = createCostLog(memoryStore());
+  await log.record({ level: 'quick', query: 'x'.repeat(100), cost: { pence: 1.5, webSearches: 2, inputTokens: 10, outputTokens: 5 } });
+  await log.record({ level: 'quick', query: 'b', cost: { pence: 2.5, webSearches: 2 } });
+  await log.record({ level: 'deep', query: 'c', cost: { pence: 40, webSearches: 12 } });
+  await log.record({ level: 'quick', query: 'b', cached: true });
+  const s = await log.summary({ levels: LEVELS, catalogue: [{ id: 'plus', name: 'Plus', pricePence: 499, credits: 80 }] });
+  const q = s.levels.find((l) => l.name === 'quick');
+  assert.equal(q.searches, 2); assert.equal(q.cacheHits, 1); assert.equal(q.avgPence, 2); assert.equal(q.maxPence, 2.5);
+  assert.equal(s.worstPencePerCredit, 5, 'deep 40p / 8 credits');
+  assert.equal(s.recent.length, 4); assert.equal(s.recent[0].cached, true); assert.equal(s.recent[0].pence, 0);
+  assert.equal(s.recent[3].query.length, 60);
+  assert.equal(s.thisMonth.searches, 3); assert.equal(s.thisMonth.cacheHits, 1);
+  assert.equal(s.margins[0].costPence, 400);
+  const empty = await createCostLog(memoryStore()).summary({ levels: LEVELS, estimatePencePerCredit: 2 });
+  assert.equal(empty.worstPencePerCredit, 2); assert.equal(empty.worstIsMeasured, false);
+});
+
+await test('levels: config, env overrides, wave plan and search cap', async () => {
+  const { LEVELS, buildLevels, levelByName } = await import('../lib/levels.mjs');
+  const { wavePlan, searchBudget } = await import('../lib/ai-search.mjs');
+  assert.deepEqual(LEVELS.map((l) => l.credits), [1, 2, 4, 8, 15]);
+  assert.deepEqual(LEVELS.map((l) => l.maxSearches), [2, 5, 10, 15, 25]);
+  assert.equal(levelByName('wide').enough, 6);
+  assert.equal(levelByName('deep').checkModel, 'claude-sonnet-5-5');
+  assert.equal(levelByName('ultimate').checkModel, 'claude-opus-5-5');
+  assert.equal(levelByName('nope'), null);
+  const custom = buildLevels({ LEVEL_DEEP_CREDITS: '10', LEVEL_QUICK_MAX_SEARCHES: '1' });
+  assert.equal(levelByName('deep', custom).credits, 10);
+  assert.equal(levelByName('quick', custom).maxSearches, 1);
+  const shops = Array.from({ length: 45 }, (_, i) => `s${i}.co.uk`);
+  for (const l of LEVELS) {
+    const waves = wavePlan(l, { shops, specialist: ['niche.co.uk'] });
+    const planned = waves.flat().reduce((n, x) => n + x.uses, 0);
+    assert.ok(planned <= l.maxSearches, `${l.name} plans ${planned} > ${l.maxSearches}`);
+  }
+  assert.equal(wavePlan(levelByName('quick'), { shops }).length, 1, 'quick is one lookup');
+  const b = searchBudget(5);
+  assert.equal(b.take(3), 3); assert.equal(b.take(3), 2); assert.equal(b.take(1), 0);
+  b.giveBack(1); assert.equal(b.left, 1);
+});
+
+await test('check verdict: parsed robustly, never empties results', async () => {
+  const { parseVerdict, applyVerdict } = await import('../lib/ai-search.mjs');
+  assert.deepEqual(parseVerdict('Sure:\n```json\n{"drop":[{"id":"a","why":"wrong product"}]}\n```').map((d) => d.id), ['a']);
+  assert.deepEqual(parseVerdict('{"drop":["b"]}').map((d) => d.id), ['b']);
+  assert.equal(parseVerdict('no idea'), null);
+  const mk = () => ({ groups: [{ key: 'a', label: 'X', offers: [{ id: 'a', price: 5 }, { id: 'b', price: 9 }, { id: 'c', price: 10 }] }], listingsSeen: 3 });
+  const r = mk();
+  assert.equal(applyVerdict(r, [{ id: 'a' }]), 1);
+  assert.equal(r.groups[0].offers[0].id, 'b'); assert.equal(r.groups[0].key, 'b'); assert.equal(r.listingsSeen, 2);
+  const r2 = mk();
+  assert.equal(applyVerdict(r2, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]), 0, 'drop-everything ignored');
+  assert.equal(r2.groups[0].offers.length, 3);
+});
+
+await test('credits: monthly first, then packs; refund puts them back', async () => {
+  const { splitCharge, buildCatalogue } = await import('../lib/credits.mjs');
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createAccounts } = await import('../lib/accounts.mjs');
+  assert.deepEqual(splitCharge(4, 5, 10), { ok: true, monthly: 4, pack: 0 });
+  assert.deepEqual(splitCharge(8, 3, 10), { ok: true, monthly: 3, pack: 5 });
+  assert.deepEqual(splitCharge(8, 3, 2), { ok: false, need: 8, have: 5 });
+  assert.deepEqual(splitCharge(2, 0, 2), { ok: true, monthly: 0, pack: 2 });
+  const cat = buildCatalogue({});
+  assert.deepEqual(cat.monthly, { visitor: 1, free: 5, plus: 80, pro: 200 });
+  assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
+  assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('credits@example.com', 'password123');
+  const now = new Date();
+  await A.addPack(a, 30, 'cs_test_1');
+  assert.equal(A.packCredits(a), 30);
+  const split = splitCharge(8, 5 - A.counts(a, now).m, A.packCredits(a));
+  await A.spend(a, split, now);
+  assert.equal(A.counts(a, now).m, 5); assert.equal(A.packCredits(a), 27);
+  await A.refund(a, { ...split, month: now.toISOString().slice(0, 7) }, now);
+  assert.equal(A.counts(a, now).m, 0); assert.equal(A.packCredits(a), 30);
+  const stored = await A.get(a.id);
+  assert.equal(stored.packCredits, 30, 'saved to the store');
+});
+
+await test('credit packs are added once per payment', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createAccounts } = await import('../lib/accounts.mjs');
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('packs@example.com', 'password123');
+  const results = await Promise.all([A.addPack(a, 100, 'cs_test_x'), A.addPack(a, 100, 'cs_test_x')]);
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.equal(await A.addPack(a, 100, 'cs_test_x'), false, 'refresh does not add again');
+  assert.equal(A.packCredits(a), 100);
+  assert.equal(await A.addPack(a, 30, 'cs_test_y'), true);
+  assert.equal(A.packCredits(a), 130);
+});
+
+await test('payments: plans and packs in test mode', async () => {
+  const { createPayments } = await import('../lib/payments.mjs');
+  const { buildCatalogue } = await import('../lib/credits.mjs');
+  const P = createPayments({ fake: true, siteName: 'S', unlockPence: 200, subscriptionPence: 599, catalogue: buildCatalogue({}) });
+  const pack = await P.createCheckout({ kind: 'pack100', query: '', successUrl: 'https://x/r?s={CHECKOUT_SESSION_ID}', cancelUrl: 'https://x', accountId: 'abc' });
+  const s = await P.getSession(pack.id);
+  assert.equal(s.kind, 'pack100'); assert.equal(s.metadata.credits, '100'); assert.equal(s.metadata.uid, 'abc'); assert.equal(s.subscription, null);
+  const pro = await P.getSession((await P.createCheckout({ kind: 'pro', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
+  assert.ok(pro.subscription);
+  const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
+  assert.equal(old.kind, 'plus', 'old membership button buys Plus');
+  await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

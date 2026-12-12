@@ -251,11 +251,12 @@
 
   // ---------- the header chip ----------
   function leftText(c) {
-    if (c.owner) return 'No search limit';
+    if (c.owner) return 'No credit limit';
     var a = c.allowance;
     if (!a) return '';
-    if (a.member) return 'Member · ' + a.leftThisMonth + ' left';
-    return a.leftThisMonth + ' search' + (a.leftThisMonth === 1 ? '' : 'es') + ' left';
+    var n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
+    var label = a.plan === 'pro' ? 'Pro' : a.plan === 'plus' || a.member ? 'Plus' : '';
+    return (label ? label + ' \u00b7 ' : '') + n + ' credit' + (n === 1 ? '' : 's') + ' left';
   }
 
   function renderChip(c) {

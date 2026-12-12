@@ -86,6 +86,7 @@ async function api(path, options) {
     err.status = res.status;
     err.limit = Boolean(body.limit);
     err.signup = Boolean(body.signup);
+    err.body = body;
     throw err;
   }
   return body;
@@ -597,18 +598,28 @@ function alsoAtHtml(data) {
 
 // A friendly panel for anything that stops a search. Running out of free searches gets
 // a clear way to carry on (membership); anything else gets a retry button.
+function upgradeButtons(c, b) {
+  const plans = (b && b.plans) || c.plans || [];
+  const packs = (b && b.packs) || c.packs || [];
+  const mine = c.plan;
+  const planBtns = plans.filter((p) => p.id !== mine && !(mine === 'pro' && p.id === 'plus'))
+    .map((p) => `<button type="button" class="btn btn-light" data-buy="${esc(p.id)}">${esc(p.name)}: ${p.credits} credits, ${esc(shortMoney(p.price))} a month</button>`).join('');
+  const packBtns = packs.map((p) => `<button type="button" class="btn btn-ghost-light" data-buy="${esc(p.id)}">${p.credits} credits for ${esc(shortMoney(p.price))}</button>`).join('');
+  return `<div class="problem-upgrade">${c.subscriber ? '' : planBtns}${packBtns}</div>`;
+}
+
 function problemHtml(q, err) {
   if (err.limit && err.signup) {
     const c0 = state.config || {};
-    const n = c0.freePerMonth || 3;
+    const n = c0.freePerMonth || 5;
     return `
       <div class="problem problem-limit" role="alert">
         ${SPOTS.star}
-        <p class="searching-label">Free search used</p>
-        <h2>Sign up free for ${n} searches a month</h2>
+        <p class="searching-label">${err.body && err.body.level && err.body.level !== 'quick' ? 'Free account needed' : 'Free credit used'}</p>
+        <h2>Sign up free for ${n} credits a month</h2>
         <p>${esc(err.message)}</p>
         <ul class="problem-perks">
-          <li>${n} searches every month, free</li>
+          <li>${n} credits every month, free, for any search level</li>
           <li>Watch prices and keep your list on any device</li>
           <li>Takes 10 seconds: just an email and password</li>
         </ul>
@@ -620,20 +631,15 @@ function problemHtml(q, err) {
   }
   if (err.limit) {
     const c = state.config || {};
-    const sub = c.subscriptionPrice ? shortMoney(c.subscriptionPrice) : '£5.99';
+    const b = err.body || {};
     return `
       <div class="problem problem-limit" role="alert">
         ${SPOTS.star}
-        <p class="searching-label">Free searches used up</p>
-        <h2>Keep finding the lowest prices</h2>
+        <p class="searching-label">Not enough credits</p>
+        <h2>${typeof b.need === 'number' ? `This search needs ${b.need} credit${b.need === 1 ? '' : 's'}; you have ${b.have}` : 'Keep finding the lowest prices'}</h2>
         <p>${esc(err.message)}</p>
-        <ul class="problem-perks">
-          <li>100 searches a month</li>
-          <li>Every cheapest shop unlocked</li>
-          <li>${esc(sub)} a month, cancel at any time</li>
-        </ul>
+        ${upgradeButtons(c, b)}
         <div class="problem-actions">
-          <button type="button" class="btn btn-light" data-subscribe>Become a member</button>
           <a class="btn btn-ghost-light" href="#plans">Compare plans</a>
           ${c.account ? '' : '<a class="btn btn-ghost-light" href="/account.html" data-auth="login" data-auth-handled data-auth-rerun>Log in</a>'}
         </div>
@@ -802,7 +808,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     // (school and work wifi) do not cut it off part-way.
     let data;
     for (let i = 0; i < 60; i++) {
-      data = await api(`/api/search?quick=1&q=${encodeURIComponent(q)}`);
+      data = await api(`/api/search?quick=1&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}`);
       if (!data.pending || state.query !== q) break;
       await new Promise((r) => setTimeout(r, 1500));
     }
@@ -942,7 +948,7 @@ function agreeThen(kind, offerId) {
   d.className = 'agree';
   d.innerHTML = `
     <form method="dialog">
-      <h2>${kind === 'unlock' ? 'Before you unlock' : 'Before you join'}</h2>
+      <h2>${kind === 'unlock' ? 'Before you unlock' : /^pack/.test(kind) ? 'Before you buy' : 'Before you join'}</h2>
       <p>Shops can change their prices at any time. If the shop charges more than the price we showed, or has sold out, when you open the link within 24 hours, email us within 14 days and we will refund you in full.</p>
       <label class="agree-tick"><input type="checkbox" required> I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a>. I want to see the deal straight away, and I understand that once it is shown I lose my 14-day right to cancel.</label>
       <div class="agree-actions">
@@ -958,6 +964,16 @@ function agreeThen(kind, offerId) {
     if (ok) checkout(kind, offerId);
   });
   d.showModal();
+}
+
+// Plans and credit packs. Packs are kept on an account, so they need a login first.
+function buy(kind) {
+  const c = state.config || {};
+  if (/^pack/.test(kind) && !c.account) {
+    needAccount('signup', 'Credit packs are kept on your account, so they work on any device. Sign up free or log in first.', () => agreeThen(kind));
+    return;
+  }
+  agreeThen(kind);
 }
 
 async function checkout(kind, offerId) {
@@ -1046,6 +1062,15 @@ function applyConfig() {
   for (const el of document.querySelectorAll('[data-site-name]')) el.textContent = c.siteName;
   for (const el of document.querySelectorAll('[data-unlock-price]')) el.textContent = shortMoney(c.unlockPrice);
   for (const el of document.querySelectorAll('[data-sub-price]')) el.textContent = shortMoney(c.subscriptionPrice);
+  for (const p of c.plans || []) {
+    for (const el of document.querySelectorAll(`[data-plan-price="${p.id}"]`)) el.textContent = shortMoney(p.price);
+    for (const el of document.querySelectorAll(`[data-plan-credits="${p.id}"]`)) el.textContent = p.credits;
+  }
+  for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerMonth;
+  if (c.packs && $('#packList')) {
+    $('#packList').textContent = c.packs.map((p) => `${p.credits} for ${shortMoney(p.price)}`).join(', ');
+    $('#packButtons').innerHTML = c.packs.map((p) => `<button type="button" class="btn btn-ghost" data-buy="${esc(p.id)}" ${c.payments === 'off' ? 'disabled' : ''}>${p.credits} credits, ${esc(shortMoney(p.price))}</button>`).join('');
+  }
   $('#reassure').textContent = c.verifiedSellers
     ? `${c.retailerCount} established UK retailers, plus UK businesses with verified identities. No marketplaces, no overseas drop-shippers.`
     : `${c.retailerCount} established UK retailers only. No marketplaces, no overseas drop-shippers.`;
@@ -1054,12 +1079,12 @@ function applyConfig() {
     m.textContent = c.canManage ? 'Manage membership' : 'Member';
     m.disabled = !c.canManage;
   } else {
-    m.textContent = `Membership ${shortMoney(c.subscriptionPrice)} a month`;
+    m.textContent = `Plus ${shortMoney(c.subscriptionPrice)} a month`;
     m.disabled = c.payments === 'off';
     if (m.disabled) m.title = 'Payments are not connected yet.';
   }
   for (const b of document.querySelectorAll('.plan-btn')) {
-    if (c.subscriber) { b.textContent = 'You are a member'; b.disabled = true; }
+    if (c.subscriber) { b.textContent = c.plan === b.dataset.buy ? 'Your plan' : 'Change under Manage membership'; b.disabled = true; }
     else if (c.payments === 'off') { b.disabled = true; b.title = 'Payments are not connected yet.'; }
   }
   if (window.ShrewdAuth) window.ShrewdAuth.renderChip(c);
@@ -1068,19 +1093,65 @@ function applyConfig() {
   fillAds();
 }
 
-// "3 searches left this month", under the search box. Owners have no limit, so nothing shows.
+// "12 credits left", under the search box. Owners have no limit, so nothing shows.
 function renderAllowance(a) {
   const el = $('#allowance');
   if (!el) return;
   if (state.config) state.config.allowance = a;
   if (state.config && window.ShrewdAuth) window.ShrewdAuth.renderChip(state.config);
+  renderLevels();
   if (!a) { el.hidden = true; return; }
-  const n = a.leftThisMonth;
-  let text = `${n} search${n === 1 ? '' : 'es'} left this month`;
-  if (!a.member && n > 0 && a.left < n) text += a.left === 0 ? ' (none left today)' : ` (${a.left} today)`;
-  if (!a.member && !(state.config && state.config.account)) text += `. Sign up free for ${(state.config && state.config.freePerMonth) || 3} a month.`;
+  const n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
+  let text = `${n} credit${n === 1 ? '' : 's'} left`;
+  if (a.packCredits) text += ` (${a.monthlyLeft} this month, ${a.packCredits} bought)`;
+  else text += ' this month';
+  if (a.guest) text += `. Sign up free for ${(state.config && state.config.freePerMonth) || 5} credits a month.`;
   el.textContent = text;
   el.hidden = false;
+}
+
+// ---------- search levels ----------
+const LEVEL_KEY = 'shrewdLevel';
+function levelAllowed(name) {
+  const c = state.config;
+  if (!c || c.owner) return true;
+  const a = c.allowance;
+  return !a || !a.levels || a.levels.indexOf(name) !== -1;
+}
+function currentLevel() {
+  const c = state.config;
+  let want = null;
+  try { want = localStorage.getItem(LEVEL_KEY); } catch (err) { /* private mode */ }
+  const names = c && c.levels ? c.levels.map((l) => l.name) : [];
+  if (!want || names.indexOf(want) === -1) want = (c && c.defaultLevel) || 'standard';
+  if (!levelAllowed(want)) want = (c && c.visitorLevel) || 'quick';
+  return want;
+}
+function renderLevels() {
+  const box = $('#levels');
+  const c = state.config;
+  if (!box || !c || !c.levels) return;
+  const on = currentLevel();
+  box.innerHTML = c.levels.map((l) => {
+    const ok = levelAllowed(l.name);
+    return `<button type="button" class="level-pill${l.name === on ? ' is-on' : ''}" role="radio" aria-checked="${l.name === on}" data-level="${esc(l.name)}"${ok ? '' : ' aria-disabled="true"'} title="${esc(l.description)}">${esc(l.label)} <small>${l.credits} credit${l.credits === 1 ? '' : 's'}</small></button>`;
+  }).join('');
+  box.hidden = false;
+  const lv = c.levels.filter((l) => l.name === on)[0];
+  const hint = $('#levelHint');
+  if (hint) {
+    const locked = c.levels.some((l) => !levelAllowed(l.name));
+    hint.textContent = (lv ? lv.description : '') + (locked ? ' Sign up free to use the other levels.' : '');
+    hint.hidden = false;
+  }
+}
+function pickLevel(name) {
+  if (!levelAllowed(name)) {
+    needAccount('signup', 'Sign up free to choose a deeper search. You get ' + ((state.config && state.config.freePerMonth) || 5) + ' credits a month.', () => renderLevels());
+    return;
+  }
+  try { localStorage.setItem(LEVEL_KEY, name); } catch (err) { /* private mode */ }
+  renderLevels();
 }
 
 // Adds words to the current search ("football card" + "Topps"), keeping the original to go back to.
@@ -1130,7 +1201,9 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   if (t.dataset.unlock) return agreeThen('unlock', t.dataset.unlock);
-  if ('subscribe' in t.dataset) return agreeThen('subscription');
+  if ('subscribe' in t.dataset) return agreeThen('plus');
+  if (t.dataset.buy) return buy(t.dataset.buy);
+  if (t.dataset.level) return pickLevel(t.dataset.level);
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.filter) {
     const k = t.dataset.filter;
@@ -1199,7 +1272,7 @@ document.addEventListener('click', (e) => {
     if ('closeList' in t.dataset) closeList();
     return search(t.dataset.search, { keepBase: 'keepBase' in t.dataset && t.dataset.search !== state.base ? true : false });
   }
-  if (t.id === 'memberBtn') return state.config.subscriber ? manageMembership() : checkout('subscription');
+  if (t.id === 'memberBtn') return state.config.subscriber ? manageMembership() : agreeThen('plus');
   if (t.id === 'dealsBtn') { $('#deals').hidden = false; $('#deals').scrollIntoView({ behavior: 'smooth' }); }
 });
 
@@ -1290,7 +1363,7 @@ window.addEventListener('popstate', () => {
   const paid = params.get('paid');
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
-  else if (paid === 'subscription') banner('Membership active. Every lowest price is now unlocked for you.');
+  else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and your monthly credits are ready.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
   if (paid) {

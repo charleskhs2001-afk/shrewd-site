@@ -24,6 +24,9 @@ import { createHistory } from './lib/history.mjs';
 import { createDeals, dealFromResult, dealPageHtml, dealsIndexHtml, weekly, slugify } from './lib/deals.mjs';
 import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs';
 import dns from 'node:dns/promises';
+import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
+import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
+import { createCostLog } from './lib/costs.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -82,6 +85,8 @@ const accounts = createAccounts(store);
 const popular = createPopular();
 const priceHistory = createHistory(store);
 const deals = createDeals(store);
+const costLog = createCostLog(store);
+const CATALOGUE = buildCatalogue(process.env);
 if ((process.env.NODE_ENV === 'production' || env('RENDER')) && !store.persistent) {
   console.warn('Warning: accounts are stored on this server\'s disk and will be lost on the next deploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep them.');
 }
@@ -94,6 +99,7 @@ const payments = createPayments({
   siteName: SITE_NAME,
   unlockPence: UNLOCK_PENCE,
   subscriptionPence: SUBSCRIPTION_PENCE,
+  catalogue: CATALOGUE,
 });
 
 // ---------- price source ----------
@@ -206,8 +212,12 @@ async function readCache(key) {
   }
 }
 
-async function getSearch(query) {
-  const key = normalise(query);
+// Each level is its own result: a Deep search is never answered with a Quick one.
+// Standard keeps the plain key, so results cached before levels existed still count.
+const levelKey = (key, level) => (!level || level === DEFAULT_LEVEL ? key : `${key}#${level}`);
+
+async function getSearch(query, level = DEFAULT_LEVEL) {
+  const key = levelKey(normalise(query), level);
   const cached = await readCache(key);
   if (fresh(cached)) return cached;
   if (inflight.has(key)) return inflight.get(key);
@@ -216,7 +226,13 @@ async function getSearch(query) {
       // With an Anthropic API key, Claude searches the live web; otherwise the old Bing route.
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
-        result = await aiSearch(query.trim().slice(0, 120)); // what was typed, for Claude to read
+        try {
+          result = await aiSearch(query.trim().slice(0, 120), { level }); // what was typed, for Claude to read
+        } catch (err) {
+          if (err.cost) costLog.record({ level, query, cost: err.cost, failed: true });
+          throw err;
+        }
+        costLog.record({ level, query, cost: result.cost });
         const checkStart = Date.now();
         await verifyPrices(result, { fetchPage }).catch(() => {});
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
@@ -263,7 +279,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}) };
   } catch {
     return { s: [] };
   }
@@ -321,7 +337,9 @@ async function getAccess(req) {
   else if (await payments.subscriptionActive(cookie.sub)) sub = cookie.sub;
   const subscriber = isOwner(cookie) || Boolean(sub);
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
-  return { cookie, account, sub, cust, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
+  // Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
+  const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : cookie.pk === 'pro' ? 'pro' : 'plus';
+  return { cookie, account, sub, cust, planKind, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
 
 // Rate limits for account log in and sign up, per 15 minutes: 30 tries per internet
@@ -396,15 +414,16 @@ function allowLookup(ip) {
   return b.count <= 30;
 }
 
-// Search allowances. Every search counts, including ones answered from the cache.
-// Free: FREE_PER_MONTH a month, at most FREE_PER_DAY in one day. Members: MEMBER_PER_MONTH.
-// The page asks for the same search several times while it runs; that counts once.
-const GUEST_PER_MONTH = Number(env('GUEST_SEARCHES_PER_MONTH', '1')); // not logged in
-const FREE_PER_MONTH = Number(env('FREE_SEARCHES_PER_MONTH', '3')); // free account
-const FREE_PER_DAY = Number(env('FREE_SEARCHES_PER_DAY', '3'));
-const MEMBER_PER_MONTH = Number(env('MEMBER_SEARCHES_PER_MONTH', '100'));
-const usage = new Map(); // "period:who" -> count
-// Free searches are counted for both the internet connection and the device (a
+// Credits. Every search costs its level's credits (lib/levels.mjs), including ones
+// answered from the cache; a search that fails is refunded. Each month brings the plan's
+// credits (visitor, free account, Plus, Pro; see lib/credits.mjs); bought pack credits are
+// used only after those run out, and never expire. The page asks for the same search
+// several times while it runs; that is charged once.
+const MONTHLY = CATALOGUE.monthly;
+// Kept for older pages that still read these names.
+const GUEST_PER_MONTH = MONTHLY.visitor, FREE_PER_MONTH = MONTHLY.free, MEMBER_PER_MONTH = MONTHLY.plus;
+const usage = new Map(); // "period:who" -> credits used
+// Visitors' credits are counted for both the internet connection and the device (a
 // long-lasting cookie), so neither refreshing, a private window nor switching wifi
 // gets around the limit on its own.
 function deviceId(req) {
@@ -412,60 +431,108 @@ function deviceId(req) {
   return m ? m[1] : null;
 }
 const newDeviceCookie = () => `shrewd_dev=${crypto.randomBytes(16).toString('hex')}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`;
-const counted = new Map(); // "who|search" -> time, so repeat requests for one search count once
+const counted = new Map(); // "who|search|level" -> { at, charge }, so repeat requests for one search are charged once
 
-// Who a search is counted against, and how many they have used.
-//  - Members (account or this browser): their subscription (and account), MEMBER_PER_MONTH.
+// Who a search is charged to, and what they have left.
+//  - Members (account or this browser): their subscription (and account).
 //  - Logged-in free accounts: the account AND this device/connection, taking the higher
-//    count, so making extra accounts on one device does not give extra free searches,
+//    count, so making extra accounts on one device does not give extra free credits,
 //    while the account's count follows the person to a new device.
-//  - Logged out: the internet connection and the device cookie, as before.
+//  - Logged out: the internet connection and the device cookie.
 function allowanceState(req, access, now = new Date()) {
   const member = Boolean(access.subscriber && access.sub);
   const acct = access.account;
   const dev = deviceId(req);
   const whos = member ? [`m:${access.sub}`] : [`f:${clientIp(req)}`, ...(dev ? [`d:${dev}`] : [])];
-  const monthOf = (w) => `${now.toISOString().slice(0, 7)}:${w}`;
-  const dayOf = (w) => `${now.toISOString().slice(0, 10)}:${w}`;
+  const month = now.toISOString().slice(0, 7);
+  const monthOf = (w) => `${month}:${w}`;
   const ac = acct ? accounts.counts(acct, now) : { m: 0, d: 0 };
   // A member's account count only matters if they are a member through that account.
   const useAcct = acct && (!member || access.sub === acct.sub);
   const m = Math.max(useAcct ? ac.m : 0, ...whos.map((w) => usage.get(monthOf(w)) || 0));
-  const d = Math.max(useAcct ? ac.d : 0, ...whos.map((w) => usage.get(dayOf(w)) || 0));
-  // Invite bonuses add to this month's allowance for the account that earned them.
+  // Invite bonuses add to this month's credits for the account that earned them.
   const bonus = acct && useAcct ? accounts.bonusFor(acct, now) : 0;
-  const perMonth = (member ? MEMBER_PER_MONTH : acct ? FREE_PER_MONTH : GUEST_PER_MONTH) + bonus;
-  const left = member ? Math.max(0, perMonth - m) : Math.max(0, Math.min(perMonth - m, FREE_PER_DAY - d));
-  return { member, guest: !member && !acct, whos, monthOf, dayOf, m, d, useAcct, left, leftMonth: Math.max(0, perMonth - m), perMonth };
+  const plan = member ? (access.planKind || 'plus') : acct ? 'free' : 'visitor';
+  const perMonth = (MONTHLY[plan] || 0) + bonus;
+  const monthlyLeft = Math.max(0, perMonth - m);
+  const pack = acct ? accounts.packCredits(acct) : 0;
+  return { member, plan, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
 function allowanceView(req, access) {
   if (isOwner(access.cookie)) return null;
   const a = allowanceState(req, access);
-  return { member: a.member, guest: a.guest, left: a.left, leftThisMonth: a.leftMonth, perMonth: a.perMonth, perDay: a.member ? null : FREE_PER_DAY };
+  return {
+    plan: a.plan, member: a.member, guest: a.guest,
+    left: a.left, monthlyLeft: a.monthlyLeft, packCredits: a.pack, perMonth: a.perMonth,
+    leftThisMonth: a.left, // older pages
+    levels: a.guest ? [VISITOR_LEVEL] : LEVELS.map((l) => l.name),
+  };
 }
 
-async function useAllowance(req, access, searchKey) {
+const upgradeOptions = () => ({
+  plans: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits })),
+  packs: PACK_KINDS.map((k) => ({ id: k, name: CATALOGUE.packs[k].name, price: CATALOGUE.packs[k].pricePence / 100, credits: CATALOGUE.packs[k].credits })),
+});
+
+// Charges a search's credits. Returns { ok, fresh } (fresh: charged by this request),
+// or { ok: false, ... } saying why.
+async function useAllowance(req, access, searchKey, level) {
   if (isOwner(access.cookie)) return { ok: true };
   const a = allowanceState(req, access);
+  if (a.guest && level.name !== VISITOR_LEVEL) return { ok: false, guest: true, why: 'level', need: level.credits, have: a.left };
   const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
-  const seen = counted.get(`${first}|${searchKey}`);
-  if (seen && Date.now() - seen < 30 * 60 * 1000) return { ok: true };
-  if (a.m >= a.perMonth) return { ok: false, member: a.member, guest: a.guest, why: 'month' };
-  if (!a.member && a.d >= FREE_PER_DAY) return { ok: false, member: a.member, why: 'day' };
+  const ck = (w) => `${w}|${searchKey}|${level.name}`;
+  const seen = counted.get(ck(first));
+  if (seen && Date.now() - seen.at < 30 * 60 * 1000) return { ok: true };
+  const split = splitCharge(level.credits, a.monthlyLeft, a.pack);
+  if (!split.ok) return { ok: false, member: a.member, guest: a.guest, plan: a.plan, why: 'credits', need: split.need, have: split.have };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
+  const charge = { at: Date.now(), month: a.month, whos: a.whos, acct: access.account ? access.account.id : null, useAcct: Boolean(a.useAcct), monthly: split.monthly, pack: split.pack, refunded: false };
   for (const w of a.whos) {
-    usage.set(a.monthOf(w), (usage.get(a.monthOf(w)) || 0) + 1);
-    usage.set(a.dayOf(w), (usage.get(a.dayOf(w)) || 0) + 1);
-    counted.set(`${w}|${searchKey}`, Date.now());
+    usage.set(a.monthOf(w), (usage.get(a.monthOf(w)) || 0) + split.monthly);
+    counted.set(ck(w), charge);
   }
-  if (a.useAcct) {
-    counted.set(`a:${access.account.id}|${searchKey}`, Date.now());
+  if (access.account) {
+    counted.set(ck(`a:${access.account.id}`), charge);
     // If the store is unreachable, still allow the search; the device count still applies.
-    await accounts.addSearch(access.account).catch((err) => console.error('account count failed:', err.message));
+    await accounts.spend(access.account, { monthly: a.useAcct ? split.monthly : 0, pack: split.pack })
+      .catch((err) => console.error('account credits failed:', err.message));
   }
-  return { ok: true };
+  return { ok: true, fresh: true, charge };
+}
+
+// Gives back a search's credits when it failed. Each charge is refunded at most once.
+async function refundAllowance(charge) {
+  if (!charge || charge.refunded) return;
+  charge.refunded = true;
+  for (const w of charge.whos) {
+    const k = `${charge.month}:${w}`;
+    if (usage.has(k)) usage.set(k, Math.max(0, usage.get(k) - charge.monthly));
+  }
+  for (const [k, v] of counted) if (v === charge) counted.delete(k);
+  if (charge.acct) {
+    const acct = await accounts.get(charge.acct).catch(() => null);
+    if (acct) await accounts.refund(acct, { monthly: charge.useAcct ? charge.monthly : 0, pack: charge.pack, month: charge.month }).catch((err) => console.error('refund failed:', err.message));
+  }
+}
+const chargeFor = (req, access, searchKey, level) => {
+  const a = allowanceState(req, access);
+  const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
+  return counted.get(`${first}|${searchKey}|${level.name}`) || null;
+};
+
+function limitMessage(allowed, level) {
+  const lv = `${level.label} search`;
+  if (allowed.why === 'level') return `${level.label} searches need a free account. Visitors can make one Quick search a month. Sign up free for ${MONTHLY.free} credits a month.`;
+  const have = `You need ${allowed.need} credit${allowed.need === 1 ? '' : 's'} for a ${lv} and have ${allowed.have}.`;
+  if (allowed.guest) return `${have} Sign up free for ${MONTHLY.free} credits a month.`;
+  const plus = CATALOGUE.plans.plus, pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
+  const money = (p) => `£${(p / 100).toFixed(2)}`;
+  if (allowed.plan === 'pro') return `${have} Try a lighter level, or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}). Monthly credits reset on the 1st.`;
+  if (allowed.plan === 'plus') return `${have} Try a lighter level, move to Pro (${pro.credits} credits for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
+  return `${have} Try a lighter level, join Plus (${plus.credits} credits for ${money(plus.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
 }
 
 // ---------- deal pages and invites ----------
@@ -497,7 +564,7 @@ async function weekDeals() {
   return week;
 }
 
-const INVITE_BONUS = 2;
+const INVITE_BONUS = Number(env('INVITE_BONUS_CREDITS', '2'));
 const seenHashes = (req) => [crypto.createHmac('sha256', SECRET).update('ip:' + clientIp(req)).digest('hex').slice(0, 16), deviceId(req) ? crypto.createHmac('sha256', SECRET).update('dev:' + deviceId(req)).digest('hex').slice(0, 16) : null].filter(Boolean);
 // A new account made through someone's invite link: both get INVITE_BONUS searches this
 // month (each capped). Not when the inviter has used this device or connection, and each
@@ -636,11 +703,16 @@ async function handleApi(req, res, url) {
       payments: payments.enabled ? 'live' : payments.fake ? (env('DEV_FAKE_PAYMENTS') === '1' ? 'test' : 'free') : 'off',
       unlockPrice: UNLOCK_PENCE / 100,
       contactEmail: env('CONTACT_EMAIL'),
-      subscriptionPrice: SUBSCRIPTION_PENCE / 100,
-      freePerDay: FREE_PER_DAY,
+      subscriptionPrice: CATALOGUE.plans.plus.pricePence / 100,
       freePerMonth: FREE_PER_MONTH,
       guestPerMonth: GUEST_PER_MONTH,
       memberPerMonth: MEMBER_PER_MONTH,
+      levels: publicLevels(),
+      defaultLevel: DEFAULT_LEVEL,
+      visitorLevel: VISITOR_LEVEL,
+      monthlyCredits: MONTHLY,
+      ...upgradeOptions(),
+      plan: access.planKind || (access.account ? 'free' : 'visitor'),
       subscriber: access.subscriber,
       owner: isOwner(access.cookie),
       canManage: Boolean(access.subscriber && access.cust),
@@ -659,36 +731,43 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/search') {
     const q = String(url.searchParams.get('q') || '').trim();
     if (q.length < 2) return json(res, 400, { error: 'Type at least two characters.' });
-    const key = normalise(q);
+    const access0 = await getAccess(req);
+    const visitor = !access0.account && !access0.subscriber;
+    const askedLevel = url.searchParams.get('level');
+    // Visitors who name no level get Quick, the only one open to them.
+    const level = levelByName(askedLevel) || levelByName(visitor ? VISITOR_LEVEL : DEFAULT_LEVEL);
+    const baseKey = normalise(q);
+    const key = levelKey(baseKey, level.name);
     const cached = await readCache(key);
+    const wasCached = fresh(cached);
     const failed = recentFail.get(key);
     if (failed && Date.now() - failed < 60000 && url.searchParams.get('quick')) {
       recentFail.delete(key);
-      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.' });
+      await refundAllowance(chargeFor(req, access0, baseKey, level));
+      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly. Your credits have not been used.', refunded: true });
     }
-    if (!fresh(cached) && !inflight.has(key) && !allowLookup(clientIp(req))) {
+    if (!wasCached && !inflight.has(key) && !allowLookup(clientIp(req))) {
       return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
     }
-    {
-      const allowed = await useAllowance(req, await getAccess(req), key);
-      if (!allowed.ok) {
-        return json(res, 429, {
-          limit: true,
-          signup: Boolean(allowed.guest),
-          error: allowed.guest
-            ? `You have used your free search this month. Sign up free to get ${FREE_PER_MONTH} searches a month.`
-            : allowed.member
-            ? `You have used your ${MEMBER_PER_MONTH} searches for this month. They reset on the 1st.`
-            : allowed.why === 'day'
-              ? `You have used your ${FREE_PER_DAY} free searches for today. Come back tomorrow, or become a member for ${MEMBER_PER_MONTH} searches a month.`
-              : `You have used your ${FREE_PER_MONTH} free searches for this month. Become a member for ${MEMBER_PER_MONTH} searches a month.`,
-        });
-      }
+    const allowed = await useAllowance(req, access0, baseKey, level);
+    if (!allowed.ok) {
+      return json(res, 429, {
+        limit: true,
+        signup: Boolean(allowed.guest),
+        level: level.name,
+        need: allowed.need,
+        have: allowed.have,
+        plan: allowed.plan || (allowed.guest ? 'visitor' : null),
+        error: limitMessage(allowed, level),
+        ...upgradeOptions(),
+      });
     }
+    // A search answered from the cache costs nothing to run; it is logged as a cache hit.
+    if (allowed.fresh && wasCached) costLog.record({ level: level.name, query: q, cached: true });
     try {
       // quick=1: answer within a few seconds either way. Slow networks (school and office
       // filters, weak phones) cut off long requests, so the page asks again until it's done.
-      const job = getSearch(q);
+      const job = getSearch(q, level.name);
       job.catch(() => recentFail.set(key, Date.now()));
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), 8000))])
@@ -696,10 +775,11 @@ async function handleApi(req, res, url) {
       if (!result) return json(res, 202, { pending: true });
       const access = await getAccess(req);
       if (result.groups?.length) {
-        popular.record(key, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
-        approveDeal(key);
+        popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
+        approveDeal(baseKey);
       }
       const shown = present(result, access, { lockSingleOffers: LOCK_SINGLE_OFFERS });
+      shown.level = level.name;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
       const hist = await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
@@ -707,8 +787,22 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ...shown, allowance: allowanceView(req, access) });
     } catch (err) {
       console.error('search failed:', q, err.message);
-      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly.', detail: String(err.message).slice(0, 300) });
+      await refundAllowance(allowed.charge || chargeFor(req, access0, baseKey, level));
+      recentFail.delete(key);
+      return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly. Your credits have not been used.', refunded: true, detail: String(err.message).slice(0, 300) });
     }
+  }
+
+  // ---------- owner: what searches really cost ----------
+  if (route === 'GET /api/owner/costs') {
+    const access = await getAccess(req);
+    if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
+    const catalogue = [
+      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month)` })),
+      ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
+    ];
+    const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')) });
+    return json(res, 200, { ...summary, monthlyCredits: MONTHLY, unlockPence: UNLOCK_PENCE, catalogue, storePersistent: Boolean(store.persistent) });
   }
 
   // Photo for a locked offer, served from here so its address gives nothing away.
@@ -734,8 +828,16 @@ async function handleApi(req, res, url) {
   if (route === 'POST /api/checkout') {
     const body = await readBody(req).catch(() => null);
     if (!body) return json(res, 400, { error: 'Bad request.' });
-    const kind = body.kind === 'subscription' ? 'subscription' : 'unlock';
+    const k0 = String(body.kind || 'unlock');
+    const kind = k0 === 'subscription' ? 'plus' : PLAN_KINDS.includes(k0) || PACK_KINDS.includes(k0) ? k0 : 'unlock';
     const q = String(body.q || '').slice(0, 120);
+    const buyer = kind === 'unlock' ? null : await getAccess(req);
+    // Packs are kept on an account, so they need one.
+    if (PACK_KINDS.includes(kind) && !buyer.account) return json(res, 401, { error: 'Please log in or create a free account to buy credits. They are kept on your account.', login: true });
+    if (PLAN_KINDS.includes(kind) && buyer.sub) {
+      // Two subscriptions at once would charge twice, so a change of plan goes through cancelling first.
+      return json(res, 409, { error: buyer.planKind === kind ? `You are already on ${CATALOGUE.plans[kind].name}.` : `You already have ${CATALOGUE.plans[buyer.planKind || 'plus'].name}. To change plan, cancel it under Manage membership first, then join ${CATALOGUE.plans[kind].name}.` });
+    }
     let offer = null;
     if (kind === 'unlock') {
       const id = String(body.offerId || '');
@@ -767,6 +869,7 @@ async function handleApi(req, res, url) {
         kind,
         offer,
         query: q,
+        accountId: buyer && buyer.account ? buyer.account.id : null,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -784,12 +887,25 @@ async function handleApi(req, res, url) {
     try { session = await payments.getSession(id); } catch (err) { console.error('session lookup failed:', err.message); }
     if (!session?.paid) return redirect(res, '/?paid=failed');
     const cookie = readAccessCookie(req);
-    if (session.kind === 'subscription') {
+    if (session.kind === 'subscription' || PLAN_KINDS.includes(session.kind)) {
+      const planKind = session.kind === 'pro' ? 'pro' : 'plus';
       cookie.sub = session.subscription;
       cookie.cust = session.customer;
-      // Logged in: keep the membership on the account too, so it works on any device.
-      const acct = liveUid(cookie) ? await accounts.get(cookie.uid).catch(() => null) : null;
-      if (acct) await accounts.linkSubscription(acct, session.subscription, session.customer).catch((err) => console.error('link membership failed:', err.message));
+      cookie.pk = planKind;
+      // Keep the membership on the account too, so it works on any device: the account
+      // that started the payment, or else the one logged in here.
+      const uid = session.metadata?.uid || (liveUid(cookie) ? cookie.uid : null);
+      const acct = uid ? await accounts.get(uid).catch(() => null) : null;
+      if (acct) await accounts.linkSubscription(acct, session.subscription, session.customer, planKind).catch((err) => console.error('link membership failed:', err.message));
+      const q = session.metadata?.q ? `&q=${encodeURIComponent(session.metadata.q)}` : '';
+      return redirect(res, `/?paid=${planKind}${q}`, { 'Set-Cookie': accessCookieHeader(cookie) });
+    } else if (PACK_KINDS.includes(session.kind)) {
+      // Credited once per payment, to the account that bought it (refreshing is safe).
+      const acct = session.metadata?.uid ? await accounts.get(session.metadata.uid).catch(() => null) : null;
+      const credits = Number(session.metadata?.credits) || (CATALOGUE.packs[session.kind] || {}).credits || 0;
+      if (!acct) { console.error('pack paid but account missing:', id); return redirect(res, '/account.html?paid=pack-missing'); }
+      await accounts.addPack(acct, credits, session.id).catch((err) => console.error('pack credit failed:', id, err.message));
+      return redirect(res, `/account.html?paid=pack&credits=${credits}`);
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
     }
@@ -845,7 +961,7 @@ async function handleApi(req, res, url) {
     const cookie = readAccessCookie(req);
     // Membership bought on this device before logging in moves onto the account.
     if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
-      await accounts.linkSubscription(r.account, cookie.sub, cookie.cust).catch(() => {});
+      await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, cookie.pk === 'pro' ? 'pro' : 'plus').catch(() => {});
     }
     cookie.uid = r.account.id;
     // "Stay logged in" (the default) keeps the login for as long as the cookie lasts (400 days).
@@ -884,7 +1000,7 @@ async function handleApi(req, res, url) {
     delete cookie.ux;
     // Membership that came from the account stays with the account, not this browser.
     const acct = (await getAccess(req)).account;
-    if (acct && acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; }
+    if (acct && acct.sub && cookie.sub === acct.sub) { delete cookie.sub; delete cookie.cust; delete cookie.pk; }
     return json(res, 200, { ok: true }, { 'Set-Cookie': accessCookieHeader(cookie) });
   }
 

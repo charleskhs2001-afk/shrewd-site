@@ -36,10 +36,46 @@
       </form>
       <p class="owner-msg" id="msg" role="status"></p>
     </div>
+    <section class="owner-box owner-wide" id="costs" hidden aria-labelledby="costsH">
+      <h2 id="costsH">Real costs</h2>
+      <p class="muted" id="costNote"></p>
+      <table class="cost-table" id="levelTable"></table>
+      <h3>Margin per plan and pack (worst case)</h3>
+      <p class="muted" id="marginNote"></p>
+      <table class="cost-table" id="marginTable"></table>
+      <h3>Last 50 searches</h3>
+      <table class="cost-table" id="recentTable"></table>
+    </section>
   </main>
   <script>
     const $ = (s) => document.querySelector(s);
-    const show = (owner) => { $('#loggedIn').hidden = !owner; $('#login').hidden = owner; };
+    const show = (owner) => { $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner; if (owner) loadCosts(); };
+    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function p(x) { return x == null ? '\u2013' : x < 100 ? Number(x).toFixed(x < 1 ? 3 : 2) + 'p' : '\u00a3' + (x / 100).toFixed(2); }
+    function gbp(x) { return '\u00a3' + (x / 100).toFixed(2); }
+    function loadCosts() {
+      fetch('/api/owner/costs').then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.levels) { $('#costNote').textContent = d.error || 'Could not load costs.'; return; }
+        var tm = d.thisMonth || {};
+        $('#costNote').textContent = 'Measured from the tokens and web searches each search really used, at $' + d.rates.webSearchUsdPer1000 + ' per 1,000 web searches and $1 = \u00a3' + d.rates.usdToGbp + '. This month (' + tm.month + '): ' + (tm.searches || 0) + ' live searches costing ' + p(tm.pence || 0) + ', plus ' + (tm.cacheHits || 0) + ' answered from the cache at no cost. Average cost per credit overall: ' + p(d.avgPencePerCredit) + '.' + (d.storePersistent ? '' : ' Note: the store is not persistent, so this log resets on redeploy.');
+        var h = '<tr><th>Level</th><th>Credits</th><th>Live searches</th><th>Cache hits</th><th>Avg web searches</th><th>Avg cost</th><th>Max cost</th><th>Avg per credit</th><th>Max per credit</th></tr>';
+        d.levels.forEach(function (l) {
+          h += '<tr><td>' + esc(l.label) + '</td><td>' + l.credits + '</td><td>' + l.searches + '</td><td>' + l.cacheHits + '</td><td>' + (l.avgWebSearches == null ? '\u2013' : l.avgWebSearches) + '</td><td>' + p(l.avgPence) + '</td><td>' + p(l.maxPence) + '</td><td>' + p(l.avgPencePerCredit) + '</td><td>' + p(l.maxPencePerCredit) + '</td></tr>';
+        });
+        $('#levelTable').innerHTML = h;
+        $('#marginNote').textContent = 'Assumes every credit is spent at the dearest cost per credit ' + (d.worstIsMeasured ? 'measured so far (' + p(d.worstPencePerCredit) + ')' : 'estimated, as nothing has been measured yet (' + p(d.worstPencePerCredit) + '; set COST_ESTIMATE_PENCE_PER_CREDIT)') + '. Stripe fee ' + d.stripeFee.percent + '% + ' + d.stripeFee.fixedPence + 'p. Red: margin under 30%.';
+        var m = '<tr><th>Plan or pack</th><th>Price</th><th>Credits</th><th>Worst-case cost</th><th>Stripe fee</th><th>Margin</th><th>Margin %</th></tr>';
+        d.margins.forEach(function (x) {
+          m += '<tr' + (x.low ? ' class="low"' : '') + '><td>' + esc(x.name) + '</td><td>' + gbp(x.pricePence) + '</td><td>' + x.credits + '</td><td>' + gbp(x.costPence) + '</td><td>' + gbp(x.feePence) + '</td><td>' + gbp(x.marginPence) + '</td><td>' + x.marginPct + '%</td></tr>';
+        });
+        $('#marginTable').innerHTML = m;
+        var r = '<tr><th>Search</th><th>When</th><th>Level</th><th>Cost</th><th>Web searches</th><th>Tokens</th></tr>';
+        d.recent.forEach(function (x) {
+          r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td></tr>';
+        });
+        $('#recentTable').innerHTML = d.recent.length ? r : '<tr><td>No searches logged yet.</td></tr>';
+      }).catch(function () { $('#costNote').textContent = 'Could not load costs.'; });
+    }
     fetch('/api/config').then((r) => r.json()).then((c) => show(Boolean(c.owner))).catch(() => show(false));
     $('#login').addEventListener('submit', async (e) => {
       e.preventDefault();

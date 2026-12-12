@@ -42,17 +42,22 @@
         </ul></nav>
 
         <section class="acct-card" id="plan" aria-labelledby="planH">
-          <h2 id="planH"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Your plan and searches left</h2>
+          <h2 id="planH"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Your plan and credits</h2>
           <p class="plan-big" id="leftBig"></p>
           <div class="plan-meter" aria-hidden="true"><i id="leftBar"></i></div>
           <p id="planText" class="muted"></p>
+          <p id="packText"></p>
           <div class="acct-row"><a class="btn" href="/">Search for a gift</a></div>
+          <h3 class="acct-sub">Buy credits</h3>
+          <p class="account-note">Credit packs never expire and are used after your monthly credits run out. Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15 credits a search.</p>
+          <div class="pack-row" id="packBtns"></div>
+          <p class="acct-msg" id="buyMsg" role="status"></p>
         </section>
 
         <section class="acct-card" id="membership" aria-labelledby="memH">
           <h2 id="memH"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.3L12 16.9l-5.6 3.2 1.4-6.3L3 9.5l6.4-.6z"/></svg>Membership</h2>
           <p id="memText"></p>
-          <div class="acct-row"><button type="button" class="btn" id="manageBtn" hidden>Manage or cancel membership</button><a class="btn" id="joinBtn" href="/#plans" hidden>See membership</a></div>
+          <div class="acct-row"><button type="button" class="btn" id="manageBtn" hidden>Manage or cancel membership</button><span id="planBtns"></span></div>
           <p class="acct-msg" id="memMsg" role="status"></p>
         </section>
 
@@ -182,19 +187,28 @@
           $('#pwUser').value = acct.email;
           $('#avatar').textContent = acct.email.charAt(0).toUpperCase();
           var a = c.allowance;
-          if (c.owner) { $('#leftBig').textContent = 'No search limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; }
+          var planName = { plus: 'Plus', pro: 'Pro', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
+          if (c.owner) { $('#leftBig').textContent = 'No credit limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = ''; }
           else if (a) {
-            var per = a.perMonth || 1, n = a.leftThisMonth;
-            $('#leftBig').textContent = n + ' search' + (n === 1 ? '' : 'es') + ' left this month';
+            var per = a.perMonth || 1, n = a.monthlyLeft;
+            if (typeof n !== 'number') n = a.leftThisMonth;
+            $('#leftBig').textContent = n + ' monthly credit' + (n === 1 ? '' : 's') + ' left';
             $('#leftBar').style.width = Math.max(0, Math.min(100, Math.round(100 * n / per))) + '%';
-            $('#planText').textContent = (a.member ? 'Member: ' : 'Free account: ') + per + ' searches a month' + (a.perDay ? ', up to ' + a.perDay + ' a day' : '') + '. Counts start again on the 1st of each month.';
+            $('#planText').textContent = planName + ': ' + per + ' credits a month. Monthly credits start again on the 1st.';
+            $('#packText').textContent = 'Bought credits: ' + (a.packCredits || 0) + (a.packCredits ? ' (never expire, used after your monthly credits).' : '.');
           }
+          var off = c.payments === 'off';
+          var packs = c.packs || [], plans = c.plans || [], ph = '', pl = '';
+          for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
+          $('#packBtns').innerHTML = ph;
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + plans[j].credits + ' credits, ' + pounds(plans[j].price) + ' a month</button> ';
+          $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
+          var plus = plans[0] || { credits: 80, price: 4.99 }, pro = plans[1] || { credits: 200, price: 9.99 };
           $('#memText').textContent = c.subscriber
-            ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are a member: every cheapest shop is unlocked and you get ' + (c.memberPerMonth || 100) + ' searches a month.')
-            : 'Membership unlocks every cheapest shop and gives you ' + (c.memberPerMonth || 100) + ' searches a month, for \u00a3' + Number(c.subscriptionPrice || 5.99).toFixed(2) + ' a month. Cancel at any time.';
+            ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are on ' + planName + ': every cheapest shop is unlocked. To change plan, cancel here first, then join the other plan.')
+            : 'Plus (' + plus.credits + ' credits, ' + pounds(plus.price) + ' a month) and Pro (' + pro.credits + ' credits, ' + pounds(pro.price) + ' a month) unlock every cheapest shop. Cancel at any time.';
           $('#manageBtn').hidden = !canManage;
-          $('#joinBtn').hidden = Boolean(c.subscriber) || c.payments === 'off';
           loadWatch();
           loadInvite();
         };
@@ -224,6 +238,22 @@
         else { document.execCommand('copy'); done(); }
       };
 
+      document.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('[data-buy]') : null;
+        if (!b) return;
+        var kind = b.getAttribute('data-buy');
+        say('#buyMsg', 'Opening payment\u2026');
+        post('/api/checkout', { kind: kind }, function (ok, d) {
+          if (ok && d.url) { location.href = d.url; return; }
+          say(kind.indexOf('pack') === 0 ? '#buyMsg' : '#memMsg', d.error || 'We could not start the payment. Please try again.', true);
+        });
+      });
+      if (/[?&]paid=pack(&|$)/.test(location.search)) {
+        var cm = /[?&]credits=(\d+)/.exec(location.search);
+        setTimeout(function () { window.ShrewdToast((cm ? cm[1] + ' credits' : 'Credits') + ' added to your account.'); }, 300);
+      } else if (/[?&]paid=pack-missing/.test(location.search)) {
+        setTimeout(function () { window.ShrewdToast('Payment received, but we could not find the account. Please contact us and we will add your credits.'); }, 300);
+      }
       $('#manageBtn').onclick = function () {
         say('#memMsg', 'Opening membership settings\u2026');
         post('/api/portal', {}, function (ok, d) {
