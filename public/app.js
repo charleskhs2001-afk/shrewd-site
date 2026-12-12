@@ -288,6 +288,7 @@ const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5M12 14.5v2"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/>',
+  out: '<path d="M8 16L16 8M9.5 8H16v6.5"/>',
 };
 const icon = (name, cls) => `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 
@@ -329,20 +330,20 @@ const SPOTS = {
 function trustLine(o) {
   if (o.tier === 'verified') {
     const who = o.company ? `${esc(o.company)}, ` : '';
-    return `<div class="trust">Verified UK business <span class="trust-note">(${who}identity checked by Microsoft Advertising)</span></div>`;
+    return `<span class="trust">Verified UK business <span class="trust-note">(${who}identity checked by Microsoft Advertising)</span></span>`;
   }
-  if (o.tier === 'established') return '<div class="trust">Established UK retailer</div>';
-  if (o.tier === 'specialist') return '<div class="trust">Specialist shop <span class="trust-note">(not on our checked list: check the shop before buying)</span></div>';
+  if (o.tier === 'established') return '<span class="trust">Established UK retailer</span>';
+  if (o.tier === 'specialist') return '<span class="trust">Specialist shop <span class="trust-note">(not on our checked list: check the shop before buying)</span></span>';
   return '';
 }
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 
-// The rank line at the top of every shop card: who is cheapest, and by how much the rest cost more.
-function rankLine(rank, price, cheapest) {
-  if (rank === 1) return '<div class="rank rank-first"><span class="rank-no">1</span> Cheapest</div>';
+// How much more than the cheapest a shop costs, shown under its price.
+function moreLine(rank, price, cheapest) {
+  if (rank === 1) return '';
   const more = price - cheapest;
-  return `<div class="rank"><span class="rank-no">${rank}</span> <span class="rank-word">${ordinal(rank)} cheapest</span>${more >= 0.01 ? ` <span class="more">+${money(more)}</span>` : ' <span class="more">same price</span>'}</div>`;
+  return `<div class="more">${more >= 0.01 ? `+${money(more)}` : 'same price'}</div>`;
 }
 
 // How sure we are of the price: checked on the shop's own site, or only as listed.
@@ -358,15 +359,15 @@ function shopCard(o, rank, cheapest) {
   const logo = o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
   return `
     <li class="shop${rank === 1 ? ' is-cheapest' : ''}">
-      ${rankLine(rank, o.price, cheapest)}
+      <span class="rank-no" aria-label="${rank === 1 ? 'Cheapest' : ordinal(rank) + ' cheapest'}">${rank}</span>
       ${photo(o.image, o.title)}
-      <div class="price">${money(o.price)}</div>
-      ${checkLine(o, o.retailer)}
-      <div class="retailer">${logo || icon('shop')}<span>${esc(o.retailer)}</span></div>
-      ${trustLine(o)}
-      <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
-      ${o.delivery ? `<div class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></div>` : ''}
-      <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">Go to ${esc(o.retailer)}</a>
+      <div class="shop-main">
+        <div class="retailer">${logo || icon('shop')}<span>${esc(o.retailer)}</span>${rank === 1 ? '<span class="rank-tag">Cheapest</span>' : ''}</div>
+        <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
+        <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
+      </div>
+      <div class="shop-price"><div class="price">${money(o.price)}</div>${moreLine(rank, o.price, cheapest)}</div>
+      <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
 
@@ -382,17 +383,19 @@ function lockedCard(o) {
   const off = c.payments === 'off';
   return `
     <li class="shop is-cheapest locked">
-      <span class="locked-badge">${icon('lock')}Best price</span>
-      <div class="rank rank-first"><span class="rank-no">1</span> Cheapest</div>
+      <span class="rank-no" aria-label="Cheapest">1</span>
       <div class="photo photo-locked">${o.image ? `<img src="${esc(o.image)}" alt="" loading="lazy">` : ''}<span class="lock-badge">${icon('lock')}</span></div>
-      <div class="price">${money(o.price)}</div>
-      ${checkLine(o, '')}
-      <div class="retailer veiled" aria-hidden="true">Retailer name</div>
-      <div class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</div>
-      <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
-      <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(unlockPriceOf(o))}`}</button>
-      ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or unlock everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
-      ${off ? '<small>Payments are not connected yet.</small>' : ''}
+      <div class="shop-main">
+        <div class="retailer"><span class="veiled" aria-hidden="true">Retailer name</span><span class="rank-tag">Cheapest</span></div>
+        <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
+        <div class="shop-meta">${checkLine(o, '')}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</span></div>
+      </div>
+      <div class="shop-price"><div class="price">${money(o.price)}</div></div>
+      <div class="shop-cta">
+        <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(unlockPriceOf(o))}`}</button>
+        ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
+        ${off ? '<small>Payments are not connected yet.</small>' : ''}
+      </div>
     </li>`;
 }
 
@@ -778,7 +781,7 @@ function renderResults(data) {
     return;
   }
   const note = data.exact
-    ? 'Each product shows every trusted UK shop selling it, side by side, cheapest on the left.'
+    ? 'Each product lists every trusted UK shop selling it, cheapest first.'
     : `We could not find an exact match for “${esc(data.query)}”. These are the closest products from trusted sellers.`;
 
   // The single cheapest price anywhere in these results, so it is the first thing seen.
@@ -853,7 +856,7 @@ function showSearching(q) {
 function setSearchBusy(busy) {
   const btn = $('#searchForm button[type=submit]');
   btn.disabled = busy;
-  btn.textContent = busy ? 'Searching' : 'Find the lowest price';
+  btn.textContent = busy ? 'Searching' : 'Compare prices';
   const mini = $('#miniForm button');
   mini.disabled = busy;
   mini.textContent = busy ? 'Searching' : 'Search';
@@ -874,6 +877,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     history.pushState({}, '', `/?q=${encodeURIComponent(q)}${from}`);
   }
   const el = $('#results');
+  document.body.classList.add('searched'); // the home page's introduction steps aside for the results
   showSearching(q);
   setSearchBusy(true);
   requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -1482,11 +1486,23 @@ window.addEventListener('popstate', () => {
   }
 })();
 
-// Owner's secret way in: tap the star logo 5 times within 3 seconds.
+// Press "/" anywhere to jump to the search box.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  const q = $('#q');
+  if (!q) return;
+  e.preventDefault();
+  q.focus();
+  q.select();
+});
+
+// Owner's secret way in: tap the logo mark 5 times within 3 seconds.
 (() => {
   let taps = [];
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.star')) return;
+    if (!e.target.closest('.mark')) return;
     const now = Date.now();
     taps = taps.filter((t) => now - t < 3000).concat(now);
     e.preventDefault(); // stay on the page while tapping

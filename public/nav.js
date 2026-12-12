@@ -170,10 +170,45 @@
     if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('data-explain')) { e.preventDefault(); showPop(t); }
   });
 
+  // Scroll motion: parts of the page ease in as they come into view. Skipped when the
+  // browser cannot watch scrolling or the visitor prefers less motion.
+  function buildReveal() {
+    if (!window.IntersectionObserver) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var groups = [
+      ['.example', 'zoom'], ['.example-note'], ['.pillars li'],
+      ['.block > h2'], ['.block > .muted'], ['.gift-finder > *'], ['.steps li'], ['.plan'],
+      ['.credits-explain > *'], ['.faq-list details'], ['.legal-summary'], ['.legal-toc'], ['.acct-card'], ['.deal-list li'], ['footer.foot .wrap']
+    ];
+    var io = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (!entries[i].isIntersecting) continue;
+        entries[i].target.classList.add('in');
+        io.unobserve(entries[i].target);
+      }
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    var vh = window.innerHeight || 800;
+    for (var g = 0; g < groups.length; g++) {
+      var els = document.querySelectorAll(groups[g][0]);
+      for (var j = 0; j < els.length; j++) {
+        var el = els[j];
+        if (el.getBoundingClientRect().top < vh * 0.9) continue; // already on screen: leave it be
+        el.classList.add('rv');
+        if (groups[g][1] === 'zoom') el.classList.add('rv-zoom');
+        // Items in a row follow one another by a beat.
+        var sib = 0, prev = el.previousElementSibling;
+        while (prev && sib < 5) { sib++; prev = prev.previousElementSibling; }
+        if (el.parentNode && el.parentNode.children.length > 1 && groups[g][0].indexOf('>') < 0) el.style.setProperty('--rv-d', (sib * 90) + 'ms');
+        io.observe(el);
+      }
+    }
+  }
+
   function start() {
     buildNav();
     buildFooter();
     buildIntro();
+    buildReveal();
     markChips();
     var res = document.getElementById('results');
     if (res && window.MutationObserver) new MutationObserver(function () { markChips(res); }).observe(res, { childList: true, subtree: true });

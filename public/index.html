@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Shrewd: the lowest price from shops you can trust</title>
   <meta name="description" content="Christmas shopping, sorted. Type any gift and see which trusted UK shop sells it for the least, with prices checked on the shop's own website. Free to search.">
-  <meta name="theme-color" content="#16243C">
+  <meta name="theme-color" content="#FFFFFF">
 
   <!-- How the link looks when shared on TikTok, Instagram, WhatsApp and messages -->
   <meta property="og:type" content="website">
@@ -39,10 +39,10 @@
   <!-- Compact search that follows the shopper down the page once the main box is out of view -->
   <div class="mini-bar" id="miniBar" aria-hidden="true">
     <div class="wrap mini-inner">
-      <a class="brand brand-small" href="/" tabindex="-1"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z"/></svg></a>
+      <a class="brand brand-small" href="/" tabindex="-1"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg></a>
       <form id="miniForm" class="mini-search" role="search" autocomplete="off">
         <label class="sr" for="miniQ">Search again</label>
-        <input id="miniQ" type="search" placeholder="Search another gift" maxlength="600" tabindex="-1">
+        <input id="miniQ" type="search" placeholder="Search another product" maxlength="600" tabindex="-1">
         <button type="submit" class="btn" tabindex="-1">Search</button>
       </form>
       <button type="button" class="list-btn list-btn-dark" data-open-list tabindex="-1" aria-label="Open your Christmas list">
@@ -52,9 +52,9 @@
     </div>
   </div>
 
-  <header class="cover" id="top">
+  <header class="cover home" id="top">
     <div class="bar wrap">
-      <a class="brand" href="/"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z"/></svg><span data-site-name>Shrewd</span></a>
+      <a class="brand" href="/"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></a>
       <nav class="bar-actions" aria-label="Your account">
         <button type="button" id="dealsBtn" class="text-link" hidden>Your unlocked deals</button>
         <button type="button" class="list-btn" data-open-list aria-label="Open your Christmas list">
@@ -72,14 +72,15 @@
     </div>
 
     <div class="hero wrap">
-            <p class="live"><i aria-hidden="true"></i>Prices checked live at the shop</p>
-      <h1>Find who sells it for less.</h1>
-      <p class="lede">Type any product. We check established UK shops, confirm each price on the shop's own website, and list them cheapest first.</p>
+            <p class="live"><i aria-hidden="true"></i>Prices checked on the shop's own website</p>
+      <h1>The lowest price, <span>from shops you can trust.</span></h1>
+      <p class="lede">Search any product. Shrewd compares established UK retailers, checks each price at the shop, and ranks them cheapest first.</p>
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="q" name="q" type="search" placeholder="Try: LEGO Technic, Ninja air fryer, Tom Ford Oud Wood" maxlength="600" enterkeyhint="search" required>
-        <button class="btn btn-light" type="submit">Find the lowest price</button>
+        <input id="q" name="q" type="search" placeholder="Search any product, e.g. Ninja air fryer" maxlength="600" enterkeyhint="search" required>
+        <kbd class="kbd" aria-hidden="true">/</kbd>
+        <button class="btn btn-light" type="submit">Compare prices</button>
       </form>
       <div id="levels" class="levels" role="radiogroup" aria-label="How hard to search" hidden></div>
       <p id="levelHint" class="level-hint" hidden></p>
@@ -109,15 +110,20 @@
       <p id="allowance" class="allowance" role="status" hidden></p>
       <div id="recent" class="recent" hidden></div>
       <div id="popular" class="recent popular" hidden></div>
-      <figure class="example" aria-label="Example of a comparison">
-        <figcaption>example.result <span>illustrative prices</span></figcaption>
+      <figure class="example" aria-label="How your results are laid out">
+        <figcaption>How your results look</figcaption>
         <ol>
-          <li class="ex-best"><span class="ex-shop">Shop A</span><span class="ex-tag">Cheapest</span><span class="ex-price">£89.99</span></li>
-          <li><span class="ex-shop">Shop B</span><span class="ex-diff">+£10.00</span><span class="ex-price">£99.99</span></li>
-          <li><span class="ex-shop">Shop C</span><span class="ex-diff">+£20.00</span><span class="ex-price">£109.99</span></li>
+          <li class="ex-best"><span class="ex-no">1</span><span class="ex-shop">The cheapest shop<small>Price checked on the shop's own website</small></span><span class="ex-tag">Cheapest</span><span class="ex-price">£89.99</span></li>
+          <li><span class="ex-no">2</span><span class="ex-shop">The next cheapest<small>Price checked on the shop's own website</small></span><span class="ex-diff">+£10.00</span><span class="ex-price">£99.99</span></li>
+          <li><span class="ex-no">3</span><span class="ex-shop">And so on<small>Every trusted shop that sells it</small></span><span class="ex-diff">+£20.00</span><span class="ex-price">£109.99</span></li>
         </ol>
       </figure>
-      <p class="trust-line">Established UK retailers only <span aria-hidden="true">·</span> Prices checked on the shop's own site <span aria-hidden="true">·</span> <span id="reassure">No marketplaces or overseas drop-shippers</span></p>
+      <p class="example-note">An example to show the layout. Your search shows real shops and today's prices.</p>
+      <ul class="pillars">
+        <li><b>01</b><strong>One search, every trusted shop</strong><span>No need to open each shop's website yourself.</span></li>
+        <li><b>02</b><strong>Prices checked at the shop</strong><span>We confirm each price on the shop's own website wherever it lets us.</span></li>
+        <li><b>03</b><strong>Only safe places to buy</strong><span id="reassure">Established UK retailers only. No marketplaces, no overseas drop-shippers.</span></li>
+      </ul>
     </div>
   </header>
 
@@ -257,7 +263,7 @@
 
   <footer class="cover foot">
     <div class="wrap">
-      <div class="foot-brand"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z"/></svg><span data-site-name>Shrewd</span></div>
+      <div class="foot-brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></div>
       <p class="foot-xmas">Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
       <p class="foot-links"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#plans">Pricing</a><a href="#faq">Questions</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
       <p><span data-site-name>Shrewd</span> compares prices published by retailers and, where a shop allows it, checks them on the shop's own website. Prices and stock change quickly: always confirm the price, delivery cost and delivery date on the shop's site before you buy. We are not the seller and cannot guarantee stock or delivery.</p>

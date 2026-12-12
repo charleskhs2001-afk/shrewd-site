@@ -10,7 +10,7 @@
     var dark = c ? c === 'dark' : !!(mq && mq.matches);
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0B1322' : '#16243C');
+    if (meta) meta.setAttribute('content', dark ? '#0A0A0B' : '#FFFFFF');
     var btns = document.querySelectorAll('[data-theme-toggle]');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed', dark ? 'true' : 'false');

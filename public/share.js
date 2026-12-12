@@ -25,37 +25,33 @@
     var c = document.createElement('canvas');
     c.width = 1080; c.height = 1350;
     var x = c.getContext('2d');
-    x.fillStyle = '#16243C'; x.fillRect(0, 0, 1080, 1350);
-    x.fillStyle = '#1E3050'; x.beginPath(); x.arc(960, 1180, 420, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#E7D3AE'; x.fillRect(80, 80, 120, 6);
+    var F = 'Geist, Arial, sans-serif';
+    x.fillStyle = '#0A0A0B'; x.fillRect(0, 0, 1080, 1350);
     x.textBaseline = 'top';
-    // The Shrewd mark: rounded star with a sparkle, drawn from the same path as the logo.
-    x.save(); x.translate(80, 124); x.scale(3, 3);
-    x.fillStyle = '#E7D3AE'; x.strokeStyle = '#E7D3AE'; x.lineWidth = 2.4; x.lineJoin = 'round';
-    if (window.Path2D) {
-      var star = new Path2D('M11 4.6l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L11 17l-5 2.7 1.1-5.5L3 10.4l5.6-.7z');
-      x.fill(star); x.stroke(star);
-      x.fill(new Path2D('M19.6 1.6c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6z'));
-    }
-    x.restore();
-    x.font = 'bold 60px Georgia, serif';
-    x.fillText('Shrewd', 166, 132);
+    // The Shrewd mark: three falling bars, the lowest in green.
     x.fillStyle = '#FFFFFF';
-    x.font = 'bold 64px Arial, sans-serif';
+    x.fillRect(80, 96, 18, 60); x.fillRect(104, 117, 18, 39);
+    x.fillStyle = '#3DDC97'; x.fillRect(128, 135, 18, 21);
+    x.fillStyle = '#FFFFFF';
+    x.font = '600 56px ' + F;
+    x.fillText('Shrewd', 166, 98);
+    x.fillStyle = '#26262B'; x.fillRect(80, 220, 920, 2);
+    x.fillStyle = '#FFFFFF';
+    x.font = '600 64px ' + F;
     var lines = wrap(x, name, 920, 4), y = 300;
     for (var i = 0; i < lines.length; i++) { x.fillText(lines[i], 80, y); y += 80; }
     y += 60;
-    x.fillStyle = '#E7D3AE';
-    x.font = 'bold 120px Arial, sans-serif';
+    x.fillStyle = '#3DDC97';
+    x.font = '600 120px ' + F;
     x.fillText(saving > 0 ? 'Save up to ' + money(saving) : 'From ' + money(low), 80, y, 920);
     y += 170;
     x.fillStyle = '#FFFFFF';
-    x.font = '48px Arial, sans-serif';
+    x.font = '48px ' + F;
     if (saving > 0) x.fillText('Lowest price ' + money(low), 80, y, 920);
-    x.font = 'bold 56px Arial, sans-serif';
+    x.font = '600 56px ' + F;
     x.fillText('Found on Shrewd', 80, 1090);
-    x.fillStyle = '#E7D3AE';
-    x.font = '44px Arial, sans-serif';
+    x.fillStyle = '#A1A1AB';
+    x.font = '44px ' + F;
     x.fillText(location.host, 80, 1170, 920);
     return c;
   }

@@ -422,7 +422,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
 
 function send(res, status, body, headers = {}) {
@@ -1466,7 +1466,7 @@ async function handleStatic(req, res, url) {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
       // The service worker and the app's own code must always be fresh, so an update
       // shows straight away instead of an old copy hanging about.
-      'Cache-Control': /^(sw\.js|app\.js|extras\.js|gifts\.js|share\.js|theme\.js|styles\.css|.*\.html|manifest\.webmanifest)$/.test(rel) ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': /^(sw\.js|app\.js|extras\.js|gifts\.js|share\.js|theme\.js|nav\.js|styles\.css|.*\.html|manifest\.webmanifest)$/.test(rel) ? 'no-cache' : rel.startsWith('fonts/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
       ...(rel === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
     });
   } catch {
