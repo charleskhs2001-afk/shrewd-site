@@ -532,13 +532,14 @@ function renderGroups() {
 
 function specificHtml(data) {
   if (!data.vague) return '';
-  const chips = (data.suggestions || [])
+  const picked = data.compared || '';
+  const chips = (data.suggestions || []).filter((s) => s !== picked)
     .map((s) => `<li><button type="button" class="chip chip-strong" data-search="${esc(s)}" data-keep-base>${esc(s)}</button></li>`)
     .join('');
   return `
     <section class="specific" aria-labelledby="specificTitle">
       <h3 id="specificTitle">Make your search more specific</h3>
-      <p>“${esc(data.query)}” covers lots of different products, so prices are hard to compare like for like. ${chips ? 'Tap one to search for it:' : 'Add a model, size or brand below.'}</p>
+      <p>“${esc(data.query)}” covers lots of different products, so prices are hard to compare like for like.${picked ? ` We compared the most popular one, <strong>${esc(picked)}</strong>.` : ''} ${chips ? (picked ? 'Want a different one? Tap it:' : 'Tap one to search for it:') : 'Add a model, size or brand below.'}</p>
       ${chips ? `<ul class="chips">${chips}</ul>` : ''}
     </section>`;
 }
