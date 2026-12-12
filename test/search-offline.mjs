@@ -1,7 +1,7 @@
 // Offline checks for the search pipeline: no network, no Claude calls, no cost.
 // Run with: node test/search-offline.mjs
 import assert from 'node:assert/strict';
-import { toResult, merge, shopHosts, editDistance, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
+import { toResult, merge, shopHosts, editDistance, plainName, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
 import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
 import { categorise } from '../lib/categories.mjs';
 
@@ -521,6 +521,13 @@ await test('Off-White at a designer shop counts as the label; nothing-found fall
   const wrong = { products: [{ name: 'Off-White Arrows Knit Jumper', offers: [{ url: 'https://www.farfetch.com/uk/a.aspx', title: 'Off-White Diag Crewneck Sweatshirt', price: '£300' }] }] };
   assert.equal(toResult('Off-White Arrows Knit Jumper', wrong).groups.length, 0, 'strict drops a different model');
   assert.equal(toResult('Off-White Arrows Knit Jumper', wrong, [], { relaxed: true }).groups.length, 1, 'relaxed keeps same brand and kind');
+});
+
+await test('gta 6 matches Grand Theft Auto VI titles', async () => {
+  assert.equal(plainName('gta 6'), 'grand theft auto 6');
+  assert.equal(plainName('Xbox Series X'), 'Xbox Series X');
+  const r = toResult('gta 6', { products: [{ name: 'GTA 6', offers: [{ url: 'https://www.game.co.uk/en/grand-theft-auto-vi-ps5-1', title: 'Grand Theft Auto VI (PS5)', price: '£69.99' }] }] });
+  assert.equal(r.groups.length, 1);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
