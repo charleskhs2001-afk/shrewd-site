@@ -431,6 +431,11 @@ function send(res, status, body, headers = {}) {
     'Content-Length': buf.length,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
+    // No other site may show Shrewd inside a frame (stops click-jacking tricks).
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'Permissions-Policy': 'geolocation=(), microphone=(), payment=(self "https://js.stripe.com" "https://checkout.stripe.com")',
+    ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
     ...headers,
   });
   res.end(buf);
