@@ -754,4 +754,42 @@ await test('cost log: spend per level per day', async () => {
   assert.equal(await log.spentToday('watch'), 3.5);
 });
 
+
+await test('delivery: notes read as costs', async () => {
+  const { deliveryFromNote, deliveryValue, totalOf, byTotal } = await import('../lib/delivery.mjs');
+  assert.equal(deliveryFromNote('Free delivery'), 0);
+  assert.equal(deliveryFromNote('+£4.99 delivery'), 4.99);
+  assert.equal(deliveryFromNote('Delivery £3.95'), 3.95);
+  assert.equal(deliveryFromNote('Free delivery over £50', 60), 0);
+  assert.equal(deliveryFromNote('Free delivery over £50', 7.5), null);
+  assert.equal(deliveryFromNote('Fast delivery'), null);
+  assert.equal(deliveryFromNote(''), null);
+  assert.equal(deliveryValue(0), 0);
+  assert.equal(deliveryValue('£2.99'), 2.99);
+  assert.equal(deliveryValue(null), null);
+  assert.equal(deliveryValue(500), null);
+  // A cheap item with dear delivery ranks below a dearer item delivered free.
+  const a = { price: 6.99, deliveryCost: 4.99 }, b = { price: 7.99, deliveryCost: 0 }, c = { price: 7.5 };
+  assert.equal(totalOf(a), 11.98);
+  assert.deepEqual([a, b, c].sort(byTotal), [c, b, a]);
+});
+
+await test('delivery: read from the shop page and used to rank', async () => {
+  const page = (price, ship) => `<script type="application/ld+json">{"@type":"Product","name":"Wilson US Open Tennis Balls 4 Ball Tube","offers":{"@type":"Offer","price":"${price}","priceCurrency":"GBP","availability":"https://schema.org/InStock","shippingDetails":{"@type":"OfferShippingDetails","shippingRate":{"@type":"MonetaryAmount","value":"${ship}","currency":"GBP"},"shippingDestination":{"@type":"DefinedRegion","addressCountry":"GB"}}}}</script>`;
+  const pages = { 'https://a.co.uk/p/1': page(6.99, 4.99), 'https://b.co.uk/p/2': page(7.99, 0) };
+  const result = { query: 'wilson us open tennis balls', groups: [{ key: 'k', label: 'Wilson US Open Tennis Balls 4 Ball Tube', offers: [
+    { id: '1', retailer: 'A', url: 'https://a.co.uk/p/1', price: 6.99, title: 'Wilson US Open Tennis Balls 4 Ball Tube' },
+    { id: '2', retailer: 'B', url: 'https://b.co.uk/p/2', price: 7.99, title: 'Wilson US Open Tennis Balls 4 Ball Tube' },
+  ] }] };
+  await verifyPrices(result, { fetchPage: async (u) => pages[u] });
+  const o = result.groups[0].offers;
+  assert.equal(o[0].retailer, 'B');
+  assert.equal(o[0].deliveryCost, 0);
+  assert.equal(o[1].deliveryCost, 4.99);
+  const { present } = await import('../lib/paywall.mjs');
+  const shown = present(result, { subscriber: true, unlocked: new Set() }, { env: {} });
+  assert.equal(shown.groups[0].from, 7.99);
+  assert.equal(shown.groups[0].offers[1].total, 11.98);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

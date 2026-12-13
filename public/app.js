@@ -347,6 +347,15 @@ function trustLine(o) {
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 
 // How much more than the cheapest a shop costs, shown under its price.
+// Delivery under the price: "+£3.95 delivery" with the total, "Free delivery", or a
+// plain note that delivery is not included when the shop's cost is unknown.
+function deliveryLine(o) {
+  if (typeof o.deliveryCost !== 'number') return '<div class="dlv dlv-unknown">Excl. delivery</div>';
+  if (o.deliveryCost === 0) return '<div class="dlv">Free delivery</div>';
+  return `<div class="dlv">+${money(o.deliveryCost)} delivery</div><div class="dlv-total">${money(o.total)} total</div>`;
+}
+const totalPrice = (o) => (typeof o.total === 'number' ? o.total : o.price);
+
 function moreLine(rank, price, cheapest) {
   if (rank === 1) return '';
   const more = price - cheapest;
@@ -371,9 +380,9 @@ function shopCard(o, rank, cheapest) {
       <div class="shop-main">
         <div class="retailer">${logo || icon('shop')}<span>${esc(o.retailer)}</span>${rank === 1 ? '<span class="rank-tag">Cheapest</span>' : ''}</div>
         <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
-        <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
+        <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
-      <div class="shop-price"><div class="price">${money(o.price)}</div>${moreLine(rank, o.price, cheapest)}</div>
+      <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}${moreLine(rank, totalPrice(o), cheapest)}</div>
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
@@ -397,7 +406,7 @@ function lockedCard(o) {
         <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
         <div class="shop-meta">${checkLine(o, '')}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</span></div>
       </div>
-      <div class="shop-price"><div class="price">${money(o.price)}</div></div>
+      <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}</div>
       <div class="shop-cta">
         <button type="button" class="btn btn-light" data-unlock="${esc(o.id)}" ${off ? 'disabled' : ''}>${c.payments === 'free' ? 'Unlock for free' : `Unlock for ${shortMoney(unlockPriceOf(o))}`}</button>
         ${c.payments === 'free' ? '' : `<button type="button" class="text-link" data-subscribe ${off ? 'disabled' : ''}>or everything, ${shortMoney(c.subscriptionPrice)} a month</button>`}
@@ -407,14 +416,15 @@ function lockedCard(o) {
 }
 
 function groupHtml(g, maxPrice, minPrice) {
-  const cheapest = g.offers[0].price;
-  const dearest = g.offers[g.offers.length - 1].price;
+  const cheapest = totalPrice(g.offers[0]);
+  const dearest = Math.max.apply(null, g.offers.map(totalPrice));
+  const incl = typeof g.offers[0].deliveryCost === 'number' ? ' incl. delivery' : '';
   const shown = g.offers.map((o, i) => ({ o, rank: i + 1 })).filter(({ o }) => (!maxPrice || o.price <= maxPrice) && (!minPrice || o.price >= minPrice));
   if (!shown.length) return '';
   const spread = dearest - cheapest;
   const summary = g.retailers > 1
-    ? `Cheapest <strong>${money(cheapest)}</strong> · ${g.retailers} shops compared${spread >= 0.01 ? ` · up to ${money(spread)} between them` : ''}`
-    : `<strong>${money(cheapest)}</strong> · only one trusted shop has this right now`;
+    ? `Cheapest <strong>${money(cheapest)}</strong>${incl} · ${g.retailers} shops compared${spread >= 0.01 ? ` · up to ${money(spread)} between them` : ''}`
+    : `<strong>${money(cheapest)}</strong>${incl} · only one trusted shop has this right now`;
   const saved = listHas(g.key);
   return `
     <article class="group">
