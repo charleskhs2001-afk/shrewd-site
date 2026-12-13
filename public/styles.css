@@ -999,3 +999,5 @@ main, footer.foot { position: relative; z-index: 1; }
 .wait-tip .wt-b { font-size: 15px; color: var(--fg); line-height: 1.5; }
 .wait-tip.in .wt-b { transition-delay: 0.06s; }
 @media (prefers-reduced-motion: reduce) { .search-mark i { animation: none; } }
+.nf-search { display: flex; gap: 8px; margin: 18px 0 8px; }
+.nf-search input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg); color: var(--fg); font: inherit; }

@@ -1478,6 +1478,10 @@ async function handleStatic(req, res, url) {
       ...(rel === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
     });
   } catch {
+    // A page people can use: search box and a way home, rather than bare text.
+    if (!/\.[a-z0-9]{2,5}$/i.test(url.pathname)) {
+      try { return send(res, 404, readFileSync(path.join(PUBLIC, '404.html')), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); } catch { /* fall through */ }
+    }
     return send(res, 404, 'not found');
   }
 }
