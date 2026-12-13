@@ -1448,7 +1448,8 @@ async function handleStatic(req, res, url) {
     return send(res, deal ? 200 : 404, dealPageHtml({ entry, deal, history, site: PUBLIC_URL, siteName: SITE_NAME }), { 'Content-Type': TYPES['.html'], 'Cache-Control': deal ? 'public, max-age=600' : 'no-cache' });
   }
   if (url.pathname === '/ads.txt') {
-    return env('ADS_TXT') ? send(res, 200, env('ADS_TXT') + '\n', { 'Content-Type': TYPES['.txt'] }) : send(res, 404, 'not found');
+    const adsTxt = env('ADS_TXT') || 'google.com, pub-1756958548269558, DIRECT, f08c47fec0942fa0';
+    return adsTxt ? send(res, 200, adsTxt + '\n', { 'Content-Type': TYPES['.txt'] }) : send(res, 404, 'not found');
   }
   let rel;
   try { rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, ''); }
@@ -1495,7 +1496,7 @@ function indexHtml(html, url) {
   const q = cleanQuery(url.searchParams.get('q'));
   const page = q ? `${PUBLIC_URL}/?q=${encodeURIComponent(q)}` : `${PUBLIC_URL}/`;
   // Lets Google AdSense confirm this site belongs to the account (their meta-tag check).
-  const adClient = env('ADSENSE_CLIENT');
+  const adClient = env('ADSENSE_CLIENT') || 'ca-pub-1756958548269558';
   if (/^ca-pub-\d+$/.test(adClient)) html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="google-adsense-account" content="${adClient}">`);
   html = html.split('__ORIGIN__').join(PUBLIC_URL)
     .split('content="/og-image.png"').join(`content="${PUBLIC_URL}/og-image.png"`)
