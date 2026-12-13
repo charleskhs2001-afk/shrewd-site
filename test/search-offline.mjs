@@ -792,4 +792,35 @@ await test('delivery: read from the shop page and used to rank', async () => {
   assert.equal(shown.groups[0].offers[1].total, 11.98);
 });
 
+await test('bargain hunt: one extra look finds a cheaper shop', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  process.env.PLAN_RESEARCH = 'off';
+  const asks = [];
+  const reply = (offers) => ({
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: { web_search_requests: 1 } },
+    content: [
+      { type: 'web_search_tool_result', content: offers.map((o) => ({ url: o.url })) },
+      { type: 'text', text: JSON.stringify({ products: [{ name: 'Wilson US Open Tennis Balls 4 Ball Tube', offers }] }) },
+    ],
+  });
+  const t = 'Wilson US Open Tennis Balls 4 Ball Tube';
+  setClientForTests({ messages: {
+    create: async () => ({ usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'text', text: '{"category":"Sport","product":"Wilson US Open Tennis Balls 4 Ball Tube","known":true}' }] }),
+    stream: (req) => {
+      const text = req.messages[0].content; asks.push(text);
+      const r = /for LESS/.test(text)
+        ? reply([{ retailer: 'Cheap Tennis', price: 6.5, url: 'https://cheaptennis.co.uk/p/wilson-us-open-4', title: t, deliveryCost: 0 }])
+        : reply([{ retailer: 'Newitts', price: 7.5, url: 'https://www.newitts.co.uk/p/wilson-us-open-4', title: t }, { retailer: 'Racketworld', price: 8.99, url: 'https://racketworld.co.uk/p/wilson-us-open-4', title: t }]);
+      return { finalMessage: async () => r, abort() {}, currentMessage: r };
+    },
+  } });
+  const res = await aiSearch('wilson us open tennis balls', { level: 'quick', verify: async () => {} });
+  setClientForTests(null);
+  assert.ok(asks.some((a) => /for LESS/.test(a) && /£7\.50/.test(a)), 'bargain prompt sent with current cheapest');
+  assert.equal(res.groups[0].offers[0].retailer, 'Cheap Tennis');
+  assert.equal(res.sourceStats.bargain.added, 1);
+  assert.ok(res.cost.pence < 10);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -354,6 +354,28 @@ function deliveryLine(o) {
   if (o.deliveryCost === 0) return '<div class="dlv">Free delivery</div>';
   return `<div class="dlv">+${money(o.deliveryCost)} delivery</div><div class="dlv-total">${money(o.total)} total</div>`;
 }
+// Multipacks: "£1.88 per ball" so a 4-ball tube and an 18-tube box can be compared.
+// Reads the largest count in the title ("18 Tubes (72 Balls)" counts 72 balls).
+const UNIT_WORDS = 'balls?|tubes?|cans?|packs?|bottles?|pods?|capsules?|tablets?|bars?|rolls?|pairs?|pieces?|pcs|items?|count|ct|sheets?|bags?|boxes|batteries|nappies|wipes';
+function unitOf(title) {
+  const t = String(title || '').toLowerCase();
+  let best = null;
+  const take = (n, unit) => { n = Number(n); if (n > 1 && n <= 1000 && (!best || n > best.n)) best = { n, unit }; };
+  const re = new RegExp('(\\d{1,4})\\s*(?:x\\s*)?(' + UNIT_WORDS + ')\\b', 'g');
+  let m;
+  while ((m = re.exec(t))) take(m[1], m[2]);
+  const pk = /pack of (\d{1,4})|(\d{1,4})[ -]pack\b/.exec(t);
+  if (pk) take(pk[1] || pk[2], 'item');
+  if (!best) return null;
+  let u = best.unit.replace(/^(pcs|pieces?|count|ct|items?|packs?)$/, 'item').replace(/(ies)$/, 'y').replace(/(xes|ches)$/, (x) => x.slice(0, -2)).replace(/s$/, '');
+  if (u === 'battery') u = 'battery';
+  return { n: best.n, unit: u };
+}
+function unitLine(o) {
+  const u = unitOf(o.title);
+  if (!u) return '';
+  return `<div class="dlv unit">${money(totalPrice(o) / u.n)} per ${esc(u.unit)}</div>`;
+}
 const totalPrice = (o) => (typeof o.total === 'number' ? o.total : o.price);
 
 function moreLine(rank, price, cheapest) {
@@ -382,7 +404,7 @@ function shopCard(o, rank, cheapest) {
         <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
         <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
-      <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}${moreLine(rank, totalPrice(o), cheapest)}</div>
+      <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${moreLine(rank, totalPrice(o), cheapest)}</div>
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
