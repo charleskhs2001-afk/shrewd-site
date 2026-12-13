@@ -1501,7 +1501,7 @@ async function handleStatic(req, res, url) {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
       // The service worker and the app's own code must always be fresh, so an update
       // shows straight away instead of an old copy hanging about.
-      'Cache-Control': /^(sw\.js|app\.js|extras\.js|gifts\.js|share\.js|theme\.js|nav\.js|seasons\.js|styles\.css|.*\.html|manifest\.webmanifest)$/.test(rel) ? 'no-cache' : rel.startsWith('fonts/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+      'Cache-Control': /^(sw\.js|app\.js|auth\.js|extras\.js|gifts\.js|share\.js|theme\.js|nav\.js|seasons\.js|styles\.css|.*\.html|manifest\.webmanifest)$/.test(rel) ? 'no-cache' : rel.startsWith('fonts/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
       ...(rel === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
     });
   } catch {

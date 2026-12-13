@@ -1012,3 +1012,5 @@ main, footer.foot { position: relative; z-index: 1; }
 .was { font-size: 12px; color: var(--fg-3); text-decoration: line-through; }
 .low-stock { font-size: 12px; color: #A4570B; }
 [data-theme="dark"] .low-stock { color: #F0A65A; }
+/* Bigger tap area for the small logo in the sticky search bar */
+.brand-small { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
