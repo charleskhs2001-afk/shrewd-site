@@ -2,7 +2,7 @@
 // Run with: node test/search-offline.mjs
 import assert from 'node:assert/strict';
 import { toResult, merge, shopHosts, editDistance, plainName, isListingUrl, brandIn, brandMatches, kindMatches, parseJson, parsePrice, sameName } from '../lib/ai-search.mjs';
-import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices } from '../lib/verify.mjs';
+import { readShopPrice, chooseLivePrice, readShopifyProduct, shopifyJsonUrl, verifyPrices, samePageProduct } from '../lib/verify.mjs';
 import { categorise } from '../lib/categories.mjs';
 
 let passed = 0;
@@ -144,6 +144,43 @@ await test('verifyPrices: Shopify fallback, also-at links, sold out', async () =
   await verifyPrices(result, { fetchPage, budgetMs: 3000 });
   assert.deepEqual(result.groups[0].offers.map((o) => o.price), [45, 52]);
   assert.deepEqual(result.alsoAt.map((o) => o.retailer), ['Argos']);
+});
+
+await test('links: category pages are not product pages', () => {
+  assert.equal(isListingUrl('https://www.amazon.co.uk/b?node=12345'), true);
+  assert.equal(isListingUrl('https://www.wickes.co.uk/c/power-tools'), true);
+  assert.equal(isListingUrl('https://www.example.co.uk/sale/kitchen'), true);
+  assert.equal(isListingUrl('https://www.example.co.uk/sale/ninja-af400uk-12345'), false);
+  assert.equal(isListingUrl('https://www.amazon.co.uk/dp/B0ABCDE123'), false);
+  assert.equal(isListingUrl('https://www.selfridges.com/GB/en/cat/off-white-arrows-jumper_1/'), false);
+});
+
+await test('pages: same product, or a different one', () => {
+  assert.equal(samePageProduct('Ninja Foodi MAX Dual Zone AF400UK 9.5L', 'Ninja AF400UK Foodi Dual Zone Air Fryer'), true);
+  assert.equal(samePageProduct('Ninja Foodi MAX Dual Zone AF400UK 9.5L', 'Ninja AF300UK Foodi Dual Zone 7.6L'), false);
+  assert.equal(samePageProduct('Lego Star Wars Millennium Falcon', 'Kitchen Appliances | Shop'), false);
+});
+
+await test('verifyPrices: wrong page, not a product page, ex-VAT, unchecked undercut', async () => {
+  const ld = (name, price, extra = '') => `<script type="application/ld+json">{"@type":"Product","name":"${name}","offers":{"price":"${price}","priceCurrency":"GBP"${extra}}}</script>`;
+  const pages = {
+    'https://a.co.uk/p/1': ld('Ninja AF400UK Dual Zone', '159.00'),
+    'https://b.co.uk/p/2': ld('Ninja AF300UK Dual Zone', '129.00'),
+    'https://c.co.uk/p/3': '<html><title>Air fryers | Shop</title><p>Lots of things</p></html>',
+    'https://d.co.uk/p/4': ld('Ninja AF400UK Dual Zone', '140.00', ',"valueAddedTaxIncluded":false'),
+  };
+  const fetchPage = async (u) => { if (pages[u]) return pages[u]; throw new Error('403'); };
+  const t = 'Ninja Foodi MAX Dual Zone AF400UK';
+  const result = { groups: [{ key: 'k', label: t, offers: [
+    { id: '1', retailer: 'A', title: t, price: 159, url: 'https://a.co.uk/p/1' },
+    { id: '2', retailer: 'B', title: t, price: 129, url: 'https://b.co.uk/p/2' },
+    { id: '3', retailer: 'C', title: t, price: 120, url: 'https://c.co.uk/p/3' },
+    { id: '4', retailer: 'D', title: t, price: 168, url: 'https://d.co.uk/p/4' },
+    { id: '5', retailer: 'E', title: t, price: 99, url: 'https://e.co.uk/p/5' },
+    { id: '6', retailer: 'F', title: t, price: 165, url: 'https://f.co.uk/p/6' },
+  ] }], sourceStats: {} };
+  await verifyPrices(result, { fetchPage, budgetMs: 3000 });
+  assert.deepEqual(result.groups[0].offers.map((o) => o.retailer + o.price), ['A159', 'F165', 'D168']);
 });
 
 await test('categories', () => {
