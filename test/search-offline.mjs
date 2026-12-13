@@ -833,4 +833,17 @@ await test('sale and low stock read from the shop page', async () => {
   assert.equal(o.lowStock, true);
 });
 
+await test('same barcode under two headings is joined', async () => {
+  const page = (price) => `<script type="application/ld+json">{"@type":"Product","name":"Wilson US Open Tennis Balls 4 Ball Tube","gtin13":"0097512345678","offers":{"@type":"Offer","price":"${price}","priceCurrency":"GBP","availability":"https://schema.org/InStock"}}</script>`;
+  const t = 'Wilson US Open Tennis Balls 4 Ball Tube';
+  const result = { query: 'wilson us open', groups: [
+    { key: 'a', label: t, offers: [{ id: '1', retailer: 'A', url: 'https://a.co.uk/p/1', price: 7.5, title: t }] },
+    { key: 'b', label: 'Wilson US Open Ball Can', offers: [{ id: '2', retailer: 'B', url: 'https://b.co.uk/p/2', price: 8, title: t }] },
+  ] };
+  const pages = { 'https://a.co.uk/p/1': page(7.5), 'https://b.co.uk/p/2': page(8) };
+  await verifyPrices(result, { fetchPage: async (u) => pages[u] });
+  assert.equal(result.groups.length, 1);
+  assert.deepEqual(result.groups[0].offers.map((o) => o.retailer), ['A', 'B']);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

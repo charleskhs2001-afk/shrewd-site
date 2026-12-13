@@ -261,13 +261,37 @@ async function readCache(key) {
 // Standard keeps the plain key, so results cached before levels existed still count.
 const levelKey = (key, level) => (!level || level === DEFAULT_LEVEL ? key : `${key}#${level}`);
 
+// A saved result is reused for hours, but shops change prices during the day. When its
+// prices are older than PRICE_RECHECK_MINUTES (default 120), they are checked again on
+// the shops' own pages before it is shown. Free: no paid search, only page visits.
+const RECHECK_MS = Number(env('PRICE_RECHECK_MINUTES', '120')) * 60 * 1000;
+const rechecking = new Map();
+async function recheck(key, r) {
+  if (!RECHECK_MS || !r || !r.groups || !r.groups.length || !r.checkedAt) return r;
+  if (Date.now() - (r.checkedAt || r.fetchedAt || 0) < RECHECK_MS) return r;
+  if (rechecking.has(key)) return rechecking.get(key);
+  const p = (async () => {
+    try {
+      const copy = structuredClone(r);
+      await verifyPrices(copy, { fetchPage, budgetMs: 6000 });
+      if (!copy.groups.length) return r; // every shop failed this time: keep what we had
+      copy.recheckedAt = Date.now();
+      remember(key, copy);
+      writeFile(cacheFile(key), JSON.stringify(copy)).catch(() => {});
+      return copy;
+    } catch { return r; } finally { rechecking.delete(key); }
+  })();
+  rechecking.set(key, p);
+  return p;
+}
+
 // costLevel: the name the cost log uses (the price-drop checker logs as 'watch').
 async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}) {
   const key = levelKey(normalise(query), level);
   const cached = await readCache(key);
-  if (fresh(cached)) return cached;
+  if (fresh(cached)) return recheck(key, cached);
   const higher = await freshAtOrAbove(normalise(query), level);
-  if (higher) return higher.result;
+  if (higher) return recheck(higher.key, higher.result);
   if (inflight.has(key)) return inflight.get(key);
   const logLevel = costLevel || level;
   stages.set(key, 'finding');
