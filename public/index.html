@@ -46,7 +46,7 @@
         <input id="miniQ" type="search" placeholder="Search another product" maxlength="600" tabindex="-1">
         <button type="submit" class="btn" tabindex="-1">Search</button>
       </form>
-      <button type="button" class="list-btn list-btn-dark" data-open-list tabindex="-1" aria-label="Open your Christmas list">
+      <button type="button" class="list-btn list-btn-dark" data-open-list tabindex="-1" aria-label="Open your list" data-list-label="Open your %s">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>
         <span class="list-count" data-list-count>0</span>
       </button>
@@ -58,7 +58,7 @@
       <a class="brand" href="/"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></a>
       <nav class="bar-actions" aria-label="Your account">
         <button type="button" id="dealsBtn" class="text-link" hidden>Your unlocked deals</button>
-        <button type="button" class="list-btn" data-open-list aria-label="Open your Christmas list">
+        <button type="button" class="list-btn" data-open-list aria-label="Open your list" data-list-label="Open your %s">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>
           <span class="list-label">My list</span>
           <span class="list-count" data-list-count>0</span>
@@ -182,7 +182,7 @@
         <article class="plan">
           <h3>Plus</h3>
           <p class="plan-price"><span data-plan-price="plus">£4.99</span><small>a month</small></p>
-          <p class="plan-for">For regular shoppers and Christmas lists.</p>
+          <p class="plan-for">For regular shoppers and gift lists.</p>
           <ul>
             <li><span><strong><span data-plan-credits="plus">80</span> credits a month</strong>, about 40 Standard searches</span></li>
             <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
@@ -248,12 +248,12 @@
           <summary>Do shops pay to appear or to be ranked higher?</summary>
           <p>No. Shops are ordered by price, cheapest first, and nothing else.</p>
         </details>
-        <details>
+        <details data-xmas-only>
           <summary>Will it arrive before Christmas?</summary>
           <p>Each shop sets its own last order date for Christmas delivery. Check it on the shop's website before you order. We are not the seller, so we cannot guarantee stock or delivery.</p>
         </details>
         <details>
-          <summary>What is the Christmas list?</summary>
+          <summary>What is <span data-list-name-the>the Christmas list</span>?</summary>
           <p>Tap "Add to list" on any product to save it, with its lowest price. Your list adds up the total and can be shared. It is kept on your device only.</p>
         </details>
       </div>
@@ -265,7 +265,7 @@
   <footer class="cover foot">
     <div class="wrap">
       <div class="foot-brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></div>
-      <p class="foot-xmas">Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
+      <p class="foot-xmas" data-xmas-only>Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
       <p class="foot-links"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#plans">Pricing</a><a href="#faq">Questions</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
       <p><span data-site-name>Shrewd</span> compares prices published by retailers and, where a shop allows it, checks them on the shop's own website. Prices and stock change quickly: always confirm the price, delivery cost and delivery date on the shop's site before you buy. We are not the seller and cannot guarantee stock or delivery.</p>
       <p>Plus and Pro are billed monthly and can be cancelled at any time. Credit packs are one-off payments and never expire.</p>
@@ -277,8 +277,8 @@
   <div class="drawer-backdrop" id="listBackdrop" hidden></div>
   <aside class="drawer" id="listDrawer" role="dialog" aria-modal="true" aria-labelledby="listTitle" hidden>
     <div class="drawer-head">
-      <h2 id="listTitle">Your Christmas list</h2>
-      <button type="button" class="icon-btn" id="closeList" aria-label="Close your Christmas list">
+      <h2 id="listTitle">Your <span data-list-name>Christmas list</span></h2>
+      <button type="button" class="icon-btn" id="closeList" aria-label="Close your list" data-list-label="Close your %s">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>

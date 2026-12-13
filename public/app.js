@@ -125,7 +125,14 @@ async function share({ title, text, url }) {
   }
 }
 
-// ---------- Christmas list (kept on this device only) ----------
+// ---------- the list: "Christmas list" from November to Christmas Day, "list" otherwise ----------
+const XMAS_SEASON = (() => { const d = new Date(); return d.getMonth() === 10 || (d.getMonth() === 11 && d.getDate() <= 25); })();
+const LIST_NAME = XMAS_SEASON ? 'Christmas list' : 'list';
+for (const el of document.querySelectorAll('[data-list-name]')) el.textContent = XMAS_SEASON ? 'Christmas list' : 'list';
+for (const el of document.querySelectorAll('[data-list-name-the]')) el.textContent = XMAS_SEASON ? 'the Christmas list' : 'My list';
+for (const el of document.querySelectorAll('[data-list-label]')) el.setAttribute('aria-label', el.dataset.listLabel.replace('%s', LIST_NAME));
+for (const el of document.querySelectorAll('[data-xmas-only]')) el.hidden = !XMAS_SEASON;
+// (kept on this device only)
 const LIST_KEY = 'christmasList';
 function readList() {
   try { return JSON.parse(localStorage.getItem(LIST_KEY)) || []; } catch { return []; }
@@ -160,7 +167,7 @@ function toggleList(key, btn) {
       added: Date.now(),
     });
     writeList(list);
-    toast('Added to your Christmas list.');
+    toast(`Added to your ${LIST_NAME}.`);
   }
   if (btn) {
     const on = listHas(key);
@@ -245,8 +252,8 @@ function shareList() {
   const lines = list.map((x) => `- ${x.label}: ${money(x.price)}${x.shop ? ` at ${x.shop}` : ''}`);
   const total = list.reduce((n, x) => n + x.price, 0);
   share({
-    title: 'My Christmas list',
-    text: `My Christmas list, at the lowest prices I found:\n${lines.join('\n')}\nTotal: ${money(total)}\nFound with ${state.config.siteName}:`,
+    title: `My ${LIST_NAME}`,
+    text: `My ${LIST_NAME}, at the lowest prices I found:\n${lines.join('\n')}\nTotal: ${money(total)}\nFound with ${state.config.siteName}:`,
     url: location.origin,
   });
 }
