@@ -354,6 +354,24 @@ function deliveryLine(o) {
   if (o.deliveryCost === 0) return '<div class="dlv">Free delivery</div>';
   return `<div class="dlv">+${money(o.deliveryCost)} delivery</div><div class="dlv-total">${money(o.total)} total</div>`;
 }
+// When a bigger pack works out cheaper per item than the cheapest single price, say so.
+function valueHtml(data, best) {
+  let pick = null;
+  data.groups.forEach((g) => {
+    const o = g.offers && g.offers[0];
+    if (!o) return;
+    const u = unitOf(o.title || g.label);
+    if (!u) return;
+    const each = g.from / u.n;
+    if (!pick || (u.unit === pick.unit && each < pick.each)) pick = { g, each, unit: u.unit, n: u.n };
+  });
+  if (!pick || pick.g === best) return '';
+  const bu = unitOf((best.offers[0] && best.offers[0].title) || best.label);
+  const bestEach = bu && bu.unit === pick.unit ? best.from / bu.n : best.from;
+  if (pick.each >= bestEach * 0.95) return '';
+  return `<p class="value-note">${icon('tag')}<span><strong>Better value:</strong> ${esc(pick.g.label)} works out at ${money(pick.each)} per ${esc(pick.unit)}${bu && bu.unit === pick.unit ? `, against ${money(bestEach)} for the cheapest pack` : ''}.</span></p>`;
+}
+
 // Multipacks: "£1.88 per ball" so a 4-ball tube and an 18-tube box can be compared.
 // Reads the largest count in the title ("18 Tubes (72 Balls)" counts 72 balls).
 const UNIT_WORDS = 'balls?|tubes?|cans?|packs?|bottles?|pods?|capsules?|tablets?|bars?|rolls?|pairs?|pieces?|pcs|items?|count|ct|sheets?|bags?|boxes|batteries|nappies|wipes';
@@ -404,7 +422,7 @@ function shopCard(o, rank, cheapest) {
         <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
         <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
-      <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${moreLine(rank, totalPrice(o), cheapest)}</div>
+      <div class="shop-price">${o.wasPrice ? `<div class="was">Was ${money(o.wasPrice)}</div>` : ''}<div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${o.lowStock ? '<div class="low-stock">Low stock</div>' : ''}${moreLine(rank, totalPrice(o), cheapest)}</div>
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
@@ -840,8 +858,9 @@ function renderResults(data) {
         <h2>Prices for “${esc(data.query)}”</h2>
         <p class="summary-line">${shops} ${shops === 1 ? 'shop' : 'shops'} checked. Cheapest price: <strong>${money(best.from)}</strong>.</p>
         <p>${note}</p>
+        ${valueHtml(data, best)}
         <div class="summary-actions"><button type="button" class="btn btn-ghost" data-focus-search>Change search</button>${data.groups.length > 1 ? '<button type="button" class="btn btn-ghost" data-jump-filters>Filters and sorting</button>' : ''}</div>
-        <p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Delivery costs are not included; the shop shows them at checkout.</p>
+        <p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Totals include delivery where the shop shows its cost; others are marked “Excl. delivery”.</p>
       </div>
       <div class="best-bar">
         <span class="best-label">Lowest price found</span>

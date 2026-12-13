@@ -823,4 +823,14 @@ await test('bargain hunt: one extra look finds a cheaper shop', async () => {
   assert.ok(res.cost.pence < 10);
 });
 
+await test('sale and low stock read from the shop page', async () => {
+  const html = `<script type="application/ld+json">{"@type":"Product","name":"Wilson US Open Tennis Balls 4 Ball Tube","offers":{"@type":"Offer","price":"7.50","priceCurrency":"GBP","availability":"https://schema.org/LimitedAvailability","priceSpecification":[{"@type":"UnitPriceSpecification","price":"7.50","priceCurrency":"GBP"},{"@type":"UnitPriceSpecification","priceType":"https://schema.org/StrikethroughPrice","price":"9.99","priceCurrency":"GBP"}]}}</script>`;
+  const result = { query: 'wilson us open tennis balls', groups: [{ key: 'k', label: 'x', offers: [{ id: '1', retailer: 'A', url: 'https://a.co.uk/p/1', price: 7.5, title: 'Wilson US Open Tennis Balls 4 Ball Tube' }] }] };
+  await verifyPrices(result, { fetchPage: async () => html });
+  const o = result.groups[0].offers[0];
+  assert.equal(o.price, 7.5);
+  assert.equal(o.wasPrice, 9.99);
+  assert.equal(o.lowStock, true);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
