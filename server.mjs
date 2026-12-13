@@ -1494,6 +1494,9 @@ function indexHtml(html, url) {
   const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const q = cleanQuery(url.searchParams.get('q'));
   const page = q ? `${PUBLIC_URL}/?q=${encodeURIComponent(q)}` : `${PUBLIC_URL}/`;
+  // Lets Google AdSense confirm this site belongs to the account (their meta-tag check).
+  const adClient = env('ADSENSE_CLIENT');
+  if (/^ca-pub-\d+$/.test(adClient)) html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="google-adsense-account" content="${adClient}">`);
   html = html.split('__ORIGIN__').join(PUBLIC_URL)
     .split('content="/og-image.png"').join(`content="${PUBLIC_URL}/og-image.png"`)
     .replace('<meta property="og:type"', `<meta property="og:url" content="${attr(page)}">\n  <link rel="canonical" href="${attr(page)}">\n  <meta property="og:type"`);
