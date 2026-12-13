@@ -867,13 +867,9 @@ function showSearching(q) {
       <div class="sk-head"><span class="sk-line w60"></span><span class="sk-line w30"></span></div>
       <div class="sk-row">${'<div class="sk-card"><span class="sk-img"></span><span class="sk-line w50"></span><span class="sk-line w80"></span><span class="sk-line w70"></span></div>'.repeat(4)}</div>
     </div>`;
-  const steps = [...el.querySelectorAll('.search-steps li')];
-  const advance = (n) => () => {
-    if (!steps[n] || !steps[n].isConnected) return;
-    steps[n - 1].className = 'done';
-    steps[n].className = 'active';
-  };
-  stepTimers = [setTimeout(advance(1), 2500), setTimeout(advance(2), 5500), setTimeout(advance(3), 8500)];
+  // The steps follow the server: finding first; once it is checking prices on the shops'
+  // own pages, the trusted-list and matching steps are done too. No guessing on a timer.
+  showStage('finding');
   // A real clock, and an honest note if it runs long.
   const started = Date.now(), clock = el.querySelector('.search-clock'), note = el.querySelector('.search-note');
   clockTimer = setInterval(() => {
@@ -898,6 +894,13 @@ function showSearching(q) {
   };
   showTip();
   tipTimer = setInterval(showTip, 6000);
+}
+
+function showStage(stage) {
+  const steps = [...document.querySelectorAll('#results .search-steps li')];
+  if (!steps.length) return;
+  const upTo = stage === 'checking' ? 3 : 0;
+  steps.forEach((li, i) => { li.className = i < upTo ? 'done' : i === upTo ? 'active' : ''; });
 }
 
 function setSearchBusy(busy) {
@@ -935,6 +938,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     for (let i = 0; i < 60; i++) {
       data = await api(`/api/search?quick=1&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}`);
       if (!data.pending || state.query !== q) break;
+      if (data.stage) showStage(data.stage);
       await new Promise((r) => setTimeout(r, 1500));
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');

@@ -194,6 +194,7 @@ const inflight = new Map(); // key -> promise
 const recentFail = new Map(); // key -> time a search failed
 const jobCharges = new Map(); // key -> charges taken for the running search, refunded if it fails
 const offerIndex = new Map(); // offer id -> offer (for checkout and photos)
+const stages = new Map(); // key -> 'finding' | 'checking', so the page can show where a search really is
 
 // Keeps memory use flat however many different searches people make.
 function remember(key, result) {
@@ -268,13 +269,14 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
   if (higher) return higher.result;
   if (inflight.has(key)) return inflight.get(key);
   const logLevel = costLevel || level;
+  stages.set(key, 'finding');
   const p = (async () => {
     try {
       // With an Anthropic API key, Claude searches the live web; otherwise the old Bing route.
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
         try {
-          result = await aiSearch(query.trim().slice(0, 120), { level, verify: (r) => verifyPrices(r, { fetchPage }).catch(() => {}) }); // what was typed, for Claude to read
+          result = await aiSearch(query.trim().slice(0, 120), { level, verify: (r) => { stages.set(key, 'checking'); return verifyPrices(r, { fetchPage }).catch(() => {}); } }); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
           throw err;
@@ -285,7 +287,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
           errors: (ss.searchErrors || []).length } });
         const checkStart = Date.now();
-        if (!result.verified) await verifyPrices(result, { fetchPage }).catch(() => {});
+        if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage }).catch(() => {}); }
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
         const all = result.groups.flatMap((g) => g.offers);
         result.sourceStats = { ...result.sourceStats, pricesConfirmedOnShopPage: all.filter((o) => o.check === 'confirmed' || o.check === 'updated').length, pricesShown: all.length, withPhoto: all.filter((o) => o.image).length };
@@ -309,6 +311,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
       throw err;
     } finally {
       inflight.delete(key);
+      stages.delete(key);
     }
   })();
   inflight.set(key, p);
@@ -1019,7 +1022,7 @@ async function handleApi(req, res, url) {
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), 8000))])
         : await job;
-      if (!result) return json(res, 202, { pending: true });
+      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(normalise(q), level.name)) || 'finding' });
       const access = await getAccess(req);
       if (result.groups?.length) {
         popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
