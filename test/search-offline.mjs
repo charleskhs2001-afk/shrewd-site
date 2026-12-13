@@ -183,6 +183,22 @@ await test('verifyPrices: wrong page, not a product page, ex-VAT, unchecked unde
   assert.deepEqual(result.groups[0].offers.map((o) => o.retailer + o.price), ['A159', 'F165', 'D168']);
 });
 
+await test('affiliate links: Awin for joined shops, Skimlinks otherwise, off by default', async () => {
+  const { affiliateUrl, affiliateOn } = await import('../lib/affiliate.mjs');
+  const url = 'https://www.argos.co.uk/product/123?x=1';
+  assert.equal(affiliateUrl(url, {}), url);
+  assert.equal(affiliateOn({}), false);
+  const env = { AWIN_PUBLISHER_ID: '999', AWIN_MERCHANTS: 'argos.co.uk=1234, https://www.currys.co.uk = 5678', SKIMLINKS_ID: '123X456' };
+  assert.equal(affiliateUrl(url, env), 'https://www.awin1.com/cread.php?awinmid=1234&awinaffid=999&ued=' + encodeURIComponent(url));
+  assert.ok(affiliateUrl('https://www.currys.co.uk/p/1', env).includes('awinmid=5678'));
+  assert.equal(affiliateUrl('https://shop.example.co.uk/p/1', env), 'https://go.skimresources.com/?id=123X456&url=' + encodeURIComponent('https://shop.example.co.uk/p/1'));
+  assert.equal(affiliateUrl('http://insecure.co.uk/p', env), 'http://insecure.co.uk/p');
+  const { present } = await import('../lib/paywall.mjs');
+  const r = present({ query: 'x', groups: [{ key: 'k', label: 'X', offers: [{ id: 'a', retailer: 'Argos', price: 10, url, title: 'X' }] }] }, { subscriber: true, unlocked: new Set() }, { env });
+  assert.ok(r.groups[0].offers[0].url.startsWith('https://www.awin1.com/'));
+  assert.equal(r.affiliate, true);
+});
+
 await test('categories', () => {
   assert.equal(categorise('offwhite jumper').name, 'Designer and streetwear');
   assert.equal(categorise('pokemon booster box').name, 'Books, music, film and collectables');

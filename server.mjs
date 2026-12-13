@@ -14,6 +14,7 @@ import { aiSearch, setPlanStore } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
+import { affiliateUrl, affiliateOn } from './lib/affiliate.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
 import { RETAILERS } from './lib/retailers.mjs';
@@ -948,7 +949,8 @@ async function handleApi(req, res, url) {
       signin: enabledProviders(process.env),
       email: mailer.enabled,
       watchLimit: access.account ? watchLimit(isOwner(access.cookie) ? 'pro' : access.planKind || 'free') : null,
-      unlocks: access.unlocks,
+      unlocks: (access.unlocks || []).map((d) => (d && d.url ? { ...d, url: affiliateUrl(d.url, process.env, { ref: 'u' }) } : d)),
+      affiliate: affiliateOn(),
       retailerCount: RETAILERS.length,
       verifiedSellers: ALLOW_VERIFIED_UK,
       // Pro (and the owner) never see adverts.

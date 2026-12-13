@@ -787,9 +787,10 @@ function renderResults(data) {
       ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
     return;
   }
-  const note = data.exact
+  const note = (data.exact
     ? 'Each product lists every trusted UK shop selling it, cheapest first.'
-    : `We could not find an exact match for “${esc(data.query)}”. These are the closest products from trusted sellers.`;
+    : `We could not find an exact match for “${esc(data.query)}”. These are the closest products from trusted sellers.`)
+    + (data.affiliate ? ' Some shop links earn us a small commission if you buy. You pay the same, and it never changes the order.' : '');
 
   // The single cheapest price anywhere in these results, so it is the first thing seen.
   const best = data.groups.reduce((b, g) => (!b || g.from < b.g.from ? { g } : b), null).g;
