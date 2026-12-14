@@ -1539,8 +1539,26 @@ function indexHtml(html, url) {
   return html;
 }
 
+// The site's old addresses send visitors to the current one (PUBLIC_URL), keeping the page
+// they asked for. OLD_HOSTS lists them (comma separated). The health check, ads.txt and
+// anything other than a plain page visit (sign-ins, payments, searches) still answer on
+// the old address, so nothing in progress breaks.
+const OLD_HOSTS = env('OLD_HOSTS', 'shrewd.sparkwash.co.uk').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+const PUBLIC_HOST = (() => { try { return new URL(PUBLIC_URL).host.toLowerCase(); } catch { return ''; } })();
+function oldHostRedirect(req, res) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (!host || host === PUBLIC_HOST || !OLD_HOSTS.includes(host)) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const path = String(req.url || '/');
+  if (/^\/(api|auth)\//.test(path) || path === '/ads.txt') return false;
+  res.writeHead(301, { Location: PUBLIC_URL + path, 'Cache-Control': 'public, max-age=3600' });
+  res.end();
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
+    if (oldHostRedirect(req, res)) return;
     const url = new URL(req.url, PUBLIC_URL);
     maybeCheckWatches();
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
