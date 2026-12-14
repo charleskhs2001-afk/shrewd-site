@@ -1014,3 +1014,22 @@ main, footer.foot { position: relative; z-index: 1; }
 [data-theme="dark"] .low-stock { color: #F0A65A; }
 /* Bigger tap area for the small logo in the sticky search bar */
 .brand-small { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Search level guidance */
+.level-ask { margin: 18px auto 0; font-size: 14px; color: var(--fg-2); text-align: center; }
+.level-ask + .levels { margin-top: 8px; }
+.level-ask .text-link { margin-left: 4px; font-weight: 500; }
+.level-hint strong { color: var(--fg); }
+.lg-best { color: var(--fg); }
+.level-guide { max-width: 40em; margin: 14px auto 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); text-align: left; font-size: 14px; }
+.lg-intro { margin: 0 0 10px; color: var(--fg-2); }
+.lg-intro:last-child { margin: 10px 0 0; }
+.lg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.lg-list li { padding: 10px 0; border-top: 1px solid var(--line); }
+.lg-list p { margin: 4px 0 0; color: var(--fg-2); }
+.lg-head { display: flex; align-items: center; gap: 10px; }
+.lg-bar { display: inline-flex; gap: 3px; }
+.lg-bar i { width: 14px; height: 6px; border-radius: 3px; background: var(--line-2); }
+.lg-bar i.on { background: var(--accent, var(--fg)); }
+.lg-cost { margin-left: auto; font-family: var(--mono); font-size: 12.5px; color: var(--fg-2); }
+.level-table td:nth-child(3) { color: var(--fg-2); }

@@ -354,6 +354,17 @@ function deliveryLine(o) {
   if (o.deliveryCost === 0) return '<div class="dlv">Free delivery</div>';
   return `<div class="dlv">+${money(o.deliveryCost)} delivery</div><div class="dlv-total">${money(o.total)} total</div>`;
 }
+// Few shops found: offer the next level up, in plain words, with its cost.
+function deeperHtml(data, shops) {
+  const c = state.config;
+  if (!c || !c.levels || shops >= 4) return '';
+  const on = currentLevel();
+  const i = c.levels.findIndex((l) => l.name === on);
+  const next = c.levels[i + 1];
+  if (!next) return '';
+  return `<p class="value-note deeper-note">${icon('info')}<span>We found ${shops} ${shops === 1 ? 'shop' : 'shops'} on ${esc(c.levels[i].label)}. A ${esc(next.label)} search looks at more shops (${next.credits} credits). <button type="button" class="text-link" data-deeper="${esc(next.name)}">Search again on ${esc(next.label)}</button></span></p>`;
+}
+
 // When a bigger pack works out cheaper per item than the cheapest single price, say so.
 function valueHtml(data, best) {
   let pick = null;
@@ -859,6 +870,7 @@ function renderResults(data) {
         <p class="summary-line">${shops} ${shops === 1 ? 'shop' : 'shops'} checked. Cheapest price: <strong>${money(best.from)}</strong>.</p>
         <p>${note}</p>
         ${valueHtml(data, best)}
+        ${deeperHtml(data, shops)}
         <div class="summary-actions"><button type="button" class="btn btn-ghost" data-focus-search>Change search</button>${data.groups.length > 1 ? '<button type="button" class="btn btn-ghost" data-jump-filters>Filters and sorting</button>' : ''}</div>
         <p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Totals include delivery where the shop shows its cost; others are marked “Excl. delivery”.</p>
       </div>
@@ -1350,6 +1362,29 @@ function currentLevel() {
   if (!levelAllowed(want)) want = (c && c.visitorLevel) || 'quick';
   return want;
 }
+// Plain-English guidance for each level, shown under the buttons and in "Which one?".
+const LEVEL_BEST = {
+  quick: 'A quick price check on something common.',
+  standard: 'Most things. Our recommendation.',
+  wide: 'Things sold at specialist shops, such as sports kit, hobby or beauty.',
+  deep: 'Pricier buys where the exact model matters, such as TVs or laptops.',
+  ultimate: 'Big purchases where you want the most shops checked.',
+};
+function creditsLeft() {
+  const a = state.config && state.config.allowance;
+  if (!a) return null;
+  return typeof a.left === 'number' ? a.left : a.leftThisMonth;
+}
+function levelGuideHtml(c) {
+  const n = c.levels.length;
+  return `<p class="lg-intro">Each level looks harder than the one before. Harder searches find more shops and check prices more carefully, but use more credits. Every level shows every price it finds.</p>
+    <ol class="lg-list">${c.levels.map((l, i) => `<li>
+      <div class="lg-head"><strong>${esc(l.label)}</strong><span class="lg-bar" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</span><span class="lg-cost">${l.credits} credit${l.credits === 1 ? '' : 's'}</span></div>
+      <p>${esc(l.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[l.name] || '').replace(/\.$/, '').toLowerCase())}.</span></p>
+    </li>`).join('')}</ol>
+    <p class="lg-intro">Not sure? Use Standard. If it finds only a few shops, search again on Wide or Deep.</p>`;
+}
+
 function renderLevels() {
   const box = $('#levels');
   const c = state.config;
@@ -1362,11 +1397,19 @@ function renderLevels() {
   box.hidden = false;
   const lv = c.levels.filter((l) => l.name === on)[0];
   const hint = $('#levelHint');
-  if (hint) {
+  if (hint && lv) {
     const locked = c.levels.some((l) => !levelAllowed(l.name));
-    hint.textContent = (lv ? lv.description : '') + (locked ? ' Sign up free to use the other levels.' : '');
+    const left = creditsLeft();
+    const fits = typeof left === 'number' && lv.credits > 0 ? Math.floor(left / lv.credits) : null;
+    let afford = '';
+    if (fits !== null && !c.owner) afford = fits === 0 ? ` You do not have enough credits for this one.` : ` You have enough for ${fits} ${lv.label} search${fits === 1 ? '' : 'es'}.`;
+    hint.innerHTML = `<strong>${esc(lv.label)}</strong> uses ${lv.credits} credit${lv.credits === 1 ? '' : 's'}. ${esc(lv.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[lv.name] || '').replace(/\.$/, '').toLowerCase())}.</span>${esc(afford)}${locked ? ' Sign up free to use the other levels.' : ''}`;
     hint.hidden = false;
   }
+  const ask = $('#levelAsk');
+  if (ask) ask.hidden = false;
+  const guide = $('#levelGuide');
+  if (guide && !guide.hidden) guide.innerHTML = levelGuideHtml(c);
 }
 function pickLevel(name) {
   if (!levelAllowed(name)) {
@@ -1431,6 +1474,20 @@ document.addEventListener('click', (e) => {
   if ('subscribe' in t.dataset) return agreeThen('plus');
   if (t.dataset.buy) return buy(t.dataset.buy);
   if (t.dataset.level) return pickLevel(t.dataset.level);
+  if (t.dataset.deeper) {
+    pickLevel(t.dataset.deeper);
+    if (currentLevel() === t.dataset.deeper && state.query) search(state.query, { push: false });
+    return;
+  }
+  if (t.id === 'levelGuideBtn') {
+    const g = $('#levelGuide');
+    const open = g.hidden;
+    if (open && state.config && state.config.levels) g.innerHTML = levelGuideHtml(state.config);
+    g.hidden = !open;
+    t.setAttribute('aria-expanded', String(open));
+    t.textContent = open ? 'Hide the guide' : 'Which one should I pick?';
+    return;
+  }
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.filter) {
     const k = t.dataset.filter;

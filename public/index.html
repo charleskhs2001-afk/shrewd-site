@@ -83,8 +83,10 @@
         <kbd class="kbd" aria-hidden="true">/</kbd>
         <button class="btn btn-light" type="submit">Compare prices</button>
       </form>
+      <p class="level-ask" id="levelAsk" hidden>How hard should we look? <button type="button" class="text-link" id="levelGuideBtn" aria-expanded="false" aria-controls="levelGuide">Which one should I pick?</button></p>
       <div id="levels" class="levels" role="radiogroup" aria-label="How hard to search" hidden></div>
-      <p id="levelHint" class="level-hint" hidden></p>
+      <p id="levelHint" class="level-hint" aria-live="polite" hidden></p>
+      <div id="levelGuide" class="level-guide" hidden></div>
       <div class="search-tools">
         <button type="button" class="tool-btn" id="pasteBtn" title="Compare a product from a shop link">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>
@@ -157,7 +159,7 @@
     <section class="block how" id="how">
       <h2>Three steps to the best price</h2>
       <ol class="steps">
-        <li><h3>Search</h3><p>Type the gift as you would say it. If we cannot find an exact match, we show the closest products, and you can narrow it down by brand, type or size.</p></li>
+        <li><h3>Search</h3><p>Type the gift as you would say it, and pick how hard we look: Standard suits most things, and deeper levels check more shops for more credits. If we cannot find an exact match, we show the closest products, and you can narrow it down by brand, type or size.</p></li>
         <li><h3>Compare</h3><p>See every trusted shop selling it side by side, with a photo and the price, cheapest first. Like is compared with like: same product, same size.</p></li>
         <li><h3>Buy for less</h3><p>Every price is shown. Where to buy the very cheapest is unlocked for 10% of the saving (<span data-unlock-price>49p to £2</span>), or for all of them with membership.</p></li>
       </ol>
@@ -210,15 +212,15 @@
 
       <div class="credits-explain">
         <h3>How credits work</h3>
-        <p>Each search uses credits. Deeper searches look at more shops and check more carefully, so they use more. Monthly credits start again on the 1st.</p>
+        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free 5 a month is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. Every level shows every price it finds. Monthly credits start again on the 1st.</p>
         <table class="level-table">
-          <thead><tr><th>Search level</th><th>What it does</th><th>Credits</th></tr></thead>
+          <thead><tr><th>Search level</th><th>What it does</th><th>Best for</th><th>Credits</th></tr></thead>
           <tbody>
-            <tr><td>Quick</td><td>A fast look across the web and the main shops</td><td>1</td></tr>
-            <tr><td>Standard</td><td>The whole web, then the big shops for this kind of item</td><td>2</td></tr>
-            <tr><td>Wide</td><td>More shops, including specialists</td><td>4</td></tr>
-            <tr><td>Deep</td><td>A wide search, then every offer double-checked</td><td>8</td></tr>
-            <tr><td>Ultimate</td><td>Our widest search, checked by our most careful reviewer</td><td>15</td></tr>
+            <tr><td>Quick</td><td>A fast look across the web and the main shops</td><td>A quick price check on something common</td><td>1</td></tr>
+            <tr><td>Standard</td><td>The whole web, then the big shops for this kind of item</td><td>Most things (our recommendation)</td><td>2</td></tr>
+            <tr><td>Wide</td><td>More shops, including specialists</td><td>Things sold at specialist shops, such as sports kit, hobby or beauty</td><td>4</td></tr>
+            <tr><td>Deep</td><td>A wide search, then every offer double-checked</td><td>Pricier buys where the exact model matters, such as TVs or laptops</td><td>8</td></tr>
+            <tr><td>Ultimate</td><td>Our widest search, checked by our most careful reviewer</td><td>Big purchases where you want the most shops checked</td><td>15</td></tr>
           </tbody>
         </table>
         <h3>Need more credits?</h3>
