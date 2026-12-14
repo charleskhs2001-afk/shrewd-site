@@ -42,6 +42,69 @@ function renderPopular(list) {
     ? `<span>Popular now:</span> ${show.map((q) => `<button type="button" class="chip chip-light" data-search="${esc(q)}">${esc(q)}</button>`).join(' ')}`
     : '';
 }
+// Suggestions as you type: your recent searches first, then what other people searched.
+let suggestPool = [];
+fetch('/api/popular?n=30').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.searches) suggestPool = d.searches; }).catch(() => {});
+let suggestAt = -1;
+function suggestions(text) {
+  const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || text.trim().length < 2) return [];
+  const seen = {};
+  return readRecent().concat(suggestPool).filter((q) => {
+    const l = String(q).toLowerCase();
+    if (seen[l] || l === text.trim().toLowerCase()) return false;
+    seen[l] = 1;
+    return words.every((w) => l.indexOf(w) !== -1);
+  }).slice(0, 6);
+}
+function showSuggest() {
+  const input = $('#q'), box = $('#suggest');
+  if (!input || !box) return;
+  const list = suggestions(input.value);
+  suggestAt = -1;
+  box.innerHTML = list.map((q, i) => `<li role="option" id="sg${i}" aria-selected="false" data-suggest="${esc(q)}">${esc(q)}</li>`).join('');
+  box.hidden = !list.length;
+  input.setAttribute('aria-expanded', String(list.length > 0));
+  input.removeAttribute('aria-activedescendant');
+}
+function hideSuggest() {
+  const input = $('#q'), box = $('#suggest');
+  if (box) box.hidden = true;
+  if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+}
+function pickSuggest(q) {
+  const input = $('#q');
+  hideSuggest();
+  if (input) input.value = q;
+  search(q);
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'q') showSuggest(); });
+document.addEventListener('keydown', (e) => {
+  if (!e.target || e.target.id !== 'q') return;
+  const box = $('#suggest');
+  if (!box || box.hidden) return;
+  const items = box.querySelectorAll('li');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    let next = suggestAt + (e.key === 'ArrowDown' ? 1 : -1);
+    if (next >= items.length) next = -1;
+    if (next < -1) next = items.length - 1;
+    suggestAt = next;
+    items.forEach((li, i) => li.setAttribute('aria-selected', String(i === suggestAt)));
+    if (suggestAt >= 0) e.target.setAttribute('aria-activedescendant', 'sg' + suggestAt); else e.target.removeAttribute('aria-activedescendant');
+  } else if (e.key === 'Enter' && suggestAt >= 0) {
+    e.preventDefault();
+    pickSuggest(items[suggestAt].dataset.suggest);
+  } else if (e.key === 'Escape') hideSuggest();
+});
+document.addEventListener('mousedown', (e) => {
+  const li = e.target.closest && e.target.closest('[data-suggest]');
+  if (li) { e.preventDefault(); pickSuggest(li.dataset.suggest); return; }
+  if (!e.target.closest || !e.target.closest('#searchForm')) hideSuggest();
+});
+document.addEventListener('focusout', (e) => { if (e.target && e.target.id === 'q') setTimeout(hideSuggest, 150); });
+document.addEventListener('submit', () => hideSuggest(), true);
+
 function loadPopular() {
   fetch('/api/popular').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) renderPopular(d.searches); }).catch(() => {});
 }

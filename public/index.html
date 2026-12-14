@@ -79,7 +79,8 @@
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="q" name="q" type="search" placeholder="Search any product, e.g. Ninja air fryer" maxlength="600" enterkeyhint="search" required>
+        <input id="q" name="q" type="search" placeholder="Search any product, e.g. Ninja air fryer" maxlength="600" enterkeyhint="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+        <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
         <kbd class="kbd" aria-hidden="true">/</kbd>
         <button class="btn btn-light" type="submit">Compare prices</button>
       </form>

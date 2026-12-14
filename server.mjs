@@ -860,7 +860,7 @@ async function handleApi(req, res, url) {
   // Searches several different visitors have made recently, for the home page chips.
   // Only searches whose results are still cached are listed, so tapping one is free.
   if (route === 'GET /api/popular') {
-    return json(res, 200, { searches: popularSearches(8) }, { 'Cache-Control': 'public, max-age=300' });
+    return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8))) }, { 'Cache-Control': 'public, max-age=300' });
   }
 
   // ---------- "Watch this price" (logged-in accounts only, nothing re-searched) ----------
