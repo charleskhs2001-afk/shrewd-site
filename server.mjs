@@ -1046,7 +1046,7 @@ async function handleApi(req, res, url) {
         if (list) for (const c of list) await refundAllowance(c).catch(() => {});
       });
       const result = url.searchParams.get('quick')
-        ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), 8000))])
+        ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), Math.min(8, Math.max(1, Number(url.searchParams.get('wait')) || 8)) * 1000))])
         : await job;
       if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(normalise(q), level.name)) || 'finding' });
       const access = await getAccess(req);

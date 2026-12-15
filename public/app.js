@@ -132,15 +132,22 @@ async function watchPrice(key, btn) {
 }
 
 async function api(path, options) {
+  // Patient with weak devices and patchy connections: each request gives up after 25
+  // seconds instead of hanging, and a failed one is tried again, up to 7 times (about a
+  // minute and a half in all), before saying the site cannot be reached.
   let res;
   for (let tryNo = 0; ; tryNo++) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
     try {
-      res = await fetch(path, options);
-      if (res.status >= 502 && res.status <= 504 && tryNo < 4) throw new Error('waking');
+      res = await fetch(path, ctl ? Object.assign({}, options, { signal: ctl.signal }) : options);
+      if (res.status >= 502 && res.status <= 504 && tryNo < 6) throw new Error('waking');
       break;
     } catch (err) {
-      if (tryNo >= 4) throw new Error('We could not reach Shrewd. Please check your internet and try again in a minute.');
-      await new Promise((r) => setTimeout(r, 3000 * (tryNo + 1)));
+      if (tryNo >= 6) throw new Error('We could not reach Shrewd. Please check your internet and try again in a minute.');
+      await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * (tryNo + 1))));
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
   const body = await res.json().catch(() => ({}));
@@ -1069,8 +1076,8 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     // Ask in short requests until the search is done, so slow or filtered networks
     // (school and work wifi) do not cut it off part-way.
     let data;
-    for (let i = 0; i < 60; i++) {
-      data = await api(`/api/search?quick=1&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}`);
+    for (let i = 0; i < 90; i++) {
+      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}`);
       if (!data.pending || state.query !== q) break;
       if (data.stage) showStage(data.stage);
       await new Promise((r) => setTimeout(r, 1500));
