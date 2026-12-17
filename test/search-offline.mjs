@@ -183,11 +183,11 @@ await test('verifyPrices: wrong page, not a product page, ex-VAT, unchecked unde
   assert.deepEqual(result.groups[0].offers.map((o) => o.retailer + o.price), ['A159', 'F165', 'D168']);
 });
 
-await test('affiliate links: Awin for joined shops, Skimlinks otherwise, off by default', async () => {
+await test('affiliate links: Awin for joined shops, Skimlinks otherwise, on by default with our publisher ID', async () => {
   const { affiliateUrl, affiliateOn } = await import('../lib/affiliate.mjs');
   const url = 'https://www.argos.co.uk/product/123?x=1';
   assert.equal(affiliateUrl(url, {}), url);
-  assert.equal(affiliateOn({}), false);
+  assert.equal(affiliateOn({}), true);
   const env = { AWIN_PUBLISHER_ID: '999', AWIN_MERCHANTS: 'argos.co.uk=1234, https://www.currys.co.uk = 5678', SKIMLINKS_ID: '123X456' };
   assert.equal(affiliateUrl(url, env), 'https://www.awin1.com/cread.php?awinmid=1234&awinaffid=999&ued=' + encodeURIComponent(url));
   assert.ok(affiliateUrl('https://www.currys.co.uk/p/1', env).includes('awinmid=5678'));
@@ -352,7 +352,7 @@ await test('deal pages: built from cache, never reveal the locked cheapest shop'
   assert.ok(!/secret|argos|currys|https:\/\/www\./i.test(html), 'no shop names or links');
   assert.match(html, /"lowPrice":"179.00"/); assert.match(html, /"highPrice":"229.00"/); assert.match(html, /"offerCount":3/);
   assert.match(html, /rel="canonical" href="https:\/\/x.test\/deals\/airpods-pro-2"/);
-  assert.match(html, /href="\/\?q=airpods%20pro%202"/);
+  assert.match(html, /href="\/\?q=airpods%20pro%202&(amp;)?src=deal"/);
   assert.match(D.dealPageHtml({ entry, deal: null, site: 'https://x.test', siteName: 'Shrewd' }), /noindex/);
   assert.equal(D.slugify('AirPods Pro 2!'), 'airpods-pro-2');
   const deals = D.createDeals(memoryStore());
@@ -861,6 +861,49 @@ await test('unlocks abroad are priced in pounds from the exchange rate, or free 
   assert.equal(first('JP').unlockPrice, 0.49);
   assert.equal(present({ query: 'x', groups: [g] }, { unlocked: new Set() }, { market: marketFor('US'), env: {} }).currency, 'USD');
   fx.setRatesForTests(null);
+});
+
+await test('Awin: approved shops link through Awin with publisher ID and click refs', async () => {
+  const { affiliateUrl } = await import('../lib/affiliate.mjs');
+  const u = affiliateUrl('https://www.farah.co.uk/trousers/1', {}, { ref: 'results', search: 'Farah Hawk Trousers' });
+  assert.match(u, /^https:\/\/www\.awin1\.com\/cread\.php\?awinmid=11558&awinaffid=3187122&clickref=results&clickref2=farah-hawk-trousers&ued=/);
+  assert.equal(affiliateUrl('https://www.argos.co.uk/p/1', {}), 'https://www.argos.co.uk/p/1');
+});
+
+await test('Awin: joined programmes from the API become partner shops; blocked ones never do', async () => {
+  const { programmesToShops } = await import('../lib/awin.mjs');
+  const { addPartnerShops, retailerForUrl } = await import('../lib/retailers.mjs');
+  const { allMerchants, setSyncedMerchants } = await import('../lib/affiliate.mjs');
+  const shops = programmesToShops([
+    { id: 9001, name: 'Brand New Shop UK', displayUrl: 'www.brandnewshop.co.uk', primaryRegion: { countryCode: 'GB' } },
+    { id: 9002, name: 'AliExpress', displayUrl: 'https://www.aliexpress.com' },
+    { id: 9003, name: 'G2A', displayUrl: 'g2a.com' },
+  ]);
+  assert.deepEqual(shops.map((x) => x.host), ['brandnewshop.co.uk']);
+  setSyncedMerchants(new Map(shops.map((x) => [x.host, x.id])));
+  addPartnerShops(shops);
+  assert.equal(allMerchants({}).get('brandnewshop.co.uk'), '9001');
+  assert.equal(retailerForUrl('https://www.brandnewshop.co.uk/p').name, 'Brand New Shop');
+  assert.equal(retailerForUrl('https://www.aliexpress.com/item/1'), null);
+  setSyncedMerchants(new Map()); addPartnerShops([]);
+});
+
+await test('Awin feeds: rows are read, searched, and added cheapest-first without reordering', async () => {
+  const { csvRows, feedProduct, createFeedIndex, parseFeedList } = await import('../lib/awin.mjs');
+  const { addFeedOffers } = await import('../lib/ai-search.mjs');
+  const rows = [...csvRows('a,b\n"x, y","say ""hi"""\n')];
+  assert.deepEqual(rows, [['a', 'b'], ['x, y', 'say "hi"']]);
+  assert.equal(parseFeedList('Advertiser ID,Advertiser Name,Primary Region,Membership Status,Feed ID,Feed Name,Language\n11558,Farah,GB,active,123,Main,en\n1,Other,DE,active,124,X,de\n').length, 1);
+  const p = feedProduct({ product_name: 'Farah Hawk Trousers Navy', search_price: '45.00', merchant_deep_link: 'https://www.farah.co.uk/hawk-navy', merchant_id: '11558', currency: 'GBP', delivery_cost: '0', in_stock: '1', ean: '5012345678900' });
+  assert.equal(p.price, 45); assert.equal(p.deliveryCost, 0);
+  assert.equal(feedProduct({ product_name: 'X', search_price: '5', merchant_deep_link: 'https://www.temu.com/x', currency: 'GBP' }), null);
+  const ix = createFeedIndex();
+  ix.build([p, { ...p, name: 'Farah Polo Shirt', url: 'https://www.farah.co.uk/polo' }]);
+  assert.deepEqual(ix.search('farah hawk trousers').map((x) => x.name), ['Farah Hawk Trousers Navy']);
+  const result = { groups: [{ key: 'k', label: 'Farah Hawk Trousers Navy', offers: [{ id: '1', retailer: 'Argos', tier: 'established', price: 40, url: 'https://www.argos.co.uk/x' }] }] };
+  assert.equal(addFeedOffers(result, ix.search('farah hawk trousers'), 'farah hawk trousers'), 1);
+  assert.deepEqual(result.groups[0].offers.map((o) => o.retailer), ['Argos', 'Farah']);
+  assert.equal(result.groups[0].offers[1].tier, 'established');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

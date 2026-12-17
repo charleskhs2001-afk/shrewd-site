@@ -15,6 +15,7 @@ import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { affiliateUrl, affiliateOn } from './lib/affiliate.mjs';
+import { addFeedOffers } from './lib/ai-search.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
 import { RETAILERS } from './lib/retailers.mjs';
@@ -27,6 +28,7 @@ import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs
 import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
+import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
@@ -304,7 +306,11 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
         try {
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { stages.set(key, 'checking'); return verifyPrices(r, { fetchPage, market }).catch(() => {}); } }); // what was typed, for Claude to read
+          // Partner shops' product feeds (UK only, free): added before the price check, so
+          // their prices are checked on the shop's own page like everyone else's.
+          const withFeeds = (r) => { if (market.home) addFeedOffers(r, feeds.search(query), query); };
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage, market }).catch(() => {}); } });
+          withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
           throw err;
@@ -795,7 +801,7 @@ async function checkAccountWatches(acct, max) {
   await accounts.saveWatching(fresh0, accounts.watching(fresh0).map((w) => byId.get(`${w.q}|${w.key}`) || w)).catch(() => {});
   if (drops.length && mailer.enabled && accounts.isVerified(fresh0) && accounts.priceEmailsOn(fresh0)) {
     for (const d of drops.slice(0, 3)) {
-      const mail = priceDropEmail({ currency: d.currency, label: d.label, was: d.was, now: d.now, searchUrl: `${PUBLIC_URL}/?q=${encodeURIComponent(d.q)}${wmCountry(d)}`, unsubscribeUrl: `${PUBLIC_URL}/api/account/unsubscribe?u=${fresh0.id}&t=${unsubToken(fresh0.id)}`, siteName: SITE_NAME });
+      const mail = priceDropEmail({ currency: d.currency, label: d.label, was: d.was, now: d.now, searchUrl: `${PUBLIC_URL}/?q=${encodeURIComponent(d.q)}${wmCountry(d)}&src=alert`, unsubscribeUrl: `${PUBLIC_URL}/api/account/unsubscribe?u=${fresh0.id}&t=${unsubToken(fresh0.id)}`, siteName: SITE_NAME });
       await mailer.send({ to: fresh0.email, ...mail }).catch((err) => console.error('price email failed:', err.message));
     }
   }
@@ -1000,7 +1006,7 @@ async function handleApi(req, res, url) {
       signin: enabledProviders(process.env),
       email: mailer.enabled,
       watchLimit: access.account ? watchLimit(isOwner(access.cookie) ? 'pro' : access.planKind || 'free') : null,
-      unlocks: (access.unlocks || []).map((d) => (d && d.url ? { ...d, url: affiliateUrl(d.url, process.env, { ref: 'u' }) } : d)),
+      unlocks: (access.unlocks || []).map((d) => (d && d.url ? { ...d, url: affiliateUrl(d.url, process.env, { ref: 'unlocked', search: d.q || d.query || '' }) } : d)),
       affiliate: affiliateOn(),
       retailerCount: RETAILERS.length,
       verifiedSellers: ALLOW_VERIFIED_UK,
@@ -1084,7 +1090,8 @@ async function handleApi(req, res, url) {
         popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
         if (market.home) approveDeal(baseKey);
       }
-      const shown = present(result, access, { market });
+      const src = String(url.searchParams.get('src') || '').toLowerCase();
+      const shown = present(result, access, { market, source: ['alert', 'deal', 'share'].includes(src) ? src : 'results' });
       shown.level = level.name;
       if (level.firstFree) shown.firstFree = true;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
@@ -1578,7 +1585,20 @@ function indexHtml(html, url) {
 // the old address, so nothing in progress breaks.
 const OLD_HOSTS = env('OLD_HOSTS', 'shrewd.sparkwash.co.uk').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const PUBLIC_HOST = (() => { try { return new URL(PUBLIC_URL).host.toLowerCase(); } catch { return ''; } })();
+// Only send visitors on once the new address is confirmed to answer (checked at start
+// and every 10 minutes), so a half-finished domain move never sends anyone to a dead site.
+let newHostLive = false;
+async function checkNewHost() {
+  if (!OLD_HOSTS.length || OLD_HOSTS.includes(PUBLIC_HOST)) return;
+  try {
+    const r = await fetch(`${PUBLIC_URL}/api/health`, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+    newHostLive = r.ok;
+  } catch { newHostLive = false; }
+}
+setTimeout(() => checkNewHost().catch(() => {}), 3000).unref();
+setInterval(() => checkNewHost().catch(() => {}), 10 * 60 * 1000).unref();
 function oldHostRedirect(req, res) {
+  if (!newHostLive) return false;
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
   if (!host || host === PUBLIC_HOST || !OLD_HOSTS.includes(host)) return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
@@ -1606,6 +1626,7 @@ const server = http.createServer(async (req, res) => {
 
 // Exchange rates for pricing unlocks abroad: fetched now, then refreshed twice a day.
 refreshRates().catch(() => {});
+startAwin({ store });
 setInterval(() => refreshRates().catch(() => {}), 6 * 3600 * 1000).unref();
 server.listen(PORT, () => {
   console.log(`${SITE_NAME} is running at ${PUBLIC_URL}`);

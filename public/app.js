@@ -12,6 +12,9 @@ const COUNTRY_KEY = 'shrewd-country';
 const chosenCountry = () => { try { return localStorage.getItem(COUNTRY_KEY) || ''; } catch { return ''; } };
 // A link with ?country=XX (from a price-drop email or the account page) sets the country.
 try { const c = new URLSearchParams(location.search).get('country'); if (c && /^[A-Za-z]{2}$/.test(c)) localStorage.setItem(COUNTRY_KEY, c.toUpperCase()); } catch { /* private mode */ }
+// Where the visitor came from (price-alert email, deals page, shared link), for the
+// affiliate reports. Sent with the first search only.
+let landingSrc = (() => { try { const v = new URLSearchParams(location.search).get('src'); return /^(alert|deal|share)$/.test(v || '') ? v : ''; } catch { return ''; } })();
 const countryParam = () => (chosenCountry() ? `&country=${encodeURIComponent(chosenCountry())}` : '');
 const abroadName = () => (state.config && state.config.market && !state.config.market.home ? state.config.market.name : '');
 const COUNTRIES = ['GB','IE','US','CA','AU','NZ','DE','FR','ES','IT','NL','BE','AT','CH','SE','NO','DK','FI','PL','PT','CZ','GR','IN','JP','KR','SG','HK','AE','SA','ZA','NG','KE','BR','MX','AR','CL','CO','MY','PH','TH','ID','TR','IL'];
@@ -290,7 +293,7 @@ function renderListDrawer() {
             <p class="list-name">${esc(x.label)}</p>
             <p class="list-meta">${x.shop ? `Cheapest at ${esc(x.shop)}` : 'Cheapest shop locked'} · ${x.shops} ${x.shops === 1 ? 'shop' : 'shops'} compared</p>
             <div class="list-acts">
-              ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Go to ${esc(x.shop)}</a>` : ''}
+              ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Go to ${esc(x.shop)}</a>` : ''}
               <button type="button" class="text-link" data-search="${esc(x.query)}" data-close-list>Check price again</button>
               <button type="button" class="text-link" data-remove-list="${esc(x.key)}">Remove</button>
             </div>
@@ -423,6 +426,7 @@ function trustLine(o) {
     return `<span class="trust">Verified UK business <span class="trust-note">(${who}identity checked by Microsoft Advertising)</span></span>`;
   }
   if (o.tier === 'established') return '<span class="trust">Established UK retailer</span>';
+  if (o.tier === 'partner') return '<span class="trust">UK shop on our partner network</span>';
   if (o.tier === 'specialist') return '<span class="trust">Specialist shop <span class="trust-note">(not on our checked list: check the shop before buying)</span></span>';
   return '';
 }
@@ -517,7 +521,7 @@ function shopCard(o, rank, cheapest) {
         <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
       <div class="shop-price">${o.wasPrice ? `<div class="was">Was ${money(o.wasPrice)}</div>` : ''}<div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${o.lowStock ? '<div class="low-stock">Low stock</div>' : ''}${moreLine(rank, totalPrice(o), cheapest)}</div>
-      <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
+      <a class="btn" href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
 
@@ -538,7 +542,7 @@ function lockedCard(o) {
       <div class="shop-main">
         <div class="retailer"><span class="veiled" aria-hidden="true">Retailer name</span><span class="rank-tag">Cheapest</span></div>
         <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
-        <div class="shop-meta">${checkLine(o, '')}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : 'Established UK retailer'}</span></div>
+        <div class="shop-meta">${checkLine(o, '')}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : o.tier === 'partner' ? 'UK partner shop' : 'Established UK retailer'}</span></div>
       </div>
       <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}</div>
       <div class="shop-cta">
@@ -751,7 +755,7 @@ function alsoAtHtml(data) {
   if (!data.alsoAt || !data.alsoAt.length) return '';
   const items = data.alsoAt.map((o) => `
       <li>
-        <a class="also-link" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">
+        <a class="also-link" href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">
           <span class="also-text"><strong>${esc(o.retailer)}</strong><span>${esc(o.title)}</span>${o.tier === 'specialist' ? '<em>Specialist shop: check before buying</em>' : ''}</span>
           <span class="also-go">Check price<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
         </a>
@@ -1091,7 +1095,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     // (school and work wifi) do not cut it off part-way.
     let data;
     for (let i = 0; i < 90; i++) {
-      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}`);
+      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
       if (!data.pending || state.query !== q) break;
       if (data.stage) showStage(data.stage);
       await new Promise((r) => setTimeout(r, 1500));
@@ -1150,7 +1154,7 @@ function originHtml(data) {
       cmp = best < o.price - 0.005 ? ` We found it for up to <strong>${money(o.price - best)}</strong> less below.` : ' That is as low as anything we found.';
     }
     return `<div class="origin"><p class="searching-label">Comparing</p><h3>${esc(o.name)}</h3>
-      <p>From the link you pasted${o.price ? `: <a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">${esc(o.shop)}</a> sells it for <strong>${money(o.price)}</strong>.${cmp}` : ` (<a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">${esc(o.shop)}</a>). We could not read that shop's price.`}</p></div>`;
+      <p>From the link you pasted${o.price ? `: <a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a> sells it for <strong>${money(o.price)}</strong>.${cmp}` : ` (<a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a>). We could not read that shop's price.`}</p></div>`;
   }
   if (o.kind === 'barcode') {
     return `<div class="origin"><p class="searching-label">Scanned barcode ${esc(o.code)}</p><p>${o.name ? `Comparing: <strong>${esc(o.name)}</strong>` : 'We could not find a name for this barcode, so we searched the number itself. If the results look wrong, type the product name instead.'}</p></div>`;
@@ -1322,7 +1326,7 @@ function renderDeals() {
         ${photo(d.image, d.title)}
         <div><div class="retailer"><span>${esc(d.retailer)}</span></div><div class="title">${esc(d.title)}</div></div>
         <div class="buy"><div class="price">${money(d.price)}</div>
-        <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Go to ${esc(d.retailer)}</a></div>
+        <a class="btn" href="${esc(d.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Go to ${esc(d.retailer)}</a></div>
       </li>`)
     .join('');
 }
@@ -1536,7 +1540,7 @@ function narrow(extra) {
 function shareGroup(key) {
   const g = state.data && state.data.groups.find((x) => x.key === key);
   if (!g) return;
-  const url = `${location.origin}/?q=${encodeURIComponent(state.query)}`;
+  const url = `${location.origin}/?q=${encodeURIComponent(state.query)}&src=share`;
   share({
     title: g.label,
     text: `${g.label}: from ${money(g.from)} across ${g.retailers} trusted UK ${g.retailers === 1 ? 'shop' : 'shops'}.`,
@@ -1635,7 +1639,7 @@ document.addEventListener('click', (e) => {
     });
     return;
   }
-  if (t.id === 'shareResults') return share({ title: `Prices for ${state.query}`, text: `Lowest prices for "${state.query}" at trusted UK shops:`, url: `${location.origin}/?q=${encodeURIComponent(state.query)}` });
+  if (t.id === 'shareResults') return share({ title: `Prices for ${state.query}`, text: `Lowest prices for "${state.query}" at trusted UK shops:`, url: `${location.origin}/?q=${encodeURIComponent(state.query)}&src=share` });
   if (t.id === 'shareSite') return share({ title: state.config.siteName, text: 'Find which trusted UK shop sells any gift for the least. Free to search:', url: location.origin });
   if (t.id === 'toTop') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('#q').focus({ preventScroll: true }); return; }
   if (t.id === 'consentYes') return setConsent('yes');
