@@ -908,6 +908,7 @@ function renderResults(data) {
   const el = $('#results');
   state.data = data;
   setCurrency(data && data.currency);
+  setTimeout(() => shrewdBot(state.base || data.query), 1200);
   state.view = { sort: 'match', maxPrice: '', minPrice: '', f: {} };
   if (!data.groups.length && data.alsoAt && data.alsoAt.length) {
     // Shops have it, but none showed a price we could read: show where to look.
@@ -1458,6 +1459,31 @@ function scheduleNudge() {
   }, 30000);
 }
 scheduleNudge();
+// ---------- Shrewd Bot: a little helper in the corner after a search ----------
+// Says which partner shop specialises in what was searched. An advert, so it says so.
+const BOT_FACE = '<svg viewBox="0 0 40 40" aria-hidden="true" class="bot-face"><rect x="6" y="11" width="28" height="22" rx="8"/><circle cx="15" cy="22" r="3" class="bot-eye"/><circle cx="25" cy="22" r="3" class="bot-eye"/><path d="M15 28.5c3 2 7 2 10 0" class="bot-mouth"/><path d="M20 11V6" class="bot-ant"/><circle cx="20" cy="5" r="2.2" class="bot-eye"/></svg>';
+let botFor = '';
+function shrewdBot(q) {
+  if (!q || q === botFor) return;
+  botFor = q;
+  const old = $('#shrewdBot');
+  if (old) old.remove();
+  fetch(`/api/bot?q=${encodeURIComponent(q)}${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const t = d && d.tips && d.tips[0];
+    if (!t || botFor !== q) return;
+    const box = document.createElement('aside');
+    box.id = 'shrewdBot';
+    box.className = 'shrewd-bot';
+    box.setAttribute('aria-label', 'Shrewd Bot (advert)');
+    box.innerHTML = `${BOT_FACE}<div class="bot-bubble"><p class="bot-name">Shrewd Bot <span class="ticker-ad">Ad</span></p>
+      <p>Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> specialises in ${esc(t.about)}.</p>
+      <a class="btn bot-go" href="${esc(t.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Have a look at ${esc(t.shop)}${icon('out')}</a>
+      <button type="button" class="nudge-close" aria-label="Close Shrewd Bot">×</button></div>`;
+    document.body.appendChild(box);
+    requestAnimationFrame(() => box.classList.add('show'));
+    box.querySelector('.nudge-close').addEventListener('click', () => { box.classList.remove('show'); setTimeout(() => box.remove(), 250); });
+  }).catch(() => {});
+}
 function applyConfig() {
   const c = state.config;
   applyMarket(c.market);

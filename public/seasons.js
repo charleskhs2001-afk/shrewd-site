@@ -43,8 +43,19 @@
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function when(d) { return d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 
-  // ---------- sound: a crisp switch click, with a little chime when something turns on ----------
+  // ---------- sound: a soft, round "pop" (like a bubble), with a warm two-note chime when
+  // something turns on. Quiet, short, and no harsh noise. ----------
   var audio = null;
+  function tone(a, type, f1, f2, start, dur, peak) {
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f1, start);
+    o.frequency.exponentialRampToValueAtTime(f2, start + dur * 0.6);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(peak, start + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g); g.connect(a.destination); o.start(start); o.stop(start + dur + 0.02);
+  }
   function click(kind) {
     var A = window.AudioContext || window.webkitAudioContext;
     if (!A) return;
@@ -52,23 +63,13 @@
     var a = audio, t = a.currentTime;
     if (a.state === 'suspended' && a.resume) a.resume();
     var on = kind === 'on', soft = kind === 'tap';
-    var len = Math.floor(a.sampleRate * 0.03), buf = a.createBuffer(1, len, a.sampleRate), ch = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
-    var src = a.createBufferSource(); src.buffer = buf;
-    var bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = on ? 3200 : soft ? 4200 : 2200; bp.Q.value = 1.2;
-    var g = a.createGain(); g.gain.value = soft ? 0.25 : 0.55;
-    src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(t);
-    var o = a.createOscillator(), og = a.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(on ? 520 : soft ? 700 : 420, t); o.frequency.exponentialRampToValueAtTime(on ? 260 : soft ? 420 : 120, t + 0.07);
-    og.gain.setValueAtTime(soft ? 0.12 : 0.32, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    o.connect(og); og.connect(a.destination); o.start(t); o.stop(t + 0.1);
+    // The pop: a quick upward pitch flick on a pure tone, plus a tiny low body underneath.
+    tone(a, 'sine', soft ? 520 : on ? 440 : 360, soft ? 880 : on ? 760 : 520, t, soft ? 0.07 : 0.09, soft ? 0.16 : 0.22);
+    tone(a, 'sine', 160, 110, t, 0.06, soft ? 0.05 : 0.09);
     if (on) {
-      [1568, 2093, 2637].forEach(function (f, k) {
-        var b = a.createOscillator(), bg = a.createGain(), s = t + 0.06 + k * 0.07;
-        b.type = 'triangle'; b.frequency.value = f;
-        bg.gain.setValueAtTime(0.0001, s); bg.gain.exponentialRampToValueAtTime(0.08, s + 0.01); bg.gain.exponentialRampToValueAtTime(0.0001, s + 0.5);
-        b.connect(bg); bg.connect(a.destination); b.start(s); b.stop(s + 0.55);
-      });
+      // Warm chime: G5 then C6, soft sine bells.
+      tone(a, 'sine', 784, 784, t + 0.07, 0.35, 0.07);
+      tone(a, 'sine', 1047, 1047, t + 0.15, 0.5, 0.06);
     }
     if (navigator.vibrate) { try { navigator.vibrate(on ? [8, 40, 8] : soft ? 6 : 12); } catch (e) { /* ignore */ } }
   }

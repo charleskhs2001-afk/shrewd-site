@@ -29,6 +29,7 @@ import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs
 import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
+import { partnerTipsFor } from './lib/partner-tips.mjs';
 import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
@@ -947,6 +948,17 @@ async function handleApi(req, res, url) {
       }
     }
     return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
+  }
+  // Shrewd Bot: the partner shop that specialises in this search (UK only, free).
+  if (route === 'GET /api/bot') {
+    const q = String(url.searchParams.get('q') || '').slice(0, 120);
+    const mk = marketOf(req, url);
+    const tips = !mk.home ? [] : partnerTipsFor(q).map((t) => {
+      const home = `https://${/^(uk|shop)\./.test(t.host) ? t.host : 'www.' + t.host}/`;
+      const shop = retailerForUrl(home);
+      return shop && isAwinShop(home) ? { shop: shop.name, about: t.about, url: affiliateUrl(home, process.env, { ref: 'bot', search: q }) } : null;
+    }).filter(Boolean);
+    return json(res, 200, { tips }, { 'Cache-Control': 'public, max-age=3600' });
   }
   if (route === 'GET /api/popular') {
     return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });

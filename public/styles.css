@@ -1157,3 +1157,20 @@ html, body { max-width: 100%; overflow-x: clip; }
 [data-accent] .ticker-roll a { border-right-color: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
 [data-accent] .ticker-ad { color: var(--accent); border-color: var(--accent); opacity: 1; }
 [data-accent] .nudge-pop { border-color: var(--accent); }
+/* Shrewd Bot: the little helper in the bottom-right corner. */
+.shrewd-bot { position: fixed; right: 16px; bottom: 16px; z-index: 41; display: flex; align-items: flex-end; gap: 8px; max-width: min(360px, calc(100vw - 32px)); opacity: 0; transform: translateY(10px); transition: opacity 0.25s, transform 0.25s; }
+.shrewd-bot.show { opacity: 1; transform: none; }
+.bot-face { flex: none; width: 46px; height: 46px; }
+.bot-face rect { fill: var(--accent, var(--fg)); }
+.bot-face .bot-eye { fill: var(--bg); }
+.bot-face .bot-mouth, .bot-face .bot-ant { fill: none; stroke: var(--accent, var(--fg)); stroke-width: 2.2; stroke-linecap: round; }
+.bot-face .bot-mouth { stroke: var(--bg); }
+.bot-face .bot-ant + .bot-eye { fill: var(--accent, var(--fg)); }
+.bot-bubble { position: relative; padding: 12px 40px 12px 14px; border: 1px solid var(--line-2); border-radius: 14px 14px 4px 14px; background: var(--bg); color: var(--fg); box-shadow: 0 8px 28px rgba(0,0,0,0.12); font-size: 14px; line-height: 1.45; }
+[data-accent] .bot-bubble { border-color: var(--accent); }
+.bot-bubble p { margin: 0 0 8px; }
+.bot-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.bot-go { min-height: 38px; font-size: 14px; padding: 0 14px; }
+.bot-go svg { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .shrewd-bot { transition: none; } }
+@media (max-width: 600px) { .shrewd-bot { bottom: 96px; right: 12px; } .bot-face { width: 38px; height: 38px; } }
