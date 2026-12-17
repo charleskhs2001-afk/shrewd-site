@@ -1098,3 +1098,12 @@ main, footer.foot { position: relative; z-index: 1; }
 /* Last safety net: nothing may push the page sideways on a phone. */
 html, body { max-width: 100%; overflow-x: clip; }
 @media (max-width: 340px) { .bar-actions { gap: 6px; } .bar-actions .btn { padding: 0 10px; } }
+/* Tiny screens (flip-phone cover screens, button flip phones): the header buttons go on
+   their own line under the logo, and the Log in text is dropped (the icon stays). */
+@media (max-width: 300px) {
+  .bar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: 0; width: 100%; }
+  header .wrap:first-child, .bar { flex-wrap: wrap; }
+  .auth-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .auth-btn { padding: 0 10px; }
+}
+@media (max-width: 300px) { .gift-card { min-width: 0; } li:has(> .gift-card) { min-width: 0; } [class*="gift"] ul, ul:has(.gift-card) { grid-template-columns: 1fr !important; } }
