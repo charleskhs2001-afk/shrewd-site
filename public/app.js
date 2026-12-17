@@ -1413,6 +1413,13 @@ function showPartners(m) {
     // Wide screens: half the shops down each side. Phones: one box with them all.
     const left = $('#partnersLeft');
     const half = Math.ceil(list.length / 2);
+    // Phones and tablets: no room at the sides, so the panel goes just under the search
+    // box (where people actually look) and rolls sideways.
+    if (window.matchMedia && matchMedia('(max-width: 1099px)').matches) {
+      const form = $('#searchForm');
+      if (form) form.insertAdjacentElement('afterend', el);
+      el.classList.add('partners-strip');
+    }
     panel(el, list);
     if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');

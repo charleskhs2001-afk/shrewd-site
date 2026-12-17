@@ -1107,3 +1107,17 @@ html, body { max-width: 100%; overflow-x: clip; }
   .auth-btn { padding: 0 10px; }
 }
 @media (max-width: 300px) { .gift-card { min-width: 0; } li:has(> .gift-card) { min-width: 0; } [class*="gift"] ul, ul:has(.gift-card) { grid-template-columns: 1fr !important; } }
+/* Phones and tablets: a strip under the search box that rolls sideways. */
+@media (max-width: 1099px) {
+  .partners.partners-strip { margin: 14px 0 0; padding: 8px 10px; text-align: left; }
+  .partners-strip .partners-head { margin: 0 0 6px; }
+  .partners-strip .partners-window { height: auto; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+  .partners-strip ul { flex-direction: row; width: max-content; }
+  .partners-strip li { flex: none; width: 190px; }
+  .partners-strip .partners-roll li:last-child { margin-bottom: 0; margin-right: 8px; }
+  .partners-strip .partners-roll { animation-name: partners-slide; }
+}
+@keyframes partners-slide { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 4px)); } }
+@media (max-width: 1099px) and (prefers-reduced-motion: reduce) {
+  .partners-strip .partners-window { overflow-x: auto; }
+}
