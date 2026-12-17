@@ -1083,3 +1083,18 @@ main, footer.foot { position: relative; z-index: 1; }
 .nudge-pop a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .nudge-close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; background: none; color: var(--fg-2); font-size: 20px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .nudge-pop { transition: none; } }
+/* Phones: the search-level table becomes a stack of small cards, so it never makes the
+   page wider than the screen (which made iPhones show the page shifted to one side). */
+@media (max-width: 600px) {
+  .level-table, .level-table tbody, .level-table tr, .level-table td { display: block; width: auto; }
+  .level-table thead { display: none; }
+  .level-table tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .level-table tr:last-child { border-bottom: 0; }
+  .level-table td, .level-table td:last-child { padding: 2px 0; border: 0; text-align: left; white-space: normal; }
+  .level-table td:first-child { font-size: 16px; }
+  .level-table td:nth-child(3)::before { content: "Best for: "; color: var(--fg-3); }
+  .level-table td:last-child::before { content: "Credits: "; color: var(--fg-3); }
+}
+/* Last safety net: nothing may push the page sideways on a phone. */
+html, body { max-width: 100%; overflow-x: clip; }
+@media (max-width: 340px) { .bar-actions { gap: 6px; } .bar-actions .btn { padding: 0 10px; } }
