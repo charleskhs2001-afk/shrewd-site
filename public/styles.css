@@ -1131,3 +1131,14 @@ html, body { max-width: 100%; overflow-x: clip; }
 .ticker-roll a:hover, .ticker-roll a:focus-visible { text-decoration: underline; }
 .ticker:hover .ticker-roll, .ticker:focus-within .ticker-roll { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ticker-roll { animation: none; } .ticker-window { overflow-x: auto; } }
+/* One look for every advert: the dark style of the top banner. */
+.partners { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.partners-head { margin: 0 0 8px; }
+.partners a { border-color: rgba(127,127,127,0.35); color: inherit; }
+.partners a:hover, .partners a:focus-visible { border-color: currentColor; }
+.partners a small { color: inherit; opacity: 0.65; }
+.partners a img { background: #fff; padding: 2px; }
+.nudge-pop { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.nudge-pop .text-link { color: inherit; text-decoration-color: currentColor; }
+.nudge-close { color: inherit; opacity: 0.7; }
+.partners a, .partners a strong, .partners a small { text-decoration: none !important; }
