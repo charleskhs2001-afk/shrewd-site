@@ -1426,15 +1426,15 @@ function scheduleNudge() {
   setTimeout(() => {
     if (document.hidden || document.querySelector('[role="dialog"]:not([hidden])')) return;
     fetch(`/api/nudge?x=1${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (!d) return;
-      const s = (d.searches || []).slice(0, 2);
-      if (!s.length && !d.deals) return;
+      const m = d && d.match;
+      if (!m) return; // only when a partner shop has something people are searching for
       try { sessionStorage.setItem('shrewd-nudge', '1'); } catch { /* private mode */ }
       const box = document.createElement('div');
       box.className = 'nudge-pop';
       box.setAttribute('role', 'status');
-      const who = s.length ? `<p><strong>People are searching for ${s.map((q) => `<button type="button" class="text-link" data-search="${esc(q)}">${esc(q)}</button>`).join(' and ')} right now.</strong></p>` : '';
-      const deals = d.deals ? `<p>Don't miss out on great deals: <a href="/deals?src=deal">see this week's ${d.deals === 1 ? 'deal' : `${d.deals} deals`}</a></p>` : `<p>Don't miss out: see who sells it for less.</p>`;
+      const who = `<p><strong>People are searching for <button type="button" class="text-link" data-search="${esc(m.q)}">${esc(m.q)}</button> right now.</strong></p>`;
+      const extras = (m.extras || []).map((x) => `<button type="button" class="text-link" data-search="${esc(x.what)}">${esc(x.what)}</button> from ${money(x.from)} at ${esc(x.shop)}`);
+      const deals = `<p>Don't miss out on great deals: ${esc(m.shop)} has it from ${money(m.from)}.</p>${extras.length ? `<p>You might also need: ${extras.join('; ')}.</p>` : ''}`;
       box.innerHTML = `${who}${deals}<button type="button" class="nudge-close" aria-label="Close">×</button>`;
       document.body.appendChild(box);
       requestAnimationFrame(() => box.classList.add('show'));

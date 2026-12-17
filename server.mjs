@@ -14,7 +14,7 @@ import { aiSearch, setPlanStore } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
-import { affiliateUrl, affiliateOn, allMerchants } from './lib/affiliate.mjs';
+import { affiliateUrl, affiliateOn, allMerchants, isAwinShop } from './lib/affiliate.mjs';
 import { retailerForUrl } from './lib/retailers.mjs';
 import { addFeedOffers } from './lib/ai-search.mjs';
 import { present } from './lib/paywall.mjs';
@@ -903,13 +903,50 @@ async function handleApi(req, res, url) {
     }
     return json(res, 200, { shops }, { 'Cache-Control': 'public, max-age=3600' });
   }
-  // For the "people are searching for" pop-up: real popular searches and live deals only.
+  // Things people usually also need, from partner shops' feeds: a helmet and lights for
+  // a bike, a case for a phone. Only partner products, cheapest first, at most two.
+  const ACCESSORIES = [
+    [/\b(bike|bicycle|ebike|e-bike|cycle)s?\b/, ['bike helmet', 'bike lights', 'bike lock']],
+    [/\b(phone|iphone|galaxy|pixel|smartphone)s?\b/, ['phone case', 'screen protector', 'charger']],
+    [/\b(laptop|macbook|chromebook|notebook)s?\b/, ['laptop bag', 'wireless mouse', 'laptop stand']],
+    [/\b(tablet|ipad)s?\b/, ['tablet case', 'stylus']],
+    [/\b(camera|dslr|gopro)s?\b/, ['sd card', 'tripod', 'camera bag']],
+    [/\b(ps5|playstation|xbox|switch|console)s?\b/, ['controller', 'gaming headset']],
+    [/\b(tv|television|monitor)s?\b/, ['hdmi cable', 'wall bracket']],
+    [/\b(drill|saw|sander|grinder)s?\b/, ['drill bits', 'safety glasses', 'tool box']],
+    [/\b(golf club|driver|putter|irons)\b/, ['golf balls', 'golf glove']],
+    [/\b(trainers|running shoes)\b/, ['running socks']],
+    [/\b(tent)s?\b/, ['sleeping bag', 'camping light']],
+    [/\b(printer)s?\b/, ['printer paper', 'ink']],
+    [/\b(paint|canvas|easel)\b/, ['paint brushes', 'palette']],
+    [/\b(fan|heater)s?\b/, ['extension lead']],
+  ];
+  function accessoriesFor(q) {
+    const t = String(q).toLowerCase();
+    const rule = ACCESSORIES.find(([re]) => re.test(t));
+    if (!rule) return [];
+    const out = [];
+    for (const want of rule[1]) {
+      const hit = feeds.search(want, 20).filter((h) => isAwinShop(h.url)).sort((x, y) => x.price - y.price)[0];
+      const shop = hit && retailerForUrl(hit.url);
+      if (shop) out.push({ what: want, shop: shop.name, from: hit.price });
+      if (out.length >= 2) break;
+    }
+    return out;
+  }
+  // For the "people are searching for" pop-up. Only shown when a partner (affiliate) shop
+  // sells something matching a real popular search, from that shop's own product feed.
   if (route === 'GET /api/nudge') {
     const mk = marketOf(req, url);
-    const searches = popularSearches(3, mk);
-    let liveDeals = 0;
-    if (mk.home) { await weekDeals().catch(() => null); liveDeals = (weekCache && weekCache.live.length) || 0; }
-    return json(res, 200, { searches, deals: liveDeals }, { 'Cache-Control': 'public, max-age=300' });
+    let match = null;
+    if (mk.home) {
+      for (const q of popularSearches(15, mk)) {
+        const hit = feeds.search(q, 20).filter((h) => isAwinShop(h.url)).sort((x, y) => x.price - y.price)[0];
+        const shop = hit && retailerForUrl(hit.url);
+        if (shop) { match = { q, shop: shop.name, from: hit.price, extras: accessoriesFor(q) }; break; }
+      }
+    }
+    return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
   }
   if (route === 'GET /api/popular') {
     return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });
