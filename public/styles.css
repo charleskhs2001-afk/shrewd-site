@@ -1065,11 +1065,14 @@ main, footer.foot { position: relative; z-index: 1; }
 .partners a small { font-size: 12px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .partners a svg { flex: none; width: 14px; height: 14px; opacity: 0.5; }
 .partners, .partners-window, .partners ul, .partners li { min-width: 0; max-width: 100%; }
-@media (min-width: 1100px) and (max-width: 1519px) {
-  /* Laptops: make room on the right for the panel. */
-  body.has-partners main#main { margin-left: max(0px, calc((100vw - 1120px - 250px) / 2)); margin-right: 250px; }
+/* The left panel is for wide screens only; phones get the one box. */
+.partners-left { display: none; }
+@media (min-width: 1100px) and (max-width: 1619px) {
+  /* Laptops: make room on both sides for the panels. */
+  body.has-partners main#main { margin-left: 240px; margin-right: 240px; max-width: none; }
 }
 @media (min-width: 1100px) {
   .partners { position: fixed; top: 120px; right: max(16px, calc((100vw - 1120px) / 2 - 236px)); width: 210px; margin: 0; z-index: 5; }
+  .partners-left:not([hidden]) { display: block; right: auto; left: max(16px, calc((100vw - 1120px) / 2 - 236px)); }
   .partners-window { height: min(420px, calc(100vh - 200px)); }
 }

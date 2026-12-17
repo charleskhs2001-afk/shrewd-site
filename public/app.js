@@ -1405,9 +1405,16 @@ function showPartners(m) {
     const item = (x, hide) => `<li${hide ? ' aria-hidden="true"' : ''}><a href="${esc(x.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"${hide ? ' tabindex="-1"' : ''}><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(x.host)}" alt="" width="20" height="20" loading="lazy"><span><strong>${esc(x.name)}</strong><small>${esc(x.host)}</small></span>${icon('out')}</a></li>`;
     // Rolls slowly upwards: the list is drawn twice so the roll loops without a jump.
     // About 3 seconds per shop; pauses on hover or keyboard focus; still if motion is reduced.
-    el.innerHTML = `<p class="partners-head"><span>Partner shops</span><small>Ad · we may earn commission</small></p>
-      <div class="partners-window"><ul class="partners-roll" style="animation-duration:${list.length * 3}s">${list.map((x) => item(x, false)).join('')}${list.map((x) => item(x, true)).join('')}</ul></div>`;
-    el.hidden = false;
+    const panel = (box, shops) => {
+      box.innerHTML = `<p class="partners-head"><span>Partner shops</span><small>Ad · we may earn commission</small></p>
+      <div class="partners-window"><ul class="partners-roll" style="animation-duration:${Math.max(shops.length, 6) * 3}s">${shops.map((x) => item(x, false)).join('')}${shops.map((x) => item(x, true)).join('')}</ul></div>`;
+      box.hidden = false;
+    };
+    // Wide screens: half the shops down each side. Phones: one box with them all.
+    const left = $('#partnersLeft');
+    const half = Math.ceil(list.length / 2);
+    panel(el, list);
+    if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');
   }).catch(() => {});
 }
