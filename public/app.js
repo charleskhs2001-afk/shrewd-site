@@ -1413,16 +1413,21 @@ function showPartners(m) {
     // Wide screens: half the shops down each side. Phones: one box with them all.
     const left = $('#partnersLeft');
     const half = Math.ceil(list.length / 2);
-    // Phones and tablets: no room at the sides, so the panel goes just under the search
-    // box (where people actually look) and rolls sideways.
-    if (window.matchMedia && matchMedia('(max-width: 1099px)').matches) {
-      const form = $('#searchForm');
-      if (form) form.insertAdjacentElement('afterend', el);
-      el.classList.add('partners-strip');
-    }
     panel(el, list);
+    // A slim banner across the very top of the page, on every screen, with the partner
+    // shops sliding along it. Pauses when touched or hovered; still if motion is reduced.
+    if (!$('#partnerTicker')) {
+      const bar = document.createElement('aside');
+      bar.id = 'partnerTicker';
+      bar.className = 'ticker';
+      bar.setAttribute('aria-label', 'Advertisement: partner shops');
+      const chip = (x, hide) => `<a href="${esc(x.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"${hide ? ' tabindex="-1" aria-hidden="true"' : ''}>${esc(x.name)}</a>`;
+      bar.innerHTML = `<span class="ticker-ad">Ad</span><div class="ticker-window"><div class="ticker-roll" style="animation-duration:${list.length * 2.5}s">${list.map((x) => chip(x, false)).join('')}${list.map((x) => chip(x, true)).join('')}</div></div>`;
+      document.body.insertAdjacentElement('afterbegin', bar);
+    }
     if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');
+    if (window.matchMedia && matchMedia('(max-width: 1099px)').matches) el.hidden = true; // phones: the top banner does the job
   }).catch(() => {});
 }
 // After 30 seconds on the site, once per visit: what other people are searching for
