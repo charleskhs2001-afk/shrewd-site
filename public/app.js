@@ -1406,7 +1406,7 @@ function showPartners(m) {
     // Rolls slowly upwards: the list is drawn twice so the roll loops without a jump.
     // About 3 seconds per shop; pauses on hover or keyboard focus; still if motion is reduced.
     const panel = (box, shops) => {
-      box.innerHTML = `<p class="partners-head"><span>Partner shops</span><small>Ad · we may earn commission</small></p>
+      box.innerHTML = `<p class="partners-head"><small>Ad</small></p>
       <div class="partners-window"><ul class="partners-roll" style="animation-duration:${Math.max(shops.length, 6) * 3}s">${shops.map((x) => item(x, false)).join('')}${shops.map((x) => item(x, true)).join('')}</ul></div>`;
       box.hidden = false;
     };
