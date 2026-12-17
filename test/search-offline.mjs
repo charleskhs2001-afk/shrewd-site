@@ -853,11 +853,12 @@ await test('unlocks abroad are priced in pounds from the exchange rate, or free 
   const g = { label: 'x', offers: [{ id: 'a', retailer: 'A', url: 'https://a.com/1', price: 10 }, { id: 'b', retailer: 'B', url: 'https://b.com/1', price: 40 }] };
   const first = (c) => present({ query: 'x', groups: [g] }, { unlocked: new Set() }, { market: marketFor(c), env: {} }).groups[0].offers[0];
   fx.setRatesForTests(null);
-  assert.equal(first('US').locked, false);
+  assert.equal(first('US').locked, true);
+  assert.equal(first('US').unlockPrice, 0.49);
   assert.equal(first('GB').locked, true);
   fx.setRatesForTests({ EUR: 1, USD: 1.08, GBP: 0.84 });
   assert.equal(first('US').locked, true);
-  assert.equal(first('JP').locked, false);
+  assert.equal(first('JP').unlockPrice, 0.49);
   assert.equal(present({ query: 'x', groups: [g] }, { unlocked: new Set() }, { market: marketFor('US'), env: {} }).currency, 'USD');
   fx.setRatesForTests(null);
 });
