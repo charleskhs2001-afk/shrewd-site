@@ -10,7 +10,10 @@ const money = (n) => shopFmt.format(n);
 // A country the shopper picked themselves beats the one guessed from their connection.
 const COUNTRY_KEY = 'shrewd-country';
 const chosenCountry = () => { try { return localStorage.getItem(COUNTRY_KEY) || ''; } catch { return ''; } };
+// A link with ?country=XX (from a price-drop email or the account page) sets the country.
+try { const c = new URLSearchParams(location.search).get('country'); if (c && /^[A-Za-z]{2}$/.test(c)) localStorage.setItem(COUNTRY_KEY, c.toUpperCase()); } catch { /* private mode */ }
 const countryParam = () => (chosenCountry() ? `&country=${encodeURIComponent(chosenCountry())}` : '');
+const abroadName = () => (state.config && state.config.market && !state.config.market.home ? state.config.market.name : '');
 const COUNTRIES = ['GB','IE','US','CA','AU','NZ','DE','FR','ES','IT','NL','BE','AT','CH','SE','NO','DK','FI','PL','PT','CZ','GR','IN','JP','KR','SG','HK','AE','SA','ZA','NG','KE','BR','MX','AR','CL','CO','MY','PH','TH','ID','TR','IL'];
 const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : gbp.format(n));
 const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -54,7 +57,7 @@ function renderPopular(list) {
 }
 // Suggestions as you type: your recent searches first, then what other people searched.
 let suggestPool = [];
-fetch('/api/popular?n=30').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.searches) suggestPool = d.searches; }).catch(() => {});
+fetch(`/api/popular?n=30${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.searches) suggestPool = d.searches; }).catch(() => {});
 let suggestAt = -1;
 function suggestions(text) {
   const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -116,7 +119,7 @@ document.addEventListener('focusout', (e) => { if (e.target && e.target.id === '
 document.addEventListener('submit', () => hideSuggest(), true);
 
 function loadPopular() {
-  fetch('/api/popular').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) renderPopular(d.searches); }).catch(() => {});
+  fetch(`/api/popular?n=8${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) renderPopular(d.searches); }).catch(() => {});
 }
 
 // ---------- watch this price (needs a free account; no emails, nothing re-searched) ----------
@@ -127,7 +130,7 @@ async function watchPrice(key, btn) {
   }
   btn.disabled = true;
   try {
-    const res = await fetch('/api/account/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: state.query, key }) });
+    const res = await fetch(`/api/account/watch?x=1${countryParam()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: state.query, key }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { toast(d.error || 'That did not work. Please try again.'); return; }
     btn.classList.add('is-on');
@@ -930,7 +933,7 @@ function renderResults(data) {
     return;
   }
   const note = (data.exact
-    ? 'Each product lists every trusted UK shop selling it, cheapest first.'
+    ? (abroadName() ? `Each product lists the shops we found that deliver to ${abroadName()}, cheapest first.` : 'Each product lists every trusted UK shop selling it, cheapest first.')
     : `We could not find an exact match for “${esc(data.query)}”. These are the closest products from trusted sellers.`)
     + (data.affiliate ? ' Some shop links earn us a small commission if you buy. You pay the same, and it never changes the order.' : '');
 
@@ -1007,7 +1010,7 @@ function showSearching(q) {
       </div>
       <div class="track"><div class="runner"></div></div>
       <ol class="search-steps">
-        <li class="active"><span>Finding it at UK retailers</span><small>Looking across the web and the main shops for this item</small></li>
+        <li class="active"><span>Finding it at ${abroadName() ? 'shops that deliver to ' + esc(abroadName()) : 'UK retailers'}</span><small>Looking across the web and the main shops for this item</small></li>
         <li><span>Removing any seller not on our trusted list</span><small>No marketplaces, no overseas drop-shippers</small></li>
         <li><span>Matching like for like, cheapest first</span><small>Same product, same size, side by side</small></li>
         <li><span>Checking each price on the shop’s own website</span><small>So you see today’s price, not an old one</small></li>
@@ -1286,7 +1289,7 @@ function buy(kind) {
 
 async function checkout(kind, offerId) {
   try {
-    const { url } = await api('/api/checkout', {
+    const { url } = await api(`/api/checkout?x=1${countryParam()}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, offerId, q: state.query }),
@@ -1369,6 +1372,8 @@ function applyMarket(m) {
   const lede = $('.lede');
   if (!m || !lede) return;
   setCurrency(m.currency);
+  const re = $('#reassure');
+  if (!m.home && re) re.textContent = `Well-known shops that deliver to ${m.name}. No open marketplaces such as eBay, Temu or AliExpress.`;
   if (!m.home) lede.textContent = `Search any product. Shrewd compares shops that deliver to ${m.name}, checks each price at the shop, and ranks them cheapest first, in ${m.currency}.`;
   let box = $('#market');
   if (!box) { box = document.createElement('p'); box.id = 'market'; box.className = 'market'; lede.insertAdjacentElement('afterend', box); }
@@ -1399,7 +1404,7 @@ function applyConfig() {
     if ($('#packList')) $('#packList').textContent = c.packs.map((p) => `${p.credits} for ${shortMoney(p.price)}`).join(', ');
     $('#packButtons').innerHTML = c.packs.map((p) => `<button type="button" class="btn btn-ghost" data-buy="${esc(p.id)}" ${c.payments === 'off' ? 'disabled' : ''}>${p.credits} credits, ${esc(shortMoney(p.price))}</button>`).join('');
   }
-  $('#reassure').textContent = c.verifiedSellers
+  if (!c.market || c.market.home) $('#reassure').textContent = c.verifiedSellers
     ? `${c.retailerCount} established UK retailers, plus UK businesses with verified identities. No marketplaces, no overseas drop-shippers.`
     : `${c.retailerCount} established UK retailers only. No marketplaces, no overseas drop-shippers.`;
   const m = $('#memberBtn');

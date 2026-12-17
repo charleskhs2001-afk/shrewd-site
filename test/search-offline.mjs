@@ -846,4 +846,20 @@ await test('same barcode under two headings is joined', async () => {
   assert.deepEqual(result.groups[0].offers.map((o) => o.retailer), ['A', 'B']);
 });
 
+await test('unlocks abroad are priced in pounds from the exchange rate, or free with no rate', async () => {
+  const fx = await import('../lib/fx.mjs');
+  const { present } = await import('../lib/paywall.mjs');
+  const { marketFor } = await import('../lib/markets.mjs');
+  const g = { label: 'x', offers: [{ id: 'a', retailer: 'A', url: 'https://a.com/1', price: 10 }, { id: 'b', retailer: 'B', url: 'https://b.com/1', price: 40 }] };
+  const first = (c) => present({ query: 'x', groups: [g] }, { unlocked: new Set() }, { market: marketFor(c), env: {} }).groups[0].offers[0];
+  fx.setRatesForTests(null);
+  assert.equal(first('US').locked, false);
+  assert.equal(first('GB').locked, true);
+  fx.setRatesForTests({ EUR: 1, USD: 1.08, GBP: 0.84 });
+  assert.equal(first('US').locked, true);
+  assert.equal(first('JP').locked, false);
+  assert.equal(present({ query: 'x', groups: [g] }, { unlocked: new Set() }, { market: marketFor('US'), env: {} }).currency, 'USD');
+  fx.setRatesForTests(null);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

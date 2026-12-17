@@ -150,7 +150,10 @@
       function say(id, text, bad) { var el = $(id); el.textContent = text; el.className = 'acct-msg' + (bad ? ' bad' : ''); }
 
       function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-      function pounds(n) { return '\u00a3' + Number(n).toFixed(2); }
+      function pounds(n, cur) {
+        if (cur && cur !== 'GBP') { try { return new Intl.NumberFormat(navigator.language || 'en-GB', { style: 'currency', currency: cur }).format(n); } catch (e) {} }
+        return '\u00a3' + Number(n).toFixed(2);
+      }
       function day(t) { return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; }
 
       function loadWatch() {
@@ -166,11 +169,11 @@
             var change = '';
             if (typeof w.was === 'number' && w.was !== w.price) {
               change = w.price < w.was
-                ? ' <span class="watch-down">down ' + pounds(w.was - w.price) + '</span>'
-                : ' <span class="watch-up">up ' + pounds(w.price - w.was) + '</span>';
+                ? ' <span class="watch-down">down ' + pounds(w.was - w.price, w.currency) + '</span>'
+                : ' <span class="watch-up">up ' + pounds(w.price - w.was, w.currency) + '</span>';
             }
-            html += '<li><a href="/?q=' + encodeURIComponent(w.q) + '">' + esc(w.label) + '</a>' +
-              '<span class="watch-price">' + pounds(w.price) + change + '</span>' +
+            html += '<li><a href="/?q=' + encodeURIComponent(w.q) + (w.country && w.country !== 'GB' ? '&country=' + w.country : '') + '">' + esc(w.label) + '</a>' +
+              '<span class="watch-price">' + pounds(w.price, w.currency) + change + '</span>' +
               '<small>Last seen ' + esc(day(w.seen)) + '</small>' +
               ' <button type="button" class="text-link" data-unwatch="' + i + '">Stop watching</button></li>';
           }

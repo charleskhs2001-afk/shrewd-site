@@ -26,6 +26,7 @@ import { createDeals, dealFromResult, dealPageHtml, dealsIndexHtml, weekly, slug
 import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs';
 import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
+import { refreshRates } from './lib/fx.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
@@ -446,8 +447,12 @@ const accountView = (a) => (a ? {
 } : null);
 const SHORT_LOGIN_MS = 12 * 3600 * 1000;
 // What the browser sees of a watched item: never the shop, so the paywall still holds.
-const watchView = (w) => ({ q: w.q, key: w.key, label: w.label, price: w.price, was: typeof w.was === 'number' ? w.was : null, seen: w.seen || null });
-const popularSearches = (n) => popular.list(n, (k) => fresh(memory.get(k)));
+const watchView = (w) => ({ q: w.q, country: w.country || HOME, currency: marketFor(w.country || HOME).currency, key: w.key, label: w.label, price: w.price, was: typeof w.was === 'number' ? w.was : null, seen: w.seen || null });
+// Each country has its own popular list: keys from abroad end in @XX (see marketKey).
+const popularSearches = (n, market) => {
+  const tag = market && !market.home ? '@' + market.country : '';
+  return popular.list(n, (k) => (tag ? k.endsWith(tag) : !/@[A-Z]{2}$/.test(k)) && fresh(memory.get(k)));
+};
 
 // ---------- small helpers ----------
 const TYPES = {
@@ -755,6 +760,7 @@ async function checkWatches() {
   await store.set(WATCH_INDEX, { ids: alive, cursor: alive.length ? (ix.cursor + visited) % alive.length : 0 });
 }
 // Looks at up to max due items on one account. Returns how many were looked at.
+const wmCountry = (d) => (d.country ? `&country=${d.country}` : '');
 async function checkAccountWatches(acct, max) {
   const list = accounts.watching(acct).map((w) => ({ ...w }));
   const due = dueWatches(list, Date.now(), WATCH_EVERY_DAYS).slice(0, max);
@@ -762,7 +768,8 @@ async function checkAccountWatches(acct, max) {
   const drops = [];
   for (const { w } of due) {
     let r = null;
-    const base = normalise(w.q);
+    const wm = marketFor(w.country || HOME);
+    const base = marketKey(w.q, wm);
     // (i) Free: any fresh cached result newer than what we last saw, at any level.
     for (const l of LEVELS) {
       const c = await readCache(levelKey(base, l.name));
@@ -772,12 +779,12 @@ async function checkAccountWatches(acct, max) {
     if (!r) {
       const spent = await costLog.spentToday('watch').catch(() => Infinity);
       if (spent >= WATCH_DAILY_PENCE) { w.checked = w.checked || 0; break; }
-      r = await getSearch(w.q, 'quick', { costLevel: 'watch' }).catch(() => null);
+      r = await getSearch(w.q, 'quick', { costLevel: 'watch', market: wm }).catch(() => null);
     }
     w.checked = Date.now();
     const g = r && r.groups && r.groups.find((x) => x.key === w.key);
     if (!g || typeof g.from !== 'number') continue;
-    if (worthEmail(w.price, g.from)) drops.push({ label: w.label, was: w.price, now: g.from, q: w.q });
+    if (worthEmail(w.price, g.from)) drops.push({ label: w.label, was: w.price, now: g.from, q: w.q, currency: wm.currency, country: wm.home ? '' : wm.country });
     if (Math.abs(g.from - w.price) >= 0.01) w.was = w.price;
     w.price = g.from;
     w.seen = r.fetchedAt;
@@ -788,7 +795,7 @@ async function checkAccountWatches(acct, max) {
   await accounts.saveWatching(fresh0, accounts.watching(fresh0).map((w) => byId.get(`${w.q}|${w.key}`) || w)).catch(() => {});
   if (drops.length && mailer.enabled && accounts.isVerified(fresh0) && accounts.priceEmailsOn(fresh0)) {
     for (const d of drops.slice(0, 3)) {
-      const mail = priceDropEmail({ label: d.label, was: d.was, now: d.now, searchUrl: `${PUBLIC_URL}/?q=${encodeURIComponent(d.q)}`, unsubscribeUrl: `${PUBLIC_URL}/api/account/unsubscribe?u=${fresh0.id}&t=${unsubToken(fresh0.id)}`, siteName: SITE_NAME });
+      const mail = priceDropEmail({ currency: d.currency, label: d.label, was: d.was, now: d.now, searchUrl: `${PUBLIC_URL}/?q=${encodeURIComponent(d.q)}${wmCountry(d)}`, unsubscribeUrl: `${PUBLIC_URL}/api/account/unsubscribe?u=${fresh0.id}&t=${unsubToken(fresh0.id)}`, siteName: SITE_NAME });
       await mailer.send({ to: fresh0.email, ...mail }).catch((err) => console.error('price email failed:', err.message));
     }
   }
@@ -877,7 +884,7 @@ async function handleApi(req, res, url) {
   // Searches several different visitors have made recently, for the home page chips.
   // Only searches whose results are still cached are listed, so tapping one is free.
   if (route === 'GET /api/popular') {
-    return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8))) }, { 'Cache-Control': 'public, max-age=300' });
+    return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });
   }
 
   // ---------- "Watch this price" (logged-in accounts only, nothing re-searched) ----------
@@ -891,7 +898,7 @@ async function handleApi(req, res, url) {
       const list = [];
       for (const w of accounts.watching(acct)) {
         const item = { ...w };
-        const r = memory.get(normalise(item.q));
+        const r = memory.get(marketKey(item.q, marketFor(item.country || HOME)));
         const g = r && r.fetchedAt > (item.seen || 0) && r.groups?.find((x) => x.key === item.key);
         if (g && typeof g.from === 'number') {
           if (Math.abs(g.from - item.price) >= 0.01) item.was = item.price;
@@ -910,7 +917,8 @@ async function handleApi(req, res, url) {
     if (route === 'POST /api/account/unwatch') return json(res, 200, { watching: (await accounts.unwatch(acct, q, gkey)).map(watchView) });
     if (q.length < 2 || !gkey) return json(res, 400, { error: 'Bad request.' });
     // Price and name come from our own cached results, never from the browser.
-    const r = await readCache(normalise(q));
+    const wMarket = marketOf(req, url);
+    const r = await readCache(marketKey(q, wMarket));
     const g = r?.groups?.find((x) => x.key === gkey);
     if (!g || typeof g.from !== 'number') return json(res, 404, { error: 'That price has expired. Please search again.' });
     // Free accounts may watch 3 items, Plus 20, Pro 50 (WATCH_LIMIT_FREE/PLUS/PRO).
@@ -918,7 +926,7 @@ async function handleApi(req, res, url) {
     const limit = watchLimit(isOwner(wAccess.cookie) ? 'pro' : wAccess.planKind || 'free');
     const others = accounts.watching(acct).filter((w) => !(w.q === (r.query || q) && w.key === gkey)).length;
     if (others >= limit) return json(res, 409, { error: `You can watch up to ${limit} prices on your plan. Stop watching one on your account page, or move to a bigger plan.`, limit });
-    const list = await accounts.watch(acct, { q: r.query || q, key: gkey, label: String(g.label || q).slice(0, 160), price: g.from, seen: r.fetchedAt, added: Date.now() });
+    const list = await accounts.watch(acct, { q: r.query || q, country: wMarket.country, key: gkey, label: String(g.label || q).slice(0, 160), price: g.from, seen: r.fetchedAt, added: Date.now() });
     noteWatcher(acct.id);
     return json(res, 200, { ok: true, watching: list.map(watchView) });
   }
@@ -1070,18 +1078,20 @@ async function handleApi(req, res, url) {
         : await job;
       if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding' });
       const access = await getAccess(req);
-      // Popular searches, weekly deals and price history are UK-only for now, so prices in
-      // different currencies are never mixed.
-      if (result.groups?.length && market.home) {
+      // Popular searches are kept per country (baseKey ends in @XX abroad). Weekly deal pages
+      // stay UK-only, as they are shared publicly in pounds.
+      if (result.groups?.length) {
         popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
-        approveDeal(baseKey);
+        if (market.home) approveDeal(baseKey);
       }
       const shown = present(result, access, { market });
       shown.level = level.name;
       if (level.firstFree) shown.firstFree = true;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
-      const hist = !market.home ? [] : await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
+      // Price history abroad is kept apart from the UK's, so currencies never mix.
+      const histGroups = market.home ? (result.groups || []) : (result.groups || []).map((g) => ({ ...g, label: `${g.label} @${market.country}` }));
+      const hist = await Promise.race([priceHistory.record(histGroups), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
       shown.groups.forEach((g, i) => { if (hist[i]) g.history = hist[i]; });
       return json(res, 200, { ...shown, allowance: allowanceView(req, access) });
     } catch (err) {
@@ -1145,8 +1155,9 @@ async function handleApi(req, res, url) {
       // only within the same per-visitor limit as searching, so this cannot be used to
       // hammer the price source.
       if (!offerIndex.has(id) && q.trim().length >= 2) {
-        const cached = await readCache(normalise(q));
-        if (fresh(cached) || allowLookup(clientIp(req))) await getSearch(q).catch(() => {});
+        const uMarket = marketOf(req, url);
+        const cached = await readCache(marketKey(q, uMarket));
+        if (fresh(cached) || allowLookup(clientIp(req))) await getSearch(q, undefined, { market: uMarket }).catch(() => {});
       }
       offer = offerIndex.get(id);
       if (!offer) return json(res, 404, { error: 'That price has expired. Please search again.' });
@@ -1593,6 +1604,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Exchange rates for pricing unlocks abroad: fetched now, then refreshed twice a day.
+refreshRates().catch(() => {});
+setInterval(() => refreshRates().catch(() => {}), 6 * 3600 * 1000).unref();
 server.listen(PORT, () => {
   console.log(`${SITE_NAME} is running at ${PUBLIC_URL}`);
   console.log(`Payments: ${payments.enabled ? 'Stripe connected' : payments.fake ? 'TEST MODE (no money taken)' : 'not connected'}`);
