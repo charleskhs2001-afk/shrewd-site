@@ -25,6 +25,8 @@ import { createHistory } from './lib/history.mjs';
 import { createDeals, dealFromResult, dealPageHtml, dealsIndexHtml, weekly, slugify } from './lib/deals.mjs';
 import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs';
 import dns from 'node:dns/promises';
+import { marketFor, validCountry, HOME } from './lib/markets.mjs';
+import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
 import { createCostLog } from './lib/costs.mjs';
@@ -273,7 +275,7 @@ async function recheck(key, r) {
   const p = (async () => {
     try {
       const copy = structuredClone(r);
-      await verifyPrices(copy, { fetchPage, budgetMs: 6000 });
+      await verifyPrices(copy, { fetchPage, budgetMs: 6000, market: marketFor(copy.country) });
       if (!copy.groups.length) return r; // every shop failed this time: keep what we had
       copy.recheckedAt = Date.now();
       remember(key, copy);
@@ -286,11 +288,11 @@ async function recheck(key, r) {
 }
 
 // costLevel: the name the cost log uses (the price-drop checker logs as 'watch').
-async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}) {
-  const key = levelKey(normalise(query), level);
+async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, market = marketFor(HOME) } = {}) {
+  const key = levelKey(marketKey(query, market), level);
   const cached = await readCache(key);
   if (fresh(cached)) return recheck(key, cached);
-  const higher = await freshAtOrAbove(normalise(query), level);
+  const higher = await freshAtOrAbove(marketKey(query, market), level);
   if (higher) return recheck(higher.key, higher.result);
   if (inflight.has(key)) return inflight.get(key);
   const logLevel = costLevel || level;
@@ -301,7 +303,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
       let result;
       if (process.env.ANTHROPIC_API_KEY) {
         try {
-          result = await aiSearch(query.trim().slice(0, 120), { level, verify: (r) => { stages.set(key, 'checking'); return verifyPrices(r, { fetchPage }).catch(() => {}); } }); // what was typed, for Claude to read
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { stages.set(key, 'checking'); return verifyPrices(r, { fetchPage, market }).catch(() => {}); } }); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
           throw err;
@@ -312,7 +314,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
           errors: (ss.searchErrors || []).length } });
         const checkStart = Date.now();
-        if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage }).catch(() => {}); }
+        if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage, market }).catch(() => {}); }
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
         const all = result.groups.flatMap((g) => g.offers);
         result.sourceStats = { ...result.sourceStats, pricesConfirmedOnShopPage: all.filter((o) => o.check === 'confirmed' || o.check === 'updated').length, pricesShown: all.length, withPhoto: all.filter((o) => o.image).length };
@@ -320,6 +322,8 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null } = {}
         result = await runSearch(query.trim().toLowerCase().slice(0, 120), { fetchHtml, fetchPage, allowVerified: ALLOW_VERIFIED_UK });
       }
       result.query = query.trim().slice(0, 120);
+      result.country = market.country;
+      result.currency = market.currency;
       // An empty result is often a one-off bad response from the source: never keep it,
       // or every visitor sees "nothing found" for that search until the cache expires.
       // (Shops found without readable prices are a real answer, and are kept.)
@@ -489,6 +493,19 @@ function readBody(req) {
 
 const clientIp = (req) =>
   (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'unknown';
+
+// Which country's shops to search: the shopper's own choice (sent by the page) first, then
+// the country of their internet address, then their browser's language, then the UK.
+// Only used to choose shops and currency, so a wrong guess costs nothing and can be changed.
+function marketOf(req, url) {
+  const chosen = validCountry(url && url.searchParams.get('country'));
+  if (chosen) return marketFor(chosen);
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+  const cf = validCountry(req.headers['cf-ipcountry']);
+  return marketFor(cf || validCountry(countryOfIp(ip)) || validCountry(countryOfLanguage(req.headers['accept-language'])) || HOME);
+}
+// Searches outside the UK are saved separately per country ("air fryer@US").
+const marketKey = (q, market) => normalise(q) + (market && !market.home ? '@' + market.country : '');
 
 // Limits brand-new lookups per visitor so nobody can use the site to hammer the price source.
 const buckets = new Map();
@@ -948,8 +965,10 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/config' && !deviceId(req)) res.setHeader('Set-Cookie', newDeviceCookie());
   if (route === 'GET /api/config') {
     const access = await getAccess(req);
+    const mk = marketOf(req, url);
     return json(res, 200, {
       siteName: SITE_NAME,
+      market: { country: mk.country, label: mk.label, name: mk.name, currency: mk.currency, home: mk.home },
       payments: payments.enabled ? 'live' : payments.fake ? (env('DEV_FAKE_PAYMENTS') === '1' ? 'test' : 'free') : 'off',
       unlockPrice: UNLOCK_PENCE / 100, // older pages; the real price is per offer (unlockRule)
       unlockRule: unlockRule(process.env),
@@ -994,7 +1013,8 @@ async function handleApi(req, res, url) {
     const askedLevel = url.searchParams.get('level');
     // Visitors who name no level get Quick, the only one open to them.
     let level = levelByName(askedLevel) || levelByName(visitor ? VISITOR_LEVEL : DEFAULT_LEVEL);
-    const baseKey = normalise(q);
+    const market = marketOf(req, url);
+    const baseKey = marketKey(q, market);
     // A visitor's very first search runs at FIRST_SEARCH_LEVEL (Standard), for their one credit.
     const firstFree = visitor && !isOwner(access0.cookie) && level.name === VISITOR_LEVEL ? await firstSearchLevel(req, access0, baseKey) : null;
     if (firstFree) level = firstFree;
@@ -1032,7 +1052,7 @@ async function handleApi(req, res, url) {
     try {
       // quick=1: answer within a few seconds either way. Slow networks (school and office
       // filters, weak phones) cut off long requests, so the page asks again until it's done.
-      const job = getSearch(q, level.name);
+      const job = getSearch(q, level.name, { market });
       // Keep this request's charge with the job, so a failure refunds it even if the
       // person's login or device cookie changes before the page asks again.
       if (allowed.charge) {
@@ -1048,18 +1068,20 @@ async function handleApi(req, res, url) {
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), Math.min(8, Math.max(1, Number(url.searchParams.get('wait')) || 8)) * 1000))])
         : await job;
-      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(normalise(q), level.name)) || 'finding' });
+      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding' });
       const access = await getAccess(req);
-      if (result.groups?.length) {
+      // Popular searches, weekly deals and price history are UK-only for now, so prices in
+      // different currencies are never mixed.
+      if (result.groups?.length && market.home) {
         popular.record(baseKey, q, clientIp(req)); // distinct connections, so one person clearing cookies cannot push a search into the public list
         approveDeal(baseKey);
       }
-      const shown = present(result, access);
+      const shown = present(result, access, { market });
       shown.level = level.name;
       if (level.firstFree) shown.firstFree = true;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
-      const hist = await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
+      const hist = !market.home ? [] : await Promise.race([priceHistory.record(result.groups || []), new Promise((r) => setTimeout(() => r([]), 1500))]).catch(() => []);
       shown.groups.forEach((g, i) => { if (hist[i]) g.history = hist[i]; });
       return json(res, 200, { ...shown, allowance: allowanceView(req, access) });
     } catch (err) {

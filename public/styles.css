@@ -1040,3 +1040,5 @@ main, footer.foot { position: relative; z-index: 1; }
 .suggest li { padding: 10px 12px; border-radius: 9px; cursor: pointer; font-size: 15px; color: var(--fg); }
 .suggest li:hover, .suggest li[aria-selected="true"] { background: var(--bg-2); }
 @media (pointer: coarse) { .suggest li { padding: 12px; } }
+.market { margin: -24px auto 28px; font-size: 14px; color: var(--fg-2); }
+.market select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--bg, #fff); color: inherit; margin: 0 6px; }

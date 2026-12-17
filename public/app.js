@@ -1,8 +1,18 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
-const money = (n) => gbp.format(n);
-const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : money(n));
+// Shop prices show in the shopper's own currency. Plans and credits stay in pounds.
+let shopFmt = gbp;
+function setCurrency(code) {
+  try { shopFmt = code && code !== 'GBP' ? new Intl.NumberFormat(navigator.language || 'en-GB', { style: 'currency', currency: code }) : gbp; } catch { shopFmt = gbp; }
+}
+const money = (n) => shopFmt.format(n);
+// A country the shopper picked themselves beats the one guessed from their connection.
+const COUNTRY_KEY = 'shrewd-country';
+const chosenCountry = () => { try { return localStorage.getItem(COUNTRY_KEY) || ''; } catch { return ''; } };
+const countryParam = () => (chosenCountry() ? `&country=${encodeURIComponent(chosenCountry())}` : '');
+const COUNTRIES = ['GB','IE','US','CA','AU','NZ','DE','FR','ES','IT','NL','BE','AT','CH','SE','NO','DK','FI','PL','PT','CZ','GR','IN','JP','KR','SG','HK','AE','SA','ZA','NG','KE','BR','MX','AR','CL','CO','MY','PH','TH','ID','TR','IL'];
+const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : gbp.format(n));
 const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // query: what is being shown now. base: the search the shopper started from, before any
@@ -890,6 +900,7 @@ function shareButtonHtml(data, best) {
 function renderResults(data) {
   const el = $('#results');
   state.data = data;
+  setCurrency(data && data.currency);
   state.view = { sort: 'match', maxPrice: '', minPrice: '', f: {} };
   if (!data.groups.length && data.alsoAt && data.alsoAt.length) {
     // Shops have it, but none showed a price we could read: show where to look.
@@ -1077,7 +1088,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     // (school and work wifi) do not cut it off part-way.
     let data;
     for (let i = 0; i < 90; i++) {
-      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}`);
+      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}`);
       if (!data.pending || state.query !== q) break;
       if (data.stage) showStage(data.stage);
       await new Promise((r) => setTimeout(r, 1500));
@@ -1354,8 +1365,26 @@ function fillAds() {
 }
 
 // ---------- start ----------
+function applyMarket(m) {
+  const lede = $('.lede');
+  if (!m || !lede) return;
+  setCurrency(m.currency);
+  if (!m.home) lede.textContent = `Search any product. Shrewd compares shops that deliver to ${m.name}, checks each price at the shop, and ranks them cheapest first, in ${m.currency}.`;
+  let box = $('#market');
+  if (!box) { box = document.createElement('p'); box.id = 'market'; box.className = 'market'; lede.insertAdjacentElement('afterend', box); }
+  let names = null;
+  try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { names = null; }
+  const label = (code) => (names ? names.of(code) : code);
+  const opts = COUNTRIES.indexOf(m.country) === -1 ? [m.country].concat(COUNTRIES) : COUNTRIES;
+  box.innerHTML = `<label for="countryPick">Shopping in</label> <select id="countryPick">${opts.map((c) => `<option value="${c}"${c === m.country ? ' selected' : ''}>${esc(label(c))}</option>`).join('')}</select> <span class="muted">Prices in ${esc(m.currency)}</span>`;
+  $('#countryPick').addEventListener('change', (e) => {
+    try { localStorage.setItem(COUNTRY_KEY, e.target.value); } catch { /* private mode */ }
+    location.reload();
+  });
+}
 function applyConfig() {
   const c = state.config;
+  applyMarket(c.market);
   document.title = `${c.siteName}: the lowest price from shops you can trust`;
   for (const el of document.querySelectorAll('[data-site-name]')) el.textContent = c.siteName;
   const rule = c.unlockRule;
@@ -1516,7 +1545,7 @@ function shareGroup(key) {
 window.ShrewdToast = toast;
 let configReady = Promise.resolve();
 function refreshConfig() {
-  configReady = api('/api/config').then((c) => { state.config = c; applyConfig(); }).catch(() => {});
+  configReady = api(`/api/config?x=1${countryParam()}`).then((c) => { state.config = c; applyConfig(); }).catch(() => {});
   return configReady;
 }
 document.addEventListener('shrewd:auth', (e) => {
@@ -1707,7 +1736,7 @@ window.addEventListener('popstate', () => {
   renderListCount();
   setupMiniBar();
   try {
-    state.config = await api('/api/config');
+    state.config = await api(`/api/config?x=1${countryParam()}`);
   } catch (err) {
     banner('The site could not load its settings. Please refresh the page.');
     return;
