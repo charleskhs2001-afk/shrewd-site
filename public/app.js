@@ -1476,7 +1476,7 @@ function shrewdBot(q) {
     box.className = 'shrewd-bot';
     box.setAttribute('aria-label', 'Shrewd Bot (advert)');
     box.innerHTML = `${BOT_FACE}<div class="bot-bubble"><p class="bot-name">Shrewd Bot <span class="ticker-ad">Ad</span></p>
-      <p>Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> specialises in ${esc(t.about)}.</p>
+      <p>${t.kind === 'similar' ? `Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> sells ${esc(t.about)}, so they may have something similar.` : `Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> specialises in ${esc(t.about)}.`}</p>
       <a class="btn bot-go" href="${esc(t.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Have a look at ${esc(t.shop)}${icon('out')}</a>
       <button type="button" class="nudge-close" aria-label="Close Shrewd Bot">×</button></div>`;
     document.body.appendChild(box);

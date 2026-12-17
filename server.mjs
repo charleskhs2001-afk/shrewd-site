@@ -29,7 +29,7 @@ import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs
 import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
-import { partnerTipsFor } from './lib/partner-tips.mjs';
+import { partnerTipFor } from './lib/partner-tips.mjs';
 import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
@@ -953,10 +953,11 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/bot') {
     const q = String(url.searchParams.get('q') || '').slice(0, 120);
     const mk = marketOf(req, url);
-    const tips = !mk.home ? [] : partnerTipsFor(q).map((t) => {
+    const one = mk.home ? partnerTipFor(q, categorise(q)?.name) : null;
+    const tips = (one ? [one] : []).map((t) => {
       const home = `https://${/^(uk|shop)\./.test(t.host) ? t.host : 'www.' + t.host}/`;
       const shop = retailerForUrl(home);
-      return shop && isAwinShop(home) ? { shop: shop.name, about: t.about, url: affiliateUrl(home, process.env, { ref: 'bot', search: q }) } : null;
+      return shop && isAwinShop(home) ? { shop: shop.name, about: t.about, kind: t.kind, url: affiliateUrl(home, process.env, { ref: 'bot', search: q }) } : null;
     }).filter(Boolean);
     return json(res, 200, { tips }, { 'Cache-Control': 'public, max-age=3600' });
   }
