@@ -1213,3 +1213,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 }
 @media (max-width: 600px) { body.bot-open .cz-fab { display: none; } }
 .bm-bot { white-space: normal; }
+.member-mobile { display: none; }
+@media (max-width: 640px) { .member-mobile:not([hidden]) { display: flex; width: 100%; margin-top: 12px; } }

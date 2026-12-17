@@ -1599,6 +1599,14 @@ function applyConfig() {
     m.disabled = c.payments === 'off';
     if (m.disabled) m.title = 'Payments are not connected yet.';
   }
+  // Phones hide the header button for space, so a copy sits under the search box.
+  let mm = $('#memberBtnMobile');
+  if (!mm && $('#searchForm')) {
+    mm = document.createElement('button');
+    mm.type = 'button'; mm.id = 'memberBtnMobile'; mm.className = 'btn member-mobile';
+    $('#searchForm').insertAdjacentElement('afterend', mm);
+  }
+  if (mm) { mm.textContent = m.textContent; mm.disabled = m.disabled; mm.hidden = Boolean(c.subscriber && !c.canManage); }
   // The free plan's button: once logged in, it is already their plan.
   for (const a of document.querySelectorAll('a.plan-btn[href*="signup"]')) {
     if (!a.dataset.signupText) a.dataset.signupText = a.textContent;
@@ -1843,7 +1851,7 @@ document.addEventListener('click', (e) => {
     if ('closeList' in t.dataset) closeList();
     return search(t.dataset.search, { keepBase: 'keepBase' in t.dataset && t.dataset.search !== state.base ? true : false });
   }
-  if (t.id === 'memberBtn') return state.config.subscriber ? manageMembership() : agreeThen('plus');
+  if (t.id === 'memberBtn' || t.id === 'memberBtnMobile') return state.config.subscriber ? manageMembership() : agreeThen('plus');
   if (t.id === 'dealsBtn') { $('#deals').hidden = false; $('#deals').scrollIntoView({ behavior: 'smooth' }); }
 });
 
