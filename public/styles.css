@@ -1142,3 +1142,10 @@ html, body { max-width: 100%; overflow-x: clip; }
 .nudge-pop .text-link { color: inherit; text-decoration-color: currentColor; }
 .nudge-close { color: inherit; opacity: 0.7; }
 .partners a, .partners a strong, .partners a small { text-decoration: none !important; }
+/* Adverts use the page's own background colours (light or dark, following the theme). */
+.ticker { background: var(--bg-2); color: var(--fg); border-bottom: 1px solid var(--line); }
+.ticker-roll a { border-right-color: var(--line-2); }
+.partners { background: var(--bg-2); color: var(--fg); border-color: var(--line); }
+.partners a { border-color: var(--line); background: var(--bg); }
+.partners a:hover, .partners a:focus-visible { border-color: var(--line-2); }
+.nudge-pop { background: var(--bg); color: var(--fg); border-color: var(--line-2); }
