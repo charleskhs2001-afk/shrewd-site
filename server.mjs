@@ -30,6 +30,8 @@ import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
 import { partnerTipFor } from './lib/partner-tips.mjs';
+import { botReply, fallbackReply } from './lib/bot-chat.mjs';
+import { usageCost } from './lib/costs.mjs';
 import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
@@ -686,6 +688,8 @@ async function dealFor(entry) {
   return dealFromResult(r);
 }
 let weekCache = null;
+const botBuckets = new Map();
+const botSpend = { day: '', pence: 0, messages: 0 };
 async function weekDeals() {
   if (weekCache && Date.now() - weekCache.at < 10 * 60 * 1000) return weekCache.week;
   const entries = (await deals.list().catch(() => [])).sort((a, b) => b.last - a.last).slice(0, 200);
@@ -948,6 +952,42 @@ async function handleApi(req, res, url) {
       }
     }
     return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
+  }
+  // Shrewd Bot chat. Limits: BOT_PER_HOUR messages per connection (default 30) and
+  // BOT_DAILY_PENCE spent across everyone per day (default 100p); over either, fixed answers.
+  if (route === 'POST /api/bot/chat') {
+    const body = await readBody(req).catch(() => null);
+    const history = Array.isArray(body?.messages) ? body.messages.slice(-8) : [];
+    const last = history.filter((m) => m && m.role === 'user').map((m) => String(m.text || '')).slice(-3).join(' ').slice(0, 400);
+    if (!last.trim()) return json(res, 400, { error: 'Say something first.' });
+    const ip = clientIp(req), now = Date.now();
+    const today = new Date().toISOString().slice(0, 10);
+    if (botSpend.day !== today) { botSpend.day = today; botSpend.pence = 0; botSpend.messages = 0; }
+    const b = botBuckets.get(ip) || { n: 0, since: now };
+    if (now - b.since > 3600 * 1000) { b.n = 0; b.since = now; }
+    b.n++; botBuckets.set(ip, b);
+    if (botBuckets.size > 20000) botBuckets.clear();
+    const mk = marketOf(req, url);
+    let partner = null;
+    if (mk.home) {
+      const t = partnerTipFor(last, categorise(last)?.name);
+      if (t) {
+        const home = `https://${/^(uk|shop)\./.test(t.host) ? t.host : 'www.' + t.host}/`;
+        const shop = retailerForUrl(home);
+        if (shop && isAwinShop(home)) partner = { shop: shop.name, about: t.about, url: affiliateUrl(home, process.env, { ref: 'bot-chat', search: last.slice(0, 50) }) };
+      }
+    }
+    if (b.n > Number(env('BOT_PER_HOUR', '30')) || botSpend.pence >= Number(env('BOT_DAILY_PENCE', '100'))) {
+      return json(res, 200, { text: fallbackReply(last) + ' (I am taking a short break from chatting, so this is a quick answer.)', searches: [], partner: null });
+    }
+    try {
+      const r = await botReply(history, { partner });
+      if (r.usage) { botSpend.pence += usageCost(r.model, r.usage).pence; botSpend.messages++; }
+      return json(res, 200, { text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null });
+    } catch (err) {
+      console.error('bot chat failed:', err.message);
+      return json(res, 200, { text: fallbackReply(last), searches: [], partner: null });
+    }
   }
   // Shrewd Bot: the partner shop that specialises in this search (UK only, free).
   if (route === 'GET /api/bot') {

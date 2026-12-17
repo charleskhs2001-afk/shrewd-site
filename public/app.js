@@ -1475,15 +1475,100 @@ function shrewdBot(q) {
     box.id = 'shrewdBot';
     box.className = 'shrewd-bot';
     box.setAttribute('aria-label', 'Shrewd Bot (advert)');
-    box.innerHTML = `${BOT_FACE}<div class="bot-bubble"><p class="bot-name">Shrewd Bot <span class="ticker-ad">Ad</span></p>
+    box.innerHTML = `<div class="bot-bubble"><p class="bot-name">Shrewd Bot <span class="ticker-ad">Ad</span></p>
       <p>${t.kind === 'similar' ? `Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> sells ${esc(t.about)}, so they may have something similar.` : `Looking for ${esc(q)}? Our partner <strong>${esc(t.shop)}</strong> specialises in ${esc(t.about)}.`}</p>
       <a class="btn bot-go" href="${esc(t.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Have a look at ${esc(t.shop)}${icon('out')}</a>
+      <button type="button" class="text-link bot-talk">Ask me something</button>
       <button type="button" class="nudge-close" aria-label="Close Shrewd Bot">×</button></div>`;
     document.body.appendChild(box);
     requestAnimationFrame(() => box.classList.add('show'));
     box.querySelector('.nudge-close').addEventListener('click', () => { box.classList.remove('show'); setTimeout(() => box.remove(), 250); });
+    box.querySelector('.bot-talk').addEventListener('click', () => { box.remove(); openBotChat(); });
   }).catch(() => {});
 }
+
+// ---------- Shrewd Bot chat: tap the robot in the corner ----------
+const BOT_KEY = 'shrewd-bot-chat';
+let botMsgs = [];
+try { botMsgs = JSON.parse(sessionStorage.getItem(BOT_KEY) || '[]'); } catch { botMsgs = []; }
+const saveBot = () => { try { sessionStorage.setItem(BOT_KEY, JSON.stringify(botMsgs.slice(-20))); } catch { /* private mode */ } };
+function botLine(m) {
+  if (m.role === 'user') return `<div class="bm bm-me">${esc(m.text)}</div>`;
+  const chips = (m.searches || []).map((q) => `<button type="button" class="chip bot-chip" data-bot-search="${esc(q)}">Search: ${esc(q)}</button>`).join('');
+  const partner = m.partner ? `<a class="bot-partner" href="${esc(m.partner.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"><span class="ticker-ad">Ad</span> Visit our partner ${esc(m.partner.shop)}${icon('out')}</a>` : '';
+  return `<div class="bm bm-bot">${esc(m.text)}${chips ? `<div class="bot-chips">${chips}</div>` : ''}${partner}</div>`;
+}
+function drawBot() {
+  const list = $('#botLog');
+  if (!list) return;
+  const hello = { role: 'assistant', text: "Hello, I'm Shrewd Bot. Tell me what you're shopping for, or who you need a present for, and I'll help you find it." };
+  list.innerHTML = [hello].concat(botMsgs).map(botLine).join('') + (list.dataset.busy ? '<div class="bm bm-bot bm-typing"><span></span><span></span><span></span></div>' : '');
+  list.scrollTop = list.scrollHeight;
+}
+function openBotChat() {
+  let panel = $('#botChat');
+  const tip = $('#shrewdBot');
+  if (tip) tip.remove();
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.id = 'botChat';
+    panel.className = 'bot-chat';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Chat with Shrewd Bot');
+    panel.innerHTML = `<header class="bot-chat-head">${BOT_FACE}<div><strong>Shrewd Bot</strong><small>Shopping and gift ideas</small></div><button type="button" class="nudge-close" aria-label="Close chat">×</button></header>
+      <div id="botLog" class="bot-log" aria-live="polite"></div>
+      <form id="botForm" class="bot-form"><input id="botIn" type="text" maxlength="300" placeholder="e.g. a present for my mum who loves gardening" aria-label="Message Shrewd Bot" autocomplete="off"><button type="submit" class="btn">Send</button></form>
+      <p class="bot-fine">Shrewd Bot can make mistakes. Partner suggestions are adverts.</p>`;
+    document.body.appendChild(panel);
+    panel.querySelector('.nudge-close').addEventListener('click', closeBotChat);
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBotChat(); });
+    panel.querySelector('#botForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#botIn');
+      const text = input.value.trim();
+      const log = $('#botLog');
+      if (!text || log.dataset.busy) return;
+      input.value = '';
+      botMsgs.push({ role: 'user', text });
+      log.dataset.busy = '1'; drawBot();
+      let reply;
+      try {
+        const r = await fetch(`/api/bot/chat?x=1${countryParam()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: botMsgs.slice(-8) }) });
+        reply = r.ok ? await r.json() : null;
+      } catch { reply = null; }
+      delete log.dataset.busy;
+      botMsgs.push(reply && reply.text ? { role: 'assistant', text: reply.text, searches: reply.searches || [], partner: reply.partner || null } : { role: 'assistant', text: 'Sorry, I could not reply just then. Please try again.' });
+      saveBot(); drawBot();
+    });
+    panel.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bot-search]');
+      if (!b) return;
+      closeBotChat();
+      search(b.getAttribute('data-bot-search'));
+    });
+  }
+  panel.hidden = false;
+  document.body.classList.add('bot-open');
+  drawBot();
+  setTimeout(() => { const i = $('#botIn'); if (i) i.focus(); }, 50);
+}
+function closeBotChat() {
+  const p = $('#botChat');
+  if (p) p.hidden = true;
+  document.body.classList.remove('bot-open');
+  const f = $('#botFab');
+  if (f) f.focus();
+}
+(function addBotFab() {
+  const fab = document.createElement('button');
+  fab.type = 'button';
+  fab.id = 'botFab';
+  fab.className = 'bot-fab';
+  fab.setAttribute('aria-label', 'Chat with Shrewd Bot');
+  fab.innerHTML = BOT_FACE;
+  fab.addEventListener('click', () => { const p = $('#botChat'); if (p && !p.hidden) closeBotChat(); else openBotChat(); });
+  document.body.appendChild(fab);
+})();
 function applyConfig() {
   const c = state.config;
   applyMarket(c.market);
