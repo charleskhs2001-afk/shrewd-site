@@ -983,10 +983,10 @@ async function handleApi(req, res, url) {
     try {
       const r = await botReply(history, { partner });
       if (r.usage) { botSpend.pence += usageCost(r.model, r.usage).pence; botSpend.messages++; }
-      return json(res, 200, { text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null });
+      return json(res, 200, { ...(r.noKey ? { fallback: 'nokey' } : {}), text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null });
     } catch (err) {
       console.error('bot chat failed:', err.message);
-      return json(res, 200, { text: fallbackReply(last), searches: [], partner: null });
+      return json(res, 200, { text: fallbackReply(last), searches: [], partner: null, fallback: String(err.status || err.name || 'error') });
     }
   }
   // Shrewd Bot: the partner shop that specialises in this search (UK only, free).
