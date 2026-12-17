@@ -1149,3 +1149,11 @@ html, body { max-width: 100%; overflow-x: clip; }
 .partners a { border-color: var(--line); background: var(--bg); }
 .partners a:hover, .partners a:focus-visible { border-color: var(--line-2); }
 .nudge-pop { background: var(--bg); color: var(--fg); border-color: var(--line-2); }
+/* When the shopper picks a colour in Customise, the adverts take that colour too:
+   a light wash of it behind, with borders and the "Ad" tag in the full colour. */
+[data-accent] .ticker, [data-accent] .partners { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); border-color: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
+[data-accent] .partners a { border-color: color-mix(in srgb, var(--accent) 30%, var(--bg)); }
+[data-accent] .partners a:hover, [data-accent] .partners a:focus-visible { border-color: var(--accent); }
+[data-accent] .ticker-roll a { border-right-color: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
+[data-accent] .ticker-ad { color: var(--accent); border-color: var(--accent); opacity: 1; }
+[data-accent] .nudge-pop { border-color: var(--accent); }
