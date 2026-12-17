@@ -1042,3 +1042,34 @@ main, footer.foot { position: relative; z-index: 1; }
 @media (pointer: coarse) { .suggest li { padding: 12px; } }
 .market { margin: -24px auto 28px; font-size: 14px; color: var(--fg-2); }
 .market select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--bg, #fff); color: inherit; margin: 0 6px; }
+/* Partner shops (adverts): a strip in the page, or a rail on the right on wide screens. */
+.partners { margin: 32px 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--bg); }
+.partners-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 10px; font-weight: 600; }
+.partners-head small { font-weight: 400; font-size: 12px; color: var(--fg-2); }
+.partners-window { height: 280px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+.partners ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.partners-roll { animation: partners-roll linear infinite; }
+.partners-roll li:last-child { margin-bottom: 8px; }
+.partners:hover .partners-roll, .partners:focus-within .partners-roll { animation-play-state: paused; }
+@keyframes partners-roll { from { transform: translateY(0); } to { transform: translateY(calc(-50% - 4px)); } }
+@media (prefers-reduced-motion: reduce) {
+  .partners-roll { animation: none; }
+  .partners-roll li[aria-hidden="true"] { display: none; }
+  .partners-window { overflow: auto; -webkit-mask-image: none; mask-image: none; }
+}
+.partners a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+.partners a:hover, .partners a:focus-visible { border-color: var(--line-2); }
+.partners a img { flex: none; border-radius: 4px; }
+.partners a span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.partners a strong { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.partners a small { font-size: 12px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.partners a svg { flex: none; width: 14px; height: 14px; opacity: 0.5; }
+.partners, .partners-window, .partners ul, .partners li { min-width: 0; max-width: 100%; }
+@media (min-width: 1100px) and (max-width: 1519px) {
+  /* Laptops: make room on the right for the panel. */
+  body.has-partners main#main { margin-left: max(0px, calc((100vw - 1120px - 250px) / 2)); margin-right: 250px; }
+}
+@media (min-width: 1100px) {
+  .partners { position: fixed; top: 120px; right: max(16px, calc((100vw - 1120px) / 2 - 236px)); width: 210px; margin: 0; z-index: 5; }
+  .partners-window { height: min(420px, calc(100vh - 200px)); }
+}

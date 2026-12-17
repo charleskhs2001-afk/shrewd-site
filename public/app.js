@@ -1391,9 +1391,30 @@ function applyMarket(m) {
     location.reload();
   });
 }
+// Partner shops panel (adverts): approved affiliate shops in a fresh random order each
+// visit, so every partner gets seen. UK only, as they are UK shops.
+let partnersShown = false;
+function showPartners(m) {
+  const el = $('#partners');
+  if (!el || partnersShown || (m && !m.home)) return;
+  partnersShown = true;
+  fetch('/api/partners').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const list = (d && d.shops) || [];
+    if (!list.length) return;
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = list[i]; list[i] = list[j]; list[j] = t; }
+    const item = (x, hide) => `<li${hide ? ' aria-hidden="true"' : ''}><a href="${esc(x.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"${hide ? ' tabindex="-1"' : ''}><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(x.host)}" alt="" width="20" height="20" loading="lazy"><span><strong>${esc(x.name)}</strong><small>${esc(x.host)}</small></span>${icon('out')}</a></li>`;
+    // Rolls slowly upwards: the list is drawn twice so the roll loops without a jump.
+    // About 3 seconds per shop; pauses on hover or keyboard focus; still if motion is reduced.
+    el.innerHTML = `<p class="partners-head"><span>Partner shops</span><small>Ad · we may earn commission</small></p>
+      <div class="partners-window"><ul class="partners-roll" style="animation-duration:${list.length * 3}s">${list.map((x) => item(x, false)).join('')}${list.map((x) => item(x, true)).join('')}</ul></div>`;
+    el.hidden = false;
+    document.body.classList.add('has-partners');
+  }).catch(() => {});
+}
 function applyConfig() {
   const c = state.config;
   applyMarket(c.market);
+  showPartners(c.market);
   document.title = `${c.siteName}: the lowest price from shops you can trust`;
   for (const el of document.querySelectorAll('[data-site-name]')) el.textContent = c.siteName;
   const rule = c.unlockRule;

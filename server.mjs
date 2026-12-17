@@ -14,7 +14,8 @@ import { aiSearch, setPlanStore } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
-import { affiliateUrl, affiliateOn } from './lib/affiliate.mjs';
+import { affiliateUrl, affiliateOn, allMerchants } from './lib/affiliate.mjs';
+import { retailerForUrl } from './lib/retailers.mjs';
 import { addFeedOffers } from './lib/ai-search.mjs';
 import { present } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
@@ -889,6 +890,18 @@ async function handleApi(req, res, url) {
 
   // Searches several different visitors have made recently, for the home page chips.
   // Only searches whose results are still cached are listed, so tapping one is free.
+  // Partner shops for the side panel: every approved affiliate shop we can show, each
+  // linking to its home page through the affiliate network (clickref "sidebar").
+  if (route === 'GET /api/partners') {
+    const shops = [];
+    for (const [host] of allMerchants()) {
+      const home = `https://${/^(uk|shop)\./.test(host) ? host : 'www.' + host}/`;
+      const r = retailerForUrl(home);
+      if (!r) continue;
+      shops.push({ name: r.name, host, url: affiliateUrl(home, process.env, { ref: 'sidebar' }) });
+    }
+    return json(res, 200, { shops }, { 'Cache-Control': 'public, max-age=3600' });
+  }
   if (route === 'GET /api/popular') {
     return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });
   }
