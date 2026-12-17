@@ -1076,3 +1076,10 @@ main, footer.foot { position: relative; z-index: 1; }
   .partners-left:not([hidden]) { display: block; right: auto; left: max(16px, calc((100vw - 1120px) / 2 - 236px)); }
   .partners-window { height: min(420px, calc(100vh - 200px)); }
 }
+/* The 30-second "people are searching for" pop-up. */
+.nudge-pop { position: fixed; left: 16px; bottom: 16px; z-index: 40; max-width: min(360px, calc(100vw - 32px)); padding: 14px 40px 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg); color: var(--fg); box-shadow: 0 8px 28px rgba(0,0,0,0.12); font-size: 14px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity 0.25s, transform 0.25s; }
+.nudge-pop.show { opacity: 1; transform: none; }
+.nudge-pop p { margin: 0 0 6px; } .nudge-pop p:last-of-type { margin: 0; }
+.nudge-pop a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.nudge-close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; background: none; color: var(--fg-2); font-size: 20px; line-height: 1; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .nudge-pop { transition: none; } }

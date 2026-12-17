@@ -1418,6 +1418,34 @@ function showPartners(m) {
     document.body.classList.add('has-partners');
   }).catch(() => {});
 }
+// After 30 seconds on the site, once per visit: what other people are searching for
+// right now, and this week's deals if there are any. Real data only: with nothing real
+// to say, it never appears.
+function scheduleNudge() {
+  try { if (sessionStorage.getItem('shrewd-nudge')) return; } catch { /* private mode */ }
+  setTimeout(() => {
+    if (document.hidden || document.querySelector('[role="dialog"]:not([hidden])')) return;
+    fetch(`/api/nudge?x=1${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d) return;
+      const s = (d.searches || []).slice(0, 2);
+      if (!s.length && !d.deals) return;
+      try { sessionStorage.setItem('shrewd-nudge', '1'); } catch { /* private mode */ }
+      const box = document.createElement('div');
+      box.className = 'nudge-pop';
+      box.setAttribute('role', 'status');
+      const who = s.length ? `<p><strong>People are searching for ${s.map((q) => `<button type="button" class="text-link" data-search="${esc(q)}">${esc(q)}</button>`).join(' and ')} right now.</strong></p>` : '';
+      const deals = d.deals ? `<p>Don't miss out on great deals: <a href="/deals?src=deal">see this week's ${d.deals === 1 ? 'deal' : `${d.deals} deals`}</a></p>` : `<p>Don't miss out: see who sells it for less.</p>`;
+      box.innerHTML = `${who}${deals}<button type="button" class="nudge-close" aria-label="Close">×</button>`;
+      document.body.appendChild(box);
+      requestAnimationFrame(() => box.classList.add('show'));
+      const close = () => { box.classList.remove('show'); setTimeout(() => box.remove(), 250); };
+      box.querySelector('.nudge-close').addEventListener('click', close);
+      box.addEventListener('click', (e) => { if (e.target.closest('[data-search]')) close(); });
+      setTimeout(close, 15000);
+    }).catch(() => {});
+  }, 30000);
+}
+scheduleNudge();
 function applyConfig() {
   const c = state.config;
   applyMarket(c.market);

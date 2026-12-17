@@ -903,6 +903,14 @@ async function handleApi(req, res, url) {
     }
     return json(res, 200, { shops }, { 'Cache-Control': 'public, max-age=3600' });
   }
+  // For the "people are searching for" pop-up: real popular searches and live deals only.
+  if (route === 'GET /api/nudge') {
+    const mk = marketOf(req, url);
+    const searches = popularSearches(3, mk);
+    let liveDeals = 0;
+    if (mk.home) { await weekDeals().catch(() => null); liveDeals = (weekCache && weekCache.live.length) || 0; }
+    return json(res, 200, { searches, deals: liveDeals }, { 'Cache-Control': 'public, max-age=300' });
+  }
   if (route === 'GET /api/popular') {
     return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });
   }
