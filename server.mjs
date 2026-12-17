@@ -29,6 +29,7 @@ import { pastedLink, readProductName, shopName, privateIp } from './lib/link.mjs
 import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
+import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
@@ -1130,7 +1131,7 @@ async function handleApi(req, res, url) {
       ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month)` })),
       ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
     ];
-    const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')) });
+    const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')), categorise });
     return json(res, 200, { ...summary, monthlyCredits: MONTHLY, unlockPence: UNLOCK_PENCE, catalogue, storePersistent: Boolean(store.persistent) });
   }
 

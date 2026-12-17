@@ -43,6 +43,11 @@
       <h3>Margin per plan and pack (worst case)</h3>
       <p class="muted" id="marginNote"></p>
       <table class="cost-table" id="marginTable"></table>
+      <h2 id="interestsH">What people are looking for</h2>
+      <p class="muted" id="interestNote"></p>
+      <table class="cost-table" id="interestTable"></table>
+      <h3>Top 20 searches</h3>
+      <table class="cost-table" id="topTable"></table>
       <h3>Last 50 searches</h3>
       <table class="cost-table" id="recentTable"></table>
     </section>
@@ -79,6 +84,17 @@
         d.recent.forEach(function (x) {
           r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td><td>' + (x.found ? esc(x.found.shops + ' shops' + (x.found.closest ? ' (closest)' : '') + '; Claude gave ' + x.found.claudeOffers + ', wrong item ' + x.found.wrongItem + ', not allowed ' + x.found.notAllowed + ', no price ' + x.found.noPrice + (x.found.errors ? ', errors ' + x.found.errors : '')) : '') + '</td></tr>';
         });
+        var it = d.interests || { categories: [], topSearches: [], total: 0 };
+        $('#interestNote').textContent = it.total ? 'From the last ' + it.total + ' searches' + (it.since ? ' (since ' + new Date(it.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ')' : '') + ', with no names attached. Each type shows its most searched items.' : 'No searches logged yet.';
+        var ih = '<tr><th>Type</th><th>Searches</th><th>Share</th><th>Most searched</th></tr>';
+        for (var ci = 0; ci < it.categories.length; ci++) {
+          var c = it.categories[ci];
+          ih += '<tr><td>' + esc(c.name) + '</td><td>' + c.searches + '</td><td>' + Math.round(100 * c.searches / it.total) + '%</td><td>' + c.top.map(function (t) { return esc(t.q) + (t.count > 1 ? ' (' + t.count + ')' : ''); }).join(', ') + '</td></tr>';
+        }
+        $('#interestTable').innerHTML = it.categories.length ? ih : '';
+        var th = '<tr><th>Search</th><th>Times</th></tr>';
+        for (var ti = 0; ti < it.topSearches.length; ti++) th += '<tr><td>' + esc(it.topSearches[ti].q) + '</td><td>' + it.topSearches[ti].count + '</td></tr>';
+        $('#topTable').innerHTML = it.topSearches.length ? th : '';
         $('#recentTable').innerHTML = d.recent.length ? r : '<tr><td>No searches logged yet.</td></tr>';
       }).catch(function () { $('#costNote').textContent = 'Could not load costs.'; });
     }
