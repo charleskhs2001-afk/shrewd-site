@@ -1215,3 +1215,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 .bm-bot { white-space: normal; }
 .member-mobile { display: none; }
 @media (max-width: 640px) { .member-mobile:not([hidden]) { display: flex; width: 100%; margin-top: 12px; } }
+/* Side adverts stay put at the top of the page; they no longer follow you down. */
+@media (min-width: 1100px) { .partners { position: absolute; } }

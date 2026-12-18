@@ -1414,6 +1414,13 @@ function showPartners(m) {
     // Wide screens: half the shops down each side. Phones: one box with them all.
     const left = $('#partnersLeft');
     const half = Math.ceil(list.length / 2);
+    // Wide screens: the side panels sit at the top of the page itself (not inside the
+    // page content), so they stay put while you scroll.
+    if (window.matchMedia && matchMedia('(min-width: 1100px)').matches) {
+      document.body.appendChild(el);
+      const lp = $('#partnersLeft');
+      if (lp) document.body.appendChild(lp);
+    }
     panel(el, list);
     // A slim banner across the very top of the page, on every screen, with the partner
     // shops sliding along it. Pauses when touched or hovered; still if motion is reduced.
