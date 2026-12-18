@@ -1395,6 +1395,38 @@ function applyMarket(m) {
 // Partner shops panel (adverts): approved affiliate shops in a fresh random order each
 // visit, so every partner gets seen. UK only, as they are UK shops.
 let partnersShown = false;
+// Adverts roll by themselves, but you can also scroll them yourself (finger, mouse wheel
+// or trackpad). Rolling stops while you touch, hover or scroll them, and carries on a few
+// seconds after you leave. The list is drawn twice so the roll loops without a jump.
+function autoRoll(win, horizontal, pxPerSec) {
+  if (!win || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  let paused = false, resumeAt = 0, last = 0, pos = 0;
+  const hold = (ms) => { paused = true; resumeAt = Date.now() + ms; };
+  win.addEventListener('pointerenter', () => hold(1e9));
+  win.addEventListener('pointerleave', () => hold(2500));
+  win.addEventListener('touchstart', () => hold(1e9), { passive: true });
+  win.addEventListener('touchend', () => hold(3000), { passive: true });
+  win.addEventListener('wheel', () => hold(paused && resumeAt > Date.now() + 1e8 ? 1e9 : 3000), { passive: true });
+  win.addEventListener('focusin', () => hold(1e9));
+  win.addEventListener('focusout', () => hold(2500));
+  const step = (t) => {
+    const dt = last ? Math.min(100, t - last) : 0;
+    last = t;
+    if (paused && Date.now() >= resumeAt) paused = false;
+    const half = (horizontal ? win.scrollWidth : win.scrollHeight) / 2;
+    const now = horizontal ? win.scrollLeft : win.scrollTop;
+    if (paused) pos = now;
+    else if (half > 0) {
+      pos += (pxPerSec * dt) / 1000;
+      if (pos >= half) pos -= half;
+      if (horizontal) win.scrollLeft = pos; else win.scrollTop = pos;
+    }
+    // Scrolled past the copy by hand: wrap round so it never runs out.
+    if (paused && half > 0 && now >= half) { if (horizontal) win.scrollLeft = now - half; else win.scrollTop = now - half; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function showPartners(m) {
   const el = $('#partners');
   if (!el || partnersShown || (m && !m.home)) return;
@@ -1408,8 +1440,9 @@ function showPartners(m) {
     // About 3 seconds per shop; pauses on hover or keyboard focus; still if motion is reduced.
     const panel = (box, shops) => {
       box.innerHTML = `<p class="partners-head"><span class="ticker-ad">Ad</span></p>
-      <div class="partners-window"><ul class="partners-roll" style="animation-duration:${Math.max(shops.length, 6) * 3}s">${shops.map((x) => item(x, false)).join('')}${shops.map((x) => item(x, true)).join('')}</ul></div>`;
+      <div class="partners-window"><ul class="partners-roll">${shops.map((x) => item(x, false)).join('')}${shops.map((x) => item(x, true)).join('')}</ul></div>`;
       box.hidden = false;
+      autoRoll(box.querySelector('.partners-window'), false, 18);
     };
     // Wide screens: half the shops down each side. Phones: one box with them all.
     const left = $('#partnersLeft');
@@ -1430,8 +1463,9 @@ function showPartners(m) {
       bar.className = 'ticker';
       bar.setAttribute('aria-label', 'Advertisement: partner shops');
       const chip = (x, hide) => `<a href="${esc(x.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"${hide ? ' tabindex="-1" aria-hidden="true"' : ''}>${esc(x.name)}</a>`;
-      bar.innerHTML = `<span class="ticker-ad">Ad</span><div class="ticker-window"><div class="ticker-roll" style="animation-duration:${list.length * 2.5}s">${list.map((x) => chip(x, false)).join('')}${list.map((x) => chip(x, true)).join('')}</div></div>`;
+      bar.innerHTML = `<span class="ticker-ad">Ad</span><div class="ticker-window"><div class="ticker-roll">${list.map((x) => chip(x, false)).join('')}${list.map((x) => chip(x, true)).join('')}</div></div>`;
       document.body.insertAdjacentElement('afterbegin', bar);
+      autoRoll(bar.querySelector('.ticker-window'), true, 40);
     }
     if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');

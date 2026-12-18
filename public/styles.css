@@ -1217,3 +1217,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 @media (max-width: 640px) { .member-mobile:not([hidden]) { display: flex; width: 100%; margin-top: 12px; } }
 /* Side adverts stay put at the top of the page; they no longer follow you down. */
 @media (min-width: 1100px) { .partners { position: absolute; } }
+/* Adverts are rolled by script now, and can be scrolled by hand. */
+.partners-roll, .ticker-roll { animation: none !important; }
+.partners-window { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.ticker-window { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.partners-window::-webkit-scrollbar, .ticker-window::-webkit-scrollbar { display: none; }
