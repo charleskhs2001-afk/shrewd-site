@@ -1348,24 +1348,29 @@ function setConsent(value) {
 }
 
 let adScriptLoaded = false;
+function loadAdScript(client) {
+  if (adScriptLoaded) return;
+  const s = document.createElement('script');
+  s.async = true;
+  s.crossOrigin = 'anonymous';
+  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+  document.head.appendChild(s);
+  adScriptLoaded = true;
+}
 function fillAds() {
   const { client, slots } = state.config.ads;
   const consent = readConsent();
   if (client && !consent && !state.config.adFree) $('#consent').hidden = false;
+  // Google's Auto ads: with consent, loading the script lets Google place adverts itself
+  // (switched on in the AdSense dashboard), even before any ad units are made.
+  if (client && consent === 'yes' && !state.config.adFree) loadAdScript(client);
   for (const el of document.querySelectorAll('.ad:not([data-filled])')) {
     el.dataset.filled = '1';
     // No advert account set up yet, or an ad-free plan: no empty boxes either.
     if (!client || state.config.adFree) { el.hidden = true; continue; }
     const slot = slots[el.dataset.slot];
     if (!slot || consent !== 'yes') { el.hidden = true; continue; }
-    if (!adScriptLoaded) {
-      const s = document.createElement('script');
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
-      document.head.appendChild(s);
-      adScriptLoaded = true;
-    }
+    loadAdScript(client);
     el.classList.add('live');
     el.innerHTML = `<ins class="adsbygoogle" style="display:block" data-ad-client="${esc(client)}" data-ad-slot="${esc(slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
     (window.adsbygoogle = window.adsbygoogle || []).push({});

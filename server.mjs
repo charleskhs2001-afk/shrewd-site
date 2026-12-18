@@ -1125,7 +1125,7 @@ async function handleApi(req, res, url) {
       // Pro (and the owner) never see adverts.
       adFree: isOwner(access.cookie) || access.planKind === 'pro',
       ads: {
-        client: (isOwner(access.cookie) || access.planKind === 'pro') ? '' : env('ADSENSE_CLIENT'),
+        client: (isOwner(access.cookie) || access.planKind === 'pro') ? '' : (env('ADSENSE_CLIENT') || 'ca-pub-1756958548269558'),
         slots: { top: env('ADSENSE_SLOT_TOP'), results: env('ADSENSE_SLOT_RESULTS'), footer: env('ADSENSE_SLOT_FOOTER') },
       },
     });
