@@ -1129,7 +1129,6 @@ async function handleApi(req, res, url) {
       unlockPrice: UNLOCK_PENCE / 100, // older pages; the real price is per offer (unlockRule)
       unlockRule: unlockRule(process.env),
       contactEmail: env('CONTACT_EMAIL'),
-      supportEmail: env('SUPPORT_EMAIL', 'charleskhs2001@gmail.com'), // where Shrewd Bot sends people who need a person
       subscriptionPrice: CATALOGUE.plans.plus.pricePence / 100,
       freePerMonth: FREE_PER_MONTH,
       guestPerMonth: GUEST_PER_MONTH,

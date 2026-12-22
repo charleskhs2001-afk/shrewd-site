@@ -1614,7 +1614,7 @@ function botLine(m) {
 // Email a person: opens the visitor's own email app with the chat so far filled in for them
 // to check before sending. The address is shown too, for anyone without an email app.
 function humanHtml() {
-  const to = (state.config && (state.config.supportEmail || state.config.contactEmail)) || '';
+  const to = (state.config && state.config.contactEmail) || '';
   if (!to) return '';
   const said = botMsgs.filter((m) => m.role === 'user').slice(-5).map((m) => '- ' + m.text).join('\n');
   const body = 'Hello,\n\nI need help with:\n\n\n' + (said ? 'What I asked Shrewd Bot:\n' + said + '\n' : '');
