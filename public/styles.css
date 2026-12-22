@@ -1231,3 +1231,21 @@ html, body { max-width: 100%; overflow-x: clip; }
   .consent p br { display: none; }
   .consent-actions { flex: none; }
 }
+
+/* Phones: the homepage keeps just the search. The rest sits in a side menu you open with the tab. */
+.ph-tab, .ph-drawer, .ph-shade { display: none; }
+@media (max-width: 640px) {
+  .ph-fold:not(.ph-shown) { display: none !important; }
+  .ph-tab { display: block; position: fixed; left: 0; top: 45%; z-index: 45; padding: 12px 7px; border: 1px solid var(--line-2); border-left: 0; border-radius: 0 10px 10px 0; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; writing-mode: vertical-rl; transform: rotate(180deg); box-shadow: 0 4px 14px rgba(0,0,0,0.10); cursor: pointer; }
+  .ph-shade { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.35); }
+  .ph-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 81; width: min(280px, 82vw); padding: 18px 14px calc(18px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--fg); border-right: 1px solid var(--line); overflow-y: auto; transform: translateX(-105%); transition: transform 0.22s; }
+  body.ph-menu .ph-shade { display: block; }
+  .ph-drawer { display: block; visibility: hidden; }
+  body.ph-menu .ph-drawer { transform: none; visibility: visible; }
+  .ph-drawer h2 { margin: 4px 6px 12px; font-size: 16px; }
+  .ph-drawer button.ph-item { display: block; width: 100%; margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+  .ph-drawer button.ph-item small { display: block; color: var(--fg-2); font-size: 12px; margin-top: 2px; }
+  .ph-drawer .ph-close { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; background: none; color: var(--fg-2); font-size: 24px; cursor: pointer; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .ph-drawer { transition: none; } }
+@media (max-width: 640px) { body.ph-menu .cz-fab, body.ph-menu #botFab, body.ph-menu .ph-tab { display: none; } }

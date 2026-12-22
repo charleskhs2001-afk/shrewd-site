@@ -2032,3 +2032,45 @@ document.addEventListener('keydown', (e) => {
     window.__starTimer = setTimeout(function () { if (taps.length === 1) location.href = '/'; }, 700);
   }, true);
 })();
+
+// Phones: a side menu holding the homepage's extra information, so the page itself stays tidy.
+(function phoneMenu() {
+  if (!document.querySelector('.ph-fold')) return;
+  const items = [
+    ['gifts', 'Gift ideas', 'Tell us who it is for'],
+    ['how', 'How it works', 'Three steps to the best price'],
+    ['why', 'Why Shrewd', 'What your results look like'],
+    ['plans', 'Plans and prices', 'Free searches and Plus'],
+    ['faq', 'Good to know', 'Common questions'],
+  ].filter((x) => document.querySelector(`[data-fold="${x[0]}"]`));
+  const tab = document.createElement('button');
+  tab.type = 'button'; tab.className = 'ph-tab'; tab.textContent = 'More';
+  tab.setAttribute('aria-expanded', 'false'); tab.setAttribute('aria-controls', 'phDrawer');
+  const shade = document.createElement('div'); shade.className = 'ph-shade';
+  const nav = document.createElement('nav');
+  nav.id = 'phDrawer'; nav.className = 'ph-drawer'; nav.setAttribute('aria-label', 'More from Shrewd');
+  nav.innerHTML = '<button type="button" class="ph-close" aria-label="Close">×</button><h2>More from Shrewd</h2>' +
+    items.map((x) => `<button type="button" class="ph-item" data-open="${x[0]}">${x[1]}<small>${x[2]}</small></button>`).join('');
+  document.body.appendChild(tab); document.body.appendChild(shade); document.body.appendChild(nav);
+  const close = () => { document.body.classList.remove('ph-menu'); tab.setAttribute('aria-expanded', 'false'); };
+  tab.addEventListener('click', () => { document.body.classList.add('ph-menu'); tab.setAttribute('aria-expanded', 'true'); const f = nav.querySelector('.ph-item'); if (f) f.focus(); });
+  shade.addEventListener('click', close);
+  nav.querySelector('.ph-close').addEventListener('click', close);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const show = (key) => {
+    const els = document.querySelectorAll(`[data-fold="${key}"]`);
+    for (let i = 0; i < els.length; i++) els[i].classList.add('ph-shown');
+    close();
+    if (els[0]) els[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  nav.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) show(b.getAttribute('data-open')); });
+  // Links elsewhere on the page (e.g. "Pricing" in the menu, #plans) still open their section.
+  const fromHash = () => { const k = location.hash.slice(1); if (k && document.querySelector(`[data-fold="${k}"]`)) show(k); };
+  window.addEventListener('hashchange', fromHash); fromHash();
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href*="#"]');
+    if (!a) return;
+    const k = a.getAttribute('href').split('#')[1];
+    if (k && document.querySelector(`[data-fold="${k}"]`) && a.pathname === location.pathname) setTimeout(() => show(k), 0);
+  });
+})();
