@@ -1232,20 +1232,45 @@ html, body { max-width: 100%; overflow-x: clip; }
   .consent-actions { flex: none; }
 }
 
-/* Phones: the homepage keeps just the search. The rest sits in a side menu you open with the tab. */
-.ph-tab, .ph-drawer, .ph-shade { display: none; }
+/* Search first: the homepage is the search box. Everything else is folded until asked for. */
+.ph-fold:not(.ph-shown) { display: none !important; }
+.home .hero { padding-top: clamp(56px, 15vh, 150px); padding-bottom: 72px; }
+.home .hero h1 { margin: 0 auto 12px; max-width: none; font-size: clamp(28px, 4vw, 46px); line-height: 1.08; letter-spacing: -0.04em; }
+.home .hero .lede { margin: 0 auto 28px; font-size: 16px; }
+.home .search { max-width: 760px; border-width: 2px; border-color: var(--fg); }
+.home .search input { height: 56px; font-size: 18px; }
+.home .search .btn { min-height: 56px; }
+.go-icon { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.home .search-tools { margin-top: 14px; }
+.tool-btn[aria-expanded="true"] { color: var(--fg); background: var(--bg-3); }
+.search-opts { max-width: 720px; margin: 10px auto 0; padding: 4px 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.search-opts .market { margin: 16px auto 0; }
+.searched .home .hero { padding-top: 24px; padding-bottom: 24px; }
+.ph-drawer, .ph-shade { display: none; }
+/* One place for shop adverts at a time: side boxes on computers, the banner everywhere else. */
+@media (min-width: 1100px) and (pointer: fine) { .ticker { display: none; } }
 @media (max-width: 640px) {
-  .ph-fold:not(.ph-shown) { display: none !important; }
-  .ph-tab { display: block; position: fixed; left: 0; top: 45%; z-index: 45; padding: 12px 7px; border: 1px solid var(--line-2); border-left: 0; border-radius: 0 10px 10px 0; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; writing-mode: vertical-rl; transform: rotate(180deg); box-shadow: 0 4px 14px rgba(0,0,0,0.10); cursor: pointer; }
-  .ph-shade { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.35); }
-  .ph-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 81; width: min(280px, 82vw); padding: 18px 14px calc(18px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--fg); border-right: 1px solid var(--line); overflow-y: auto; transform: translateX(-105%); transition: transform 0.22s; }
+  .home .hero { padding-top: 9vh; padding-bottom: 48px; }
+  .home .hero .lede { margin-bottom: 22px; font-size: 15px; }
+  .home .search { flex-direction: row; align-items: center; gap: 6px; padding: 5px; border-radius: 16px; }
+  .home .search input { height: 52px; padding: 0 4px 0 12px; font-size: 17px; text-overflow: ellipsis; }
+  .home .search .btn { flex: none; width: 52px; min-height: 52px; padding: 0; }
+  .go-text { display: none; }
+  .go-icon { display: block; }
+  .home .bar .list-btn, .cz-fab, .popular { display: none; }
+  .snow { opacity: 0.35; }
+  .bot-fab { width: 46px; height: 46px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .member-mobile:not([hidden]) { display: inline-flex; width: auto; min-height: 44px; margin: 6px auto 0; padding: 0 10px; border: 0; background: none; color: var(--fg); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+  .ph-shade { position: fixed; inset: 0; z-index: 130; background: rgba(0,0,0,0.35); }
   body.ph-menu .ph-shade { display: block; }
-  .ph-drawer { display: block; visibility: hidden; }
+  .ph-drawer { display: block; position: fixed; top: 0; bottom: 0; left: 0; z-index: 131; width: min(290px, 84vw); padding: 18px 12px calc(18px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--fg); border-right: 1px solid var(--line); overflow-y: auto; visibility: hidden; transform: translateX(-105%); transition: transform 0.22s, visibility 0.22s; }
   body.ph-menu .ph-drawer { transform: none; visibility: visible; }
-  .ph-drawer h2 { margin: 4px 6px 12px; font-size: 16px; }
-  .ph-drawer button.ph-item { display: block; width: 100%; margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-  .ph-drawer button.ph-item small { display: block; color: var(--fg-2); font-size: 12px; margin-top: 2px; }
-  .ph-drawer .ph-close { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; background: none; color: var(--fg-2); font-size: 24px; cursor: pointer; }
+  .ph-drawer h2 { margin: 4px 10px 14px; font-size: 17px; }
+  .ph-drawer a, .ph-drawer button:not(.ph-close) { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; text-decoration: none; cursor: pointer; }
+  .ph-drawer a:active, .ph-drawer button:not(.ph-close):active { background: var(--bg-3); }
+  .ph-drawer hr { margin: 10px; border: 0; border-top: 1px solid var(--line); }
+  .ph-close { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border: 0; background: none; color: var(--fg-2); font-size: 24px; cursor: pointer; }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .ph-drawer { transition: none; } }
-@media (max-width: 640px) { body.ph-menu .cz-fab, body.ph-menu #botFab, body.ph-menu .ph-tab { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ph-drawer { transition: none; } }
+.cover.home { border-bottom: 0; }
+@media (max-width: 640px) { .home .tool-btn { min-height: 44px; padding: 0 8px; font-size: 13.5px; } .home .search-tools { gap: 0; } }

@@ -86,33 +86,6 @@
     if (old && wrap.children.length === 1) wrap.replaceChild(p, old); else wrap.insertBefore(p, wrap.firstChild);
   }
 
-  // First visit: a short three-step strip under the search box, hidden once dismissed.
-  function buildIntro() {
-    if (!onHome) return;
-    var seen = false;
-    try { seen = localStorage.getItem('shrewd-intro-done') === '1'; } catch (e) {}
-    if (seen) return;
-    var after = document.querySelector('.search-tools') || document.getElementById('searchForm');
-    if (!after) return;
-    var box = document.createElement('section');
-    box.className = 'intro-strip';
-    box.setAttribute('aria-labelledby', 'introTitle');
-    box.innerHTML =
-      '<h2 id="introTitle">How Shrewd works</h2>' +
-      '<ol>' +
-      '<li><span class="n" aria-hidden="true">1</span><span><strong>Type a gift</strong> or product, the way you would say it.</span></li>' +
-      '<li><span class="n" aria-hidden="true">2</span><span><strong>See the prices</strong> from trusted UK shops side by side.</span></li>' +
-      '<li><span class="n" aria-hidden="true">3</span><span><strong>Buy at the cheapest shop.</strong> Prices are free to see; the shop name for the very cheapest costs <span data-unlock-price>£2</span> to unlock.</span></li>' +
-      '</ol>' +
-      '<button type="button" class="intro-close">Got it, hide this</button>';
-    after.parentNode.insertBefore(box, after.nextSibling);
-    box.querySelector('.intro-close').addEventListener('click', function () {
-      try { localStorage.setItem('shrewd-intro-done', '1'); } catch (e) {}
-      box.parentNode.removeChild(box);
-      var q = document.getElementById('q'); if (q) q.focus();
-    });
-  }
-
   // Tap-to-explain for the small labels on results.
   var EXPLAIN = {
     'Checked at shop': 'We opened the shop\'s own website just now and the price matched. Still check the final price and delivery before you pay.',
@@ -254,7 +227,6 @@
   function start() {
     buildNav();
     buildFooter();
-    buildIntro();
     buildReveal();
     buildScrollFx();
     markChips();

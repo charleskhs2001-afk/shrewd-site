@@ -73,30 +73,32 @@
     </div>
 
     <div class="hero wrap">
-            <p class="live"><i aria-hidden="true"></i>Prices checked on the shop's own website</p>
       <h1>The lowest price, <span>from shops you can trust.</span></h1>
-      <p class="lede">Search any product. Shrewd compares established UK retailers, checks each price at the shop, and ranks them cheapest first.</p>
+      <p class="lede">Compares established UK retailers, cheapest first.</p>
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
         <input id="q" name="q" type="search" placeholder="Search any product, e.g. Ninja air fryer" maxlength="600" enterkeyhint="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
         <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
         <kbd class="kbd" aria-hidden="true">/</kbd>
-        <button class="btn btn-light" type="submit">Compare prices</button>
+        <button class="btn btn-light" type="submit" aria-label="Compare prices"><span class="go-text">Compare prices</span><svg class="go-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </form>
+      <div class="search-tools">
+        <button type="button" class="tool-btn" id="optBtn" aria-expanded="false" aria-controls="searchOpts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg><span id="optText">Options</span></button>
+        <button type="button" class="tool-btn" id="pasteBtn" title="Compare a product from a shop link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>
+          <span>Paste link</span>
+        </button>
+        <button type="button" class="tool-btn" id="scanBtn" hidden aria-label="Scan a barcode" title="Scan a product barcode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>
+          <span>Scan</span>
+        </button>
+      </div>
+      <div id="searchOpts" class="search-opts" hidden>
       <p class="level-ask" id="levelAsk" hidden>How hard should we look? <button type="button" class="text-link" id="levelGuideBtn" aria-expanded="false" aria-controls="levelGuide">Which one should I pick?</button></p>
       <div id="levels" class="levels" role="radiogroup" aria-label="How hard to search" hidden></div>
       <p id="levelHint" class="level-hint" aria-live="polite" hidden></p>
       <div id="levelGuide" class="level-guide" hidden></div>
-      <div class="search-tools">
-        <button type="button" class="tool-btn" id="pasteBtn" title="Compare a product from a shop link">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>
-          <span>Paste a link</span>
-        </button>
-        <button type="button" class="tool-btn" id="scanBtn" hidden title="Scan a product barcode">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>
-          <span>Scan a barcode</span>
-        </button>
       </div>
       <div id="scanner" class="scanner" hidden role="dialog" aria-modal="true" aria-labelledby="scanTitle">
         <div class="scanner-box">
@@ -271,7 +273,7 @@
     <div class="wrap">
       <div class="foot-brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></div>
       <p class="foot-xmas" data-xmas-only>Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
-      <p class="foot-links"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#plans">Pricing</a><a href="#faq">Questions</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
+      <p class="foot-links"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#plans">Pricing</a><a href="#faq">Questions</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
       <p><span data-site-name>Shrewd</span> compares prices published by retailers and, where a shop allows it, checks them on the shop's own website. Prices and stock change quickly: always confirm the price, delivery cost and delivery date on the shop's site before you buy. We are not the seller and cannot guarantee stock or delivery.</p>
       <p>Plus and Pro are billed monthly and can be cancelled at any time. Credit packs are one-off payments and never expire.</p>
       <a href="/owner.html" class="owner-door" aria-hidden="true" tabindex="-1"></a>

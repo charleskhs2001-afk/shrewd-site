@@ -1066,7 +1066,8 @@ function showStage(stage) {
 function setSearchBusy(busy) {
   const btn = $('#searchForm button[type=submit]');
   btn.disabled = busy;
-  btn.textContent = busy ? 'Searching' : 'Compare prices';
+  btn.querySelector('.go-text').textContent = busy ? 'Searching' : 'Compare prices'; // keep the phone arrow icon
+  btn.setAttribute('aria-label', busy ? 'Searching' : 'Compare prices');
   const mini = $('#miniForm button');
   mini.disabled = busy;
   mini.textContent = busy ? 'Searching' : 'Search';
@@ -1384,9 +1385,9 @@ function applyMarket(m) {
   setCurrency(m.currency);
   const re = $('#reassure');
   if (!m.home && re) re.textContent = `Well-known shops that deliver to ${m.name}. No open marketplaces such as eBay, Temu or AliExpress.`;
-  if (!m.home) lede.textContent = `Search any product. Shrewd compares shops that deliver to ${m.name}, checks each price at the shop, and ranks them cheapest first, in ${m.currency}.`;
+  if (!m.home) lede.textContent = `Compares shops that deliver to ${m.name}, cheapest first, in ${m.currency}.`;
   let box = $('#market');
-  if (!box) { box = document.createElement('p'); box.id = 'market'; box.className = 'market'; lede.insertAdjacentElement('afterend', box); }
+  if (!box) { box = document.createElement('p'); box.id = 'market'; box.className = 'market'; $('#searchOpts').appendChild(box); }
   let names = null;
   try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { names = null; }
   const label = (code) => (names ? names.of(code) : code);
@@ -1650,7 +1651,7 @@ function applyConfig() {
   if (!mm && $('#searchForm')) {
     mm = document.createElement('button');
     mm.type = 'button'; mm.id = 'memberBtnMobile'; mm.className = 'btn member-mobile';
-    $('#searchForm').insertAdjacentElement('afterend', mm);
+    $('#allowance').insertAdjacentElement('afterend', mm);
   }
   if (mm) { mm.textContent = m.textContent; mm.disabled = m.disabled; mm.hidden = Boolean(c.subscriber && !c.canManage); }
   // The free plan's button: once logged in, it is already their plan.
@@ -1747,6 +1748,8 @@ function renderLevels() {
     hint.innerHTML = `<strong>${esc(lv.label)}</strong> uses ${lv.credits} credit${lv.credits === 1 ? '' : 's'}. ${esc(lv.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[lv.name] || '').replace(/\.$/, '').toLowerCase())}.</span>${esc(afford)}${locked ? ' Sign up free to use the other levels.' : ''}`;
     hint.hidden = false;
   }
+  const ot = $('#optText');
+  if (ot && lv) ot.textContent = `${lv.label} search, ${lv.credits} credit${lv.credits === 1 ? '' : 's'}`;
   const ask = $('#levelAsk');
   if (ask) ask.hidden = false;
   const guide = $('#levelGuide');
@@ -1818,6 +1821,12 @@ document.addEventListener('click', (e) => {
   if (t.dataset.deeper) {
     pickLevel(t.dataset.deeper);
     if (currentLevel() === t.dataset.deeper && state.query) search(state.query, { push: false });
+    return;
+  }
+  if (t.closest('#optBtn')) {
+    const o = $('#searchOpts');
+    o.hidden = !o.hidden;
+    $('#optBtn').setAttribute('aria-expanded', String(!o.hidden));
     return;
   }
   if (t.id === 'levelGuideBtn') {
@@ -2033,44 +2042,54 @@ document.addEventListener('keydown', (e) => {
   }, true);
 })();
 
-// Phones: a side menu holding the homepage's extra information, so the page itself stays tidy.
-(function phoneMenu() {
-  if (!document.querySelector('.ph-fold')) return;
-  const items = [
-    ['gifts', 'Gift ideas', 'Tell us who it is for'],
-    ['how', 'How it works', 'Three steps to the best price'],
-    ['why', 'Why Shrewd', 'What your results look like'],
-    ['plans', 'Plans and prices', 'Free searches and Plus'],
-    ['faq', 'Good to know', 'Common questions'],
-  ].filter((x) => document.querySelector(`[data-fold="${x[0]}"]`));
-  const tab = document.createElement('button');
-  tab.type = 'button'; tab.className = 'ph-tab'; tab.textContent = 'More';
-  tab.setAttribute('aria-expanded', 'false'); tab.setAttribute('aria-controls', 'phDrawer');
-  const shade = document.createElement('div'); shade.className = 'ph-shade';
+// The homepage is just the search. Everything else (gift ideas, how it works, plans,
+// questions) stays folded until someone picks it from the menu, the footer or a link.
+(function foldedSections() {
+  if (!$('.ph-fold')) return;
+  const phone = () => Boolean(window.matchMedia && matchMedia('(max-width: 640px)').matches);
   const nav = document.createElement('nav');
-  nav.id = 'phDrawer'; nav.className = 'ph-drawer'; nav.setAttribute('aria-label', 'More from Shrewd');
-  nav.innerHTML = '<button type="button" class="ph-close" aria-label="Close">×</button><h2>More from Shrewd</h2>' +
-    items.map((x) => `<button type="button" class="ph-item" data-open="${x[0]}">${x[1]}<small>${x[2]}</small></button>`).join('');
-  document.body.appendChild(tab); document.body.appendChild(shade); document.body.appendChild(nav);
-  const close = () => { document.body.classList.remove('ph-menu'); tab.setAttribute('aria-expanded', 'false'); };
-  tab.addEventListener('click', () => { document.body.classList.add('ph-menu'); tab.setAttribute('aria-expanded', 'true'); const f = nav.querySelector('.ph-item'); if (f) f.focus(); });
-  shade.addEventListener('click', close);
-  nav.querySelector('.ph-close').addEventListener('click', close);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  nav.id = 'phDrawer'; nav.className = 'ph-drawer'; nav.setAttribute('aria-label', 'Menu');
+  nav.innerHTML = `<button type="button" class="ph-close" aria-label="Close menu">×</button><h2>Menu</h2>
+    <a href="#gifts">Gift ideas</a><a href="/deals">Best deals</a><a href="#plans">Plans and prices</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#faq">Questions</a>
+    <hr><button type="button" data-open-list>My list</button><a href="/account.html">Your account</a><button type="button" data-customise>Customise colours</button><button type="button" data-theme-toggle>Light or dark mode</button>`;
+  const shade = document.createElement('div'); shade.className = 'ph-shade';
+  document.body.appendChild(shade); document.body.appendChild(nav);
+  const menuBtn = () => $('.menu-btn');
+  const close = (refocus) => {
+    if (!document.body.classList.contains('ph-menu')) return;
+    document.body.classList.remove('ph-menu');
+    const b = menuBtn();
+    if (b) { b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus(); }
+  };
+  // On phones the menu button slides this menu in from the side instead of dropping a list down.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.menu-btn');
+    if (!b || !phone()) return;
+    e.stopPropagation(); e.preventDefault();
+    document.body.classList.add('ph-menu');
+    b.setAttribute('aria-expanded', 'true');
+    nav.querySelector('.ph-close').focus();
+  }, true);
+  shade.addEventListener('click', () => close(true));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(true); });
+  nav.addEventListener('click', (e) => {
+    const hit = e.target.closest('a, button');
+    if (!hit) return;
+    close(hit.classList.contains('ph-close'));
+    if (hit.hasAttribute('data-customise')) { const f = $('.cz-fab'); if (f) f.click(); }
+  });
   const show = (key) => {
     const els = document.querySelectorAll(`[data-fold="${key}"]`);
-    for (let i = 0; i < els.length; i++) els[i].classList.add('ph-shown');
-    close();
+    for (const el of els) el.classList.add('ph-shown');
     if (els[0]) els[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  nav.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) show(b.getAttribute('data-open')); });
-  // Links elsewhere on the page (e.g. "Pricing" in the menu, #plans) still open their section.
-  const fromHash = () => { const k = location.hash.slice(1); if (k && document.querySelector(`[data-fold="${k}"]`)) show(k); };
+  const isFold = (k) => /^[a-z]+$/.test(k || '') && Boolean(document.querySelector(`[data-fold="${k}"]`));
+  const fromHash = () => { const k = location.hash.slice(1); if (isFold(k)) show(k); };
   window.addEventListener('hashchange', fromHash); fromHash();
   document.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[href*="#"]');
-    if (!a) return;
-    const k = a.getAttribute('href').split('#')[1];
-    if (k && document.querySelector(`[data-fold="${k}"]`) && a.pathname === location.pathname) setTimeout(() => show(k), 0);
+    if (!a || a.pathname !== location.pathname) return;
+    const k = a.hash.slice(1);
+    if (isFold(k)) setTimeout(() => show(k), 0);
   });
 })();
