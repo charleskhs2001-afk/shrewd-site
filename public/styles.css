@@ -1274,3 +1274,42 @@ html, body { max-width: 100%; overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) { .ph-drawer { transition: none; } }
 .cover.home { border-bottom: 0; }
 @media (max-width: 640px) { .home .tool-btn { min-height: 44px; padding: 0 8px; font-size: 13.5px; } .home .search-tools { gap: 0; } }
+
+/* Search with a photo */
+.cam-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--fg); cursor: pointer; }
+.cam-btn:hover, .cam-btn:focus-visible { background: var(--bg-3); }
+.cam-btn svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.photo-thumb { display: block; width: 120px; height: 120px; margin: 0 auto 14px; object-fit: cover; border: 1px solid var(--line); border-radius: 14px; }
+.photo-panel { text-align: center; }
+.photo-panel .problem-actions { justify-content: center; }
+.photo-picks { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 12px auto; }
+.photo-picks .btn { width: 100%; min-height: 48px; height: auto; padding: 10px 14px; white-space: normal; }
+.photo-origin { display: flex; gap: 14px; align-items: flex-start; }
+.photo-origin .photo-thumb { width: 72px; height: 72px; margin: 0; flex: none; }
+.photo-origin > div { flex: 1; min-width: 0; }
+.photo-origin .photo-picks { margin: 6px 0; }
+/* Fewer words */
+.wait-tip { display: none; }
+.res-info, .foot-info { font-size: 13px; color: var(--fg-2); }
+.res-info summary, .foot-info summary { cursor: pointer; padding: 8px 0; }
+.foot-more { display: contents; }
+@media (max-width: 640px) {
+  .home .hero .lede, .foot-more, .search-opts .level-hint { display: none; }
+  .home .hero h1 { margin-bottom: 24px; }
+  .home .search input { font-size: 16.5px; }
+}
+@media (max-width: 640px) {
+  .more-credits { display: none; }
+  .shrewd-bot.in-page { position: static; max-width: none; margin: 16px 0; }
+  .shrewd-bot.in-page .bot-bubble { position: relative; width: 100%; padding: 12px 44px 12px 14px; box-shadow: none; }
+  .shrewd-bot.in-page .bot-talk, .shrewd-bot.in-page .bot-bubble > p:not(.bot-name) { display: none; }
+  .consent { padding: 12px 14px; font-size: 13px; }
+  .consent p { margin-bottom: 8px; }
+}
+@media (max-width: 300px) { .home .cam-btn { width: 40px; } .home .tool-btn { padding: 0 5px; } .home .tool-btn svg { display: none; } .home .search input { font-size: 16px; padding-left: 8px; } }
+@media (max-width: 640px) {
+  .results-head .summary-actions, .results-head .best-bar, .searched .install { display: none; }
+  .results-head .intro > p:not(.searching-label):not(.value-note):not(.crumb) { font-size: 13px; margin: 4px 0 8px; }
+  .photo-origin .photo-thumb { width: 52px; height: 52px; }
+  .photo-origin .photo-picks .btn { min-height: 44px; font-size: 14px; }
+}

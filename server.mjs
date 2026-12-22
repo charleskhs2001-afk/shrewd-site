@@ -31,6 +31,7 @@ import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
 import { partnerTipFor } from './lib/partner-tips.mjs';
 import { botReply, fallbackReply } from './lib/bot-chat.mjs';
+import { identifyPhoto, parsePhoto } from './lib/photo.mjs';
 import { usageCost } from './lib/costs.mjs';
 import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
@@ -492,13 +493,13 @@ const json = (res, status, obj, headers = {}) =>
   send(res, status, JSON.stringify(obj), { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...headers });
 const redirect = (res, to, headers = {}) => send(res, 303, '', { Location: to, ...headers });
 
-function readBody(req) {
+function readBody(req, max = 10000) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const parts = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 10000) { reject(new Error('too large')); req.destroy(); } else parts.push(c);
+      if (size > max) { reject(new Error('too large')); req.destroy(); } else parts.push(c);
     });
     req.on('end', () => {
       try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch { reject(new Error('bad json')); }
@@ -688,6 +689,8 @@ async function dealFor(entry) {
   return dealFromResult(r);
 }
 let weekCache = null;
+const photoBuckets = new Map();
+const photoSpend = { day: '', pence: 0 };
 const botBuckets = new Map();
 const botSpend = { day: '', pence: 0, messages: 0 };
 async function weekDeals() {
@@ -952,6 +955,31 @@ async function handleApi(req, res, url) {
       }
     }
     return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
+  }
+  // Take a photo: names the product so the browser can search for it. Free to use (the search
+  // that follows costs credits as normal). Limits: PHOTO_PER_HOUR per connection (default 15)
+  // and PHOTO_DAILY_PENCE across everyone per day (default 100p).
+  if (route === 'POST /api/photo') {
+    const ip = clientIp(req), now = Date.now(), today = new Date().toISOString().slice(0, 10);
+    if (photoSpend.day !== today) { photoSpend.day = today; photoSpend.pence = 0; }
+    if (photoBuckets.size > 20000) photoBuckets.clear();
+    const b = photoBuckets.get(ip) || { n: 0, since: now };
+    if (now - b.since > 3600 * 1000) { b.n = 0; b.since = now; }
+    b.n++; photoBuckets.set(ip, b);
+    if (b.n > Number(env('PHOTO_PER_HOUR', '15'))) return json(res, 429, { error: 'That is a lot of photos. Try again in an hour, or type the name.' });
+    if (photoSpend.pence >= Number(env('PHOTO_DAILY_PENCE', '100'))) return json(res, 429, { error: 'Photo search is resting until tomorrow. Please type the name.' });
+    if (!process.env.ANTHROPIC_API_KEY) return json(res, 400, { error: 'Photo search is not switched on. Please type the name.' });
+    const body = await readBody(req, 1_600_000).catch(() => null);
+    const pic = parsePhoto(body?.photo);
+    if (!pic) return json(res, 400, { error: 'We could not open that photo. Please try another.' });
+    try {
+      const r = await identifyPhoto(pic);
+      if (r.usage) photoSpend.pence += usageCost(r.model, r.usage).pence;
+      return json(res, 200, { sure: r.sure, names: r.names });
+    } catch (err) {
+      console.error('photo search failed:', err.message);
+      return json(res, 500, { error: 'We could not check that photo. Please try again.' });
+    }
   }
   // Shrewd Bot chat. Limits: BOT_PER_HOUR messages per connection (default 30) and
   // BOT_DAILY_PENCE spent across everyone per day (default 100p); over either, fixed answers.

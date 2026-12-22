@@ -78,9 +78,11 @@
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="q" name="q" type="search" placeholder="Search any product, e.g. Ninja air fryer" maxlength="600" enterkeyhint="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+        <input id="q" name="q" type="search" placeholder="Search any product" maxlength="600" enterkeyhint="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
         <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
         <kbd class="kbd" aria-hidden="true">/</kbd>
+        <button type="button" class="cam-btn" id="photoBtn" aria-label="Search with a photo" title="Search with a photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1.5 1.5 0 011.5 1.5v8.5a1.5 1.5 0 01-1.5 1.5H4a1.5 1.5 0 01-1.5-1.5V9.5A1.5 1.5 0 014 8z"/><circle cx="12" cy="13.3" r="3.6"/></svg></button>
+        <input type="file" id="photoFile" accept="image/*" hidden tabindex="-1" aria-hidden="true">
         <button class="btn btn-light" type="submit" aria-label="Compare prices"><span class="go-text">Compare prices</span><svg class="go-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </form>
       <div class="search-tools">
@@ -273,9 +275,11 @@
     <div class="wrap">
       <div class="foot-brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="2" width="6" height="20" rx="1.6"/><rect x="9" y="9" width="6" height="13" rx="1.6"/><rect class="m-low" x="17" y="15" width="6" height="7" rx="1.6"/></svg><span data-site-name>Shrewd</span></div>
       <p class="foot-xmas" data-xmas-only>Buying for Christmas? Each shop sets its own last order date for delivery before Christmas. Check it on the shop's website before you order.</p>
-      <p class="foot-links"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#plans">Pricing</a><a href="#faq">Questions</a><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
+      <p class="foot-links"><span class="foot-more"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#plans">Pricing</a><a href="#faq">Questions</a></span><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
+      <details class="foot-info"><summary>About our prices and plans</summary>
       <p><span data-site-name>Shrewd</span> compares prices published by retailers and, where a shop allows it, checks them on the shop's own website. Prices and stock change quickly: always confirm the price, delivery cost and delivery date on the shop's site before you buy. We are not the seller and cannot guarantee stock or delivery.</p>
       <p>Plus and Pro are billed monthly and can be cancelled at any time. Credit packs are one-off payments and never expire.</p>
+      </details>
       <a href="/owner.html" class="owner-door" aria-hidden="true" tabindex="-1"></a>
     </div>
   </footer>
@@ -300,7 +304,7 @@
 
   <div class="consent" id="consent" role="dialog" aria-labelledby="consentTitle" hidden>
     <p id="consentTitle"><strong>Cookies for adverts</strong></p>
-    <p>We show adverts from Google to keep searching free. With your permission, Google may use cookies to make them more relevant. Searching works the same either way. <a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a></p>
+    <p>Google adverts keep Shrewd free. Can Google use cookies to make them more relevant? <a href="/privacy.html">Privacy and cookies</a></p>
     <div class="consent-actions">
       <button type="button" class="btn btn-light" id="consentYes">Accept</button>
       <button type="button" class="btn btn-ghost-light" id="consentNo">Reject</button>

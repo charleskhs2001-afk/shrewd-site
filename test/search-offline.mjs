@@ -906,4 +906,20 @@ await test('Awin feeds: rows are read, searched, and added cheapest-first withou
   assert.equal(result.groups[0].offers[1].tier, 'established');
 });
 
+await test('photo search: only real pictures go through, and answers are cleaned up', async () => {
+  const { parsePhoto, readAnswer, identifyPhoto, setPhotoClientForTests } = await import('../lib/photo.mjs');
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
+  assert.equal(parsePhoto(jpg).type, 'image/jpeg');
+  assert.equal(parsePhoto('data:image/jpeg;base64,' + Buffer.from('<script>').toString('base64')), null);
+  assert.equal(parsePhoto('https://example.com/a.jpg'), null);
+  assert.equal(parsePhoto(jpg + 'A'.repeat(1_600_000)), null);
+  assert.deepEqual(readAnswer('```json\n{"sure":true,"names":["Ninja AF100UK","ninja af100uk",5,"<b>Air fryer"]}\n```'), { sure: true, names: ['Ninja AF100UK', 'b Air fryer'] });
+  assert.deepEqual(readAnswer('no idea'), { sure: false, names: [] });
+  assert.deepEqual(readAnswer('{"sure":true,"names":[]}'), { sure: false, names: [] });
+  let sent;
+  setPhotoClientForTests({ messages: { create: async (b) => { sent = b; return { content: [{ type: 'text', text: '{"sure":false,"names":["kettle"]}' }], usage: {} }; } } });
+  assert.deepEqual((await identifyPhoto(parsePhoto(jpg))).names, ['kettle']);
+  assert.equal(sent.messages[0].content[0].source.media_type, 'image/jpeg');
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -449,7 +449,7 @@ function deeperHtml(data, shops) {
   const i = c.levels.findIndex((l) => l.name === on);
   const next = c.levels[i + 1];
   if (!next) return '';
-  return `<p class="value-note deeper-note">${icon('info')}<span>We found ${shops} ${shops === 1 ? 'shop' : 'shops'} on ${esc(c.levels[i].label)}. A ${esc(next.label)} search looks at more shops (${next.credits} credits). <button type="button" class="text-link" data-deeper="${esc(next.name)}">Search again on ${esc(next.label)}</button></span></p>`;
+  return `<p class="value-note deeper-note">${icon('info')}<span><button type="button" class="text-link" data-deeper="${esc(next.name)}">Check more shops</button> (${next.credits} credits)</span></p>`;
 }
 
 // When a bigger pack works out cheaper per item than the cheapest single price, say so.
@@ -937,10 +937,8 @@ function renderResults(data) {
       ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
     return;
   }
-  const note = (data.exact
-    ? (abroadName() ? `Each product lists the shops we found that deliver to ${abroadName()}, cheapest first.` : 'Each product lists every trusted UK shop selling it, cheapest first.')
-    : `We could not find an exact match for “${esc(data.query)}”. These are the closest products from trusted sellers.`)
-    + (data.affiliate ? ' Some shop links earn us a small commission if you buy. You pay the same, and it never changes the order.' : '');
+  const note = (data.exact ? '' : 'No exact match. These are the closest we found. ')
+    + (data.affiliate ? 'Some links earn us commission. You pay the same.' : '');
 
   // The single cheapest price anywhere in these results, so it is the first thing seen.
   const best = data.groups.reduce((b, g) => (!b || g.from < b.g.from ? { g } : b), null).g;
@@ -948,20 +946,19 @@ function renderResults(data) {
   const shopSet = {};
   data.groups.forEach((g) => (g.offers || []).forEach((o) => { if (o.retailer) shopSet[o.retailer] = 1; }));
   const shops = Math.max(Object.keys(shopSet).length, data.groups.reduce((m, g) => Math.max(m, g.retailers || 0), 0));
-  const found = `Search finished: ${data.groups.length} ${data.groups.length === 1 ? 'product' : 'products'}, ${prices} ${prices === 1 ? 'price' : 'prices'} compared.`;
+  const found = `${prices} ${prices === 1 ? 'price' : 'prices'} from ${shops} ${shops === 1 ? 'shop' : 'shops'}`;
 
   el.innerHTML = `
     <div class="results-head">
       <div class="intro">
         ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p class="crumb"><button type="button" data-search="${esc(state.base)}" data-keep-base>‹ Back to “${esc(state.base)}”</button></p>` : ''}
         <p class="searching-label">${found}</p>
-        <h2>Prices for “${esc(data.query)}”</h2>
-        <p class="summary-line">${shops} ${shops === 1 ? 'shop' : 'shops'} checked. Cheapest price: <strong>${money(best.from)}</strong>.</p>
-        <p>${note}</p>
+        <h2>${esc(data.query)}</h2>
+        ${note ? `<p>${note}</p>` : ''}
         ${valueHtml(data, best)}
         ${deeperHtml(data, shops)}
         <div class="summary-actions"><button type="button" class="btn btn-ghost" data-focus-search>Change search</button>${data.groups.length > 1 ? '<button type="button" class="btn btn-ghost" data-jump-filters>Filters and sorting</button>' : ''}</div>
-        <p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Totals include delivery where the shop shows its cost; others are marked “Excl. delivery”.</p>
+        <details class="res-info"><summary>About these prices</summary><p class="fine">${checkedSummary(data)} Prices as of ${when(data.fetchedAt)}. Totals include delivery where the shop shows its cost; others are marked “Excl. delivery”.</p></details>
       </div>
       <div class="best-bar">
         <span class="best-label">Lowest price found</span>
@@ -972,9 +969,9 @@ function renderResults(data) {
     </div>
     ${originHtml(data)}
     ${specificHtml(data)}
-    ${refineHtml(data)}
     ${filtersHtml(data)}
     <div id="groupList"></div>
+    ${refineHtml(data)}
     ${alsoAtHtml(data)}`;
   renderGroups();
 }
@@ -1015,13 +1012,13 @@ function showSearching(q) {
       </div>
       <div class="track"><div class="runner"></div></div>
       <ol class="search-steps">
-        <li class="active"><span>Finding it at ${abroadName() ? 'shops that deliver to ' + esc(abroadName()) : 'UK retailers'}</span><small>Looking across the web and the main shops for this item</small></li>
-        <li><span>Removing any seller not on our trusted list</span><small>No marketplaces, no overseas drop-shippers</small></li>
-        <li><span>Matching like for like, cheapest first</span><small>Same product, same size, side by side</small></li>
-        <li><span>Checking each price on the shop’s own website</span><small>So you see today’s price, not an old one</small></li>
+        <li class="active"><span>Finding shops</span></li>
+        <li><span>Trusted sellers only</span></li>
+        <li><span>Matching the product</span></li>
+        <li><span>Checking prices</span></li>
       </ol>
       <div class="wait-tip" aria-live="off"><p class="wt-h"></p><p class="wt-b"></p><span class="wt-dots"></span></div>
-      <p class="muted search-note">This can take up to a minute while we check every shop. Your prices will appear right here.</p>
+      <p class="muted search-note">Up to a minute.</p>
     </div>
     <div class="skeleton" aria-hidden="true">
       <div class="sk-head"><span class="sk-line w60"></span><span class="sk-line w30"></span></div>
@@ -1036,8 +1033,8 @@ function showSearching(q) {
     if (!clock.isConnected) return stopSearchingTimers();
     const s = Math.floor((Date.now() - started) / 1000);
     clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (s === 30) note.textContent = 'Still checking. Some shops’ websites are slow to answer, and deeper searches visit more of them.';
-    if (s === 60) note.textContent = 'Nearly there. Thanks for waiting: we would rather be right than quick.';
+    if (s === 30) note.textContent = 'Still checking. Some shops are slow to answer.';
+    if (s === 60) note.textContent = 'Taking longer than usual. Still going.';
   }, 1000);
   // Tips, one at a time.
   const box = el.querySelector('.wait-tip');
@@ -1158,11 +1155,74 @@ function originHtml(data) {
     return `<div class="origin"><p class="searching-label">Comparing</p><h3>${esc(o.name)}</h3>
       <p>From the link you pasted${o.price ? `: <a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a> sells it for <strong>${money(o.price)}</strong>.${cmp}` : ` (<a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a>). We could not read that shop's price.`}</p></div>`;
   }
+  if (o.kind === 'photo') {
+    const more = o.names.filter((n) => n !== o.name);
+    return `<div class="origin photo-origin">${photoThumb()}<div><p class="searching-label">From your photo</p>${more.length ? `<p>Not right? Try:</p>${photoChoices(more)}` : ''}<button type="button" class="text-link" data-photo-again>Take another photo</button></div></div>`;
+  }
   if (o.kind === 'barcode') {
     return `<div class="origin"><p class="searching-label">Scanned barcode ${esc(o.code)}</p><p>${o.name ? `Comparing: <strong>${esc(o.name)}</strong>` : 'We could not find a name for this barcode, so we searched the number itself. If the results look wrong, type the product name instead.'}</p></div>`;
   }
   return '';
 }
+// ---------- search with a photo ----------
+let photoUrl = '', photoRun = 0;
+const photoThumb = () => (photoUrl ? `<img class="photo-thumb" src="${esc(photoUrl)}" alt="Your photo">` : '');
+const photoChoices = (names) => `<div class="photo-picks">${names.map((n) => `<button type="button" class="btn btn-ghost" data-photo-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+let photoNames = [];
+// Shrinks the picture on the device: quicker on mobile data, and it drops any location
+// details stored inside the original.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const src = URL.createObjectURL(file), img = new Image();
+    const done = () => URL.revokeObjectURL(src);
+    img.onload = () => {
+      const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      done();
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { done(); reject(new Error('We could not open that photo. Please try another.')); };
+    img.src = src;
+  });
+}
+function photoPanel(title, body) {
+  document.body.classList.add('searched');
+  const tip = $('#shrewdBot');
+  if (tip) tip.remove();
+  $('#results').innerHTML = `<div class="searching photo-panel" role="status">${photoThumb()}<h2>${esc(title)}</h2>${body}</div>`;
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function searchPhoto(file) {
+  const run = ++photoRun;
+  const again = '<div class="problem-actions"><button type="button" class="btn" data-photo-again>Try another photo</button><button type="button" class="btn btn-ghost" data-focus-search>Type it instead</button></div>';
+  photoUrl = '';
+  stopSearchingTimers();
+  state.query = ''; // a search still running must not replace the photo screen
+  setSearchBusy(false);
+  photoPanel('Looking at your photo', '<div class="track"><div class="runner"></div></div>');
+  try {
+    const small = await shrinkPhoto(file);
+    if (run !== photoRun) return;
+    photoUrl = small;
+    photoPanel('Looking at your photo', '<div class="track"><div class="runner"></div></div>');
+    const r = await api('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo: small }) });
+    if (run !== photoRun || state.query) return;
+    photoNames = r.names || [];
+    if (!photoNames.length) return photoPanel('We could not tell what that is', '<p>Get closer, with the label showing.</p>' + again);
+    if (r.sure) return pickPhoto(photoNames[0]);
+    photoPanel('Which one is it?', photoChoices(photoNames) + '<p><button type="button" class="text-link" data-photo-again>Take another photo</button></p>');
+  } catch (err) {
+    if (run !== photoRun || state.query) return;
+    photoPanel(err && err.message ? err.message : 'We could not check that photo. Please try again.', again);
+  }
+}
+function pickPhoto(name) { search(name, { origin: { kind: 'photo', name: name, names: photoNames } }); }
+
 function linkProblem(msg) {
   $('#results').innerHTML = `<div class="searching" role="alert">${SPOTS.oops}<p class="searching-label">Paste a link</p><h2>We could not use that link</h2><p>${esc(msg)}</p><div class="problem-actions"><button type="button" class="btn" data-focus-search>Type the product name</button></div></div>`;
 }
@@ -1527,7 +1587,12 @@ function shrewdBot(q) {
       <a class="btn bot-go" href="${esc(t.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer">Have a look at ${esc(t.shop)}${icon('out')}</a>
       <button type="button" class="text-link bot-talk">Ask me something</button>
       <button type="button" class="nudge-close" aria-label="Close Shrewd Bot">×</button></div>`;
-    document.body.appendChild(box);
+    // Phones: a slim line under the prices, never on top of them.
+    const list = $('#groupList');
+    const small = Boolean(window.matchMedia && matchMedia('(max-width: 640px)').matches);
+    if (small && !list) return;
+    if (small) { box.classList.add('in-page'); list.insertAdjacentElement('afterend', box); }
+    else document.body.appendChild(box);
     requestAnimationFrame(() => box.classList.add('show'));
     box.querySelector('.nudge-close').addEventListener('click', () => { box.classList.remove('show'); setTimeout(() => box.remove(), 250); });
     box.querySelector('.bot-talk').addEventListener('click', () => { box.remove(); openBotChat(); });
@@ -1682,8 +1747,13 @@ function renderAllowance(a) {
   let text = `${n} credit${n === 1 ? '' : 's'} left`;
   if (a.packCredits) text += ` (${a.monthlyLeft} this month, ${a.packCredits} bought)`;
   else text += ' this month';
-  if (a.guest) text += `. Sign up free for ${(state.config && state.config.freePerMonth) || 5} credits a month.`;
   el.textContent = text;
+  if (a.guest) {
+    const more = document.createElement('span');
+    more.className = 'more-credits';
+    more.textContent = `. Sign up free for ${(state.config && state.config.freePerMonth) || 5} credits a month.`;
+    el.appendChild(more);
+  }
   el.hidden = false;
 }
 
@@ -1749,7 +1819,7 @@ function renderLevels() {
     hint.hidden = false;
   }
   const ot = $('#optText');
-  if (ot && lv) ot.textContent = `${lv.label} search, ${lv.credits} credit${lv.credits === 1 ? '' : 's'}`;
+  if (ot && lv) ot.textContent = lv.label;
   const ask = $('#levelAsk');
   if (ask) ask.hidden = false;
   const guide = $('#levelGuide');
@@ -1823,6 +1893,8 @@ document.addEventListener('click', (e) => {
     if (currentLevel() === t.dataset.deeper && state.query) search(state.query, { push: false });
     return;
   }
+  if (t.closest('#photoBtn') || t.closest('[data-photo-again]')) { $('#photoFile').click(); return; }
+  if (t.dataset.photoPick) return pickPhoto(t.dataset.photoPick);
   if (t.closest('#optBtn')) {
     const o = $('#searchOpts');
     o.hidden = !o.hidden;
@@ -1926,6 +1998,11 @@ $('#miniForm').addEventListener('submit', (e) => {
 });
 $('#pasteBtn').addEventListener('click', pasteLink);
 $('#scanBtn').addEventListener('click', openScanner);
+$('#photoFile').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = ''; // so the same photo can be chosen twice
+  if (f) searchPhoto(f);
+});
 $('#scanClose').addEventListener('click', closeScanner);
 $('#scanForm').addEventListener('submit', (e) => {
   e.preventDefault();
