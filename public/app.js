@@ -1453,6 +1453,7 @@ function applyMarket(m) {
   const label = (code) => (names ? names.of(code) : code);
   const opts = COUNTRIES.indexOf(m.country) === -1 ? [m.country].concat(COUNTRIES) : COUNTRIES;
   box.innerHTML = `<label for="countryPick">Shopping in</label> <select id="countryPick">${opts.map((c) => `<option value="${c}"${c === m.country ? ' selected' : ''}>${esc(label(c))}</option>`).join('')}</select> <span class="muted">Prices in ${esc(m.currency)}</span>`;
+  $('#optText').textContent = m.country === 'GB' ? 'UK' : label(m.country);
   $('#countryPick').addEventListener('change', (e) => {
     try { localStorage.setItem(COUNTRY_KEY, e.target.value); } catch { /* private mode */ }
     location.reload();
@@ -1810,16 +1811,11 @@ function renderLevels() {
   const lv = c.levels.filter((l) => l.name === on)[0];
   const hint = $('#levelHint');
   if (hint && lv) {
-    const locked = c.levels.some((l) => !levelAllowed(l.name));
     const left = creditsLeft();
-    const fits = typeof left === 'number' && lv.credits > 0 ? Math.floor(left / lv.credits) : null;
-    let afford = '';
-    if (fits !== null && !c.owner) afford = fits === 0 ? ` You do not have enough credits for this one.` : ` You have enough for ${fits} ${lv.label} search${fits === 1 ? '' : 'es'}.`;
-    hint.innerHTML = `<strong>${esc(lv.label)}</strong> uses ${lv.credits} credit${lv.credits === 1 ? '' : 's'}. ${esc(lv.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[lv.name] || '').replace(/\.$/, '').toLowerCase())}.</span>${esc(afford)}${locked ? ' Sign up free to use the other levels.' : ''}`;
+    const short = typeof left === 'number' && !c.owner && lv.credits > left;
+    hint.textContent = (LEVEL_BEST[lv.name] || '') + (short ? ' You do not have enough credits for this one.' : '');
     hint.hidden = false;
   }
-  const ot = $('#optText');
-  if (ot && lv) ot.textContent = lv.label;
   const ask = $('#levelAsk');
   if (ask) ask.hidden = false;
   const guide = $('#levelGuide');
@@ -1907,7 +1903,7 @@ document.addEventListener('click', (e) => {
     if (open && state.config && state.config.levels) g.innerHTML = levelGuideHtml(state.config);
     g.hidden = !open;
     t.setAttribute('aria-expanded', String(open));
-    t.textContent = open ? 'Hide the guide' : 'Which one should I pick?';
+    t.textContent = open ? 'Hide help' : 'Help me pick';
     return;
   }
   if (t.dataset.refine) return narrow(t.dataset.refine);

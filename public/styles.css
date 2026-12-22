@@ -1319,3 +1319,15 @@ html, body { max-width: 100%; overflow-x: clip; }
 .view-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .view-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .all-open .foot-more { display: contents; }
+
+/* Search levels: in plain view under the search box. */
+.home .level-ask { margin-top: 20px; }
+.home .level-hint { margin-top: 8px; }
+.home .level-pill.is-on { background: var(--fg); color: var(--bg); box-shadow: none; }
+.home .level-pill.is-on small { color: inherit; opacity: 0.8; }
+.home .level-pill { min-height: 44px; }
+@media (min-width: 641px) { .home .level-pill { align-items: center; min-height: 40px; } }
+@media (max-width: 340px) {
+  .home .levels { display: flex; flex-wrap: wrap; width: 100%; }
+  .home .level-pill { flex: 1 1 30%; min-width: 0; padding: 6px 2px; }
+}
