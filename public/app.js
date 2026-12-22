@@ -2160,6 +2160,16 @@ document.addEventListener('keydown', (e) => {
     for (const el of els) el.classList.add('ph-shown');
     if (els[0]) els[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  // "View more" under the search opens every folded section at once; "View less" folds them again.
+  const vm = $('#viewMore');
+  if (vm) vm.addEventListener('click', () => {
+    const open = vm.getAttribute('aria-expanded') !== 'true';
+    for (const el of document.querySelectorAll('.ph-fold')) el.classList.toggle('ph-shown', open);
+    document.body.classList.toggle('all-open', open);
+    vm.setAttribute('aria-expanded', String(open));
+    vm.querySelector('span').textContent = open ? 'View less' : 'View more';
+    if (open) vm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   const isFold = (k) => /^[a-z]+$/.test(k || '') && Boolean(document.querySelector(`[data-fold="${k}"]`));
   const fromHash = () => { const k = location.hash.slice(1); if (isFold(k)) show(k); };
   window.addEventListener('hashchange', fromHash); fromHash();
