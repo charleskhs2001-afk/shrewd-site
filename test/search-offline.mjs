@@ -922,4 +922,17 @@ await test('photo search: only real pictures go through, and answers are cleaned
   assert.equal(sent.messages[0].content[0].source.media_type, 'image/jpeg');
 });
 
+await test('Shrewd Bot support: helps first, hands over to a person when needed', async () => {
+  const { wantsHuman, fallbackReply, botReply, setBotClientForTests } = await import('../lib/bot-chat.mjs');
+  for (const q of ['can I speak to a real person', 'I want a refund', 'customer support please', 'how do I contact you', 'you charged me twice', 'I forgot my password', 'talk to someone']) assert.ok(wantsHuman(q), q);
+  for (const q of ['how do I cancel my membership', 'present for my mum', 'how many credits do I get', 'a humane mouse trap', 'phone case']) assert.ok(!wantsHuman(q), q);
+  assert.match(fallbackReply('cancel my plus'), /Manage membership/);
+  const had = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'test';
+  setBotClientForTests({ messages: { create: async () => ({ content: [{ type: 'text', text: 'A person at Shrewd can help by email.\nHUMAN' }], usage: {} }) } });
+  const r = await botReply([{ role: 'user', text: 'my account is broken' }]);
+  assert.equal(r.human, true); assert.equal(r.text, 'A person at Shrewd can help by email.');
+  if (had === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = had;
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

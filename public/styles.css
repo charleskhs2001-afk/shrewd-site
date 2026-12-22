@@ -1331,3 +1331,11 @@ html, body { max-width: 100%; overflow-x: clip; }
   .home .levels { display: flex; flex-wrap: wrap; width: 100%; }
   .home .level-pill { flex: 1 1 30%; min-width: 0; padding: 6px 2px; }
 }
+
+/* Shrewd Bot: hand over to a person */
+.bot-human { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); white-space: normal; }
+.bot-human p { margin: 8px 0 4px; font-size: 13.5px; overflow-wrap: anywhere; }
+.bot-human small { display: block; color: var(--fg-2); font-size: 12px; line-height: 1.4; }
+.bot-slow { margin: 0; font-size: 12.5px; color: var(--fg-2); }
+.bot-fine .text-link { font-size: 12.5px; color: var(--fg); }
+body.bot-open .install { display: none; }

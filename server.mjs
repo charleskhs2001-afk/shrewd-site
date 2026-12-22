@@ -30,7 +30,7 @@ import dns from 'node:dns/promises';
 import { marketFor, validCountry, HOME } from './lib/markets.mjs';
 import { refreshRates } from './lib/fx.mjs';
 import { partnerTipFor } from './lib/partner-tips.mjs';
-import { botReply, fallbackReply } from './lib/bot-chat.mjs';
+import { botReply, wantsHuman, fallbackReply } from './lib/bot-chat.mjs';
 import { identifyPhoto, parsePhoto } from './lib/photo.mjs';
 import { usageCost } from './lib/costs.mjs';
 import { categorise } from './lib/categories.mjs';
@@ -995,6 +995,8 @@ async function handleApi(req, res, url) {
     if (now - b.since > 3600 * 1000) { b.n = 0; b.since = now; }
     b.n++; botBuckets.set(ip, b);
     if (botBuckets.size > 20000) botBuckets.clear();
+    const asked = String(history.filter((m) => m && m.role === 'user').pop()?.text || '').slice(0, 400);
+    const human = wantsHuman(asked);
     const mk = marketOf(req, url);
     let partner = null;
     if (mk.home) {
@@ -1006,15 +1008,15 @@ async function handleApi(req, res, url) {
       }
     }
     if (b.n > Number(env('BOT_PER_HOUR', '30')) || botSpend.pence >= Number(env('BOT_DAILY_PENCE', '100'))) {
-      return json(res, 200, { text: fallbackReply(last) + ' (I am taking a short break from chatting, so this is a quick answer.)', searches: [], partner: null });
+      return json(res, 200, { text: fallbackReply(asked) + ' (I am taking a short break from chatting, so this is a quick answer.)', searches: [], partner: null, human: true });
     }
     try {
       const r = await botReply(history, { partner });
       if (r.usage) { botSpend.pence += usageCost(r.model, r.usage).pence; botSpend.messages++; }
-      return json(res, 200, { ...(r.noKey ? { fallback: 'nokey' } : {}), text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null });
+      return json(res, 200, { ...(r.noKey ? { fallback: 'nokey' } : {}), text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null, human: human || Boolean(r.human) });
     } catch (err) {
       console.error('bot chat failed:', err.message);
-      return json(res, 200, { text: fallbackReply(last), searches: [], partner: null, fallback: String(err.status || err.name || 'error') });
+      return json(res, 200, { text: fallbackReply(asked), searches: [], partner: null, human: true, fallback: String(err.status || err.name || 'error') });
     }
   }
   // Shrewd Bot: the partner shop that specialises in this search (UK only, free).

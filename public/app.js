@@ -1609,13 +1609,23 @@ function botLine(m) {
   if (m.role === 'user') return `<div class="bm bm-me">${esc(m.text)}</div>`;
   const chips = (m.searches || []).map((q) => `<button type="button" class="chip bot-chip" data-bot-search="${esc(q)}">Search: ${esc(q)}</button>`).join('');
   const partner = m.partner ? `<a class="bot-partner" href="${esc(m.partner.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer"><span class="ticker-ad">Ad</span> Visit our partner ${esc(m.partner.shop)}${icon('out')}</a>` : '';
-  return `<div class="bm bm-bot">${esc(m.text)}${chips ? `<div class="bot-chips">${chips}</div>` : ''}${partner}</div>`;
+  return `<div class="bm bm-bot">${esc(m.text)}${chips ? `<div class="bot-chips">${chips}</div>` : ''}${partner}${m.human ? humanHtml() : ''}</div>`;
+}
+// Email a person: opens the visitor's own email app with the chat so far filled in for them
+// to check before sending. The address is shown too, for anyone without an email app.
+function humanHtml() {
+  const to = (state.config && state.config.contactEmail) || '';
+  if (!to) return '';
+  const said = botMsgs.filter((m) => m.role === 'user').slice(-5).map((m) => '- ' + m.text).join('\n');
+  const body = 'Hello,\n\nI need help with:\n\n\n' + (said ? 'What I asked Shrewd Bot:\n' + said + '\n' : '');
+  return `<div class="bot-human"><a class="btn" href="mailto:${esc(to)}?subject=${encodeURIComponent('Help with Shrewd')}&body=${encodeURIComponent(body)}">Email a person</a>
+    <p><strong>${esc(to)}</strong> <button type="button" class="text-link" data-copy-email="${esc(to)}">Copy</button></p><small>We aim to reply within 3 working days. Never send card details or passwords.</small></div>`;
 }
 function drawBot() {
   const list = $('#botLog');
   if (!list) return;
-  const hello = { role: 'assistant', text: "Hello, I'm Shrewd Bot. Tell me what you're shopping for, or who you need a present for, and I'll help you find it." };
-  list.innerHTML = [hello].concat(botMsgs).map(botLine).join('') + (list.dataset.busy ? '<div class="bm bm-bot bm-typing"><span></span><span></span><span></span></div>' : '');
+  const hello = { role: 'assistant', text: "Hello, I'm Shrewd Bot. Tell me what you're shopping for, or ask me about your account, credits or a problem." };
+  list.innerHTML = [hello].concat(botMsgs).map(botLine).join('') + (list.dataset.busy ? '<div class="bm bm-bot bm-typing"><span></span><span></span><span></span></div>' + (list.dataset.busy === 'slow' ? '<p class="bot-slow">Still connecting. One moment.</p>' : '') : '');
   list.scrollTop = list.scrollHeight;
 }
 function openBotChat() {
@@ -1628,10 +1638,10 @@ function openBotChat() {
     panel.className = 'bot-chat';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Chat with Shrewd Bot');
-    panel.innerHTML = `<header class="bot-chat-head">${BOT_FACE}<div><strong>Shrewd Bot</strong><small>Shopping and gift ideas</small></div><button type="button" class="nudge-close" aria-label="Close chat">×</button></header>
+    panel.innerHTML = `<header class="bot-chat-head">${BOT_FACE}<div><strong>Shrewd Bot</strong><small>Shopping help and support</small></div><button type="button" class="nudge-close" aria-label="Close chat">×</button></header>
       <div id="botLog" class="bot-log" aria-live="polite"></div>
-      <form id="botForm" class="bot-form"><input id="botIn" type="text" maxlength="300" placeholder="e.g. a present for my mum who loves gardening" aria-label="Message Shrewd Bot" autocomplete="off"><button type="submit" class="btn">Send</button></form>
-      <p class="bot-fine">Shrewd Bot can make mistakes. Partner suggestions are adverts.</p>`;
+      <form id="botForm" class="bot-form"><input id="botIn" type="text" maxlength="300" placeholder="Ask me anything" aria-label="Message Shrewd Bot" autocomplete="off"><button type="submit" class="btn">Send</button></form>
+      <p class="bot-fine"><button type="button" class="text-link" data-bot-human>Talk to a person</button> · I can make mistakes. Partner suggestions are adverts.</p>`;
     document.body.appendChild(panel);
     panel.querySelector('.nudge-close').addEventListener('click', closeBotChat);
     panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBotChat(); });
@@ -1646,14 +1656,32 @@ function openBotChat() {
       log.dataset.busy = '1'; drawBot();
       let reply;
       try {
-        const r = await fetch(`/api/bot/chat?x=1${countryParam()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: botMsgs.slice(-8) }) });
-        reply = r.ok ? await r.json() : null;
+        // Patient like a search is: if the site is waking up or restarting, it tries again.
+        const slow = setTimeout(() => { log.dataset.busy = 'slow'; drawBot(); }, 6000);
+        try {
+          reply = await api(`/api/bot/chat?x=1${countryParam()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: botMsgs.filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, text: m.text })) }) });
+        } finally { clearTimeout(slow); }
       } catch { reply = null; }
       delete log.dataset.busy;
-      botMsgs.push(reply && reply.text ? { role: 'assistant', text: reply.text, searches: reply.searches || [], partner: reply.partner || null } : { role: 'assistant', text: 'Sorry, I could not reply just then. Please try again.' });
+      botMsgs.push(reply && reply.text
+        ? { role: 'assistant', text: reply.text, searches: reply.searches || [], partner: reply.partner || null, human: Boolean(reply.human) }
+        : { role: 'assistant', failed: true, human: true, text: 'I cannot get through at the moment. Please try again in a minute, or email a person.' });
       saveBot(); drawBot();
     });
     panel.addEventListener('click', (e) => {
+      const cp = e.target.closest('[data-copy-email]');
+      if (cp) {
+        const ok = () => { cp.textContent = 'Copied'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cp.getAttribute('data-copy-email')).then(ok).catch(() => {});
+        return;
+      }
+      if (e.target.closest('[data-bot-human]')) {
+        if ($('#botLog').dataset.busy) return;
+        botMsgs.push({ role: 'assistant', failed: true, human: true, text: 'Of course. You can email a person at Shrewd here.' });
+        saveBot(); drawBot();
+        return;
+      }
       const b = e.target.closest('[data-bot-search]');
       if (!b) return;
       closeBotChat();
@@ -1890,6 +1918,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (t.closest('#photoBtn') || t.closest('[data-photo-again]')) { $('#photoFile').click(); return; }
+  if (t.hasAttribute('data-open-help')) return openBotChat();
   if (t.dataset.photoPick) return pickPhoto(t.dataset.photoPick);
   if (t.closest('#optBtn')) {
     const o = $('#searchOpts');
@@ -2124,7 +2153,7 @@ document.addEventListener('keydown', (e) => {
   nav.id = 'phDrawer'; nav.className = 'ph-drawer'; nav.setAttribute('aria-label', 'Menu');
   nav.innerHTML = `<button type="button" class="ph-close" aria-label="Close menu">×</button><h2>Menu</h2>
     <a href="#gifts">Gift ideas</a><a href="/deals">Best deals</a><a href="#plans">Plans and prices</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#faq">Questions</a>
-    <hr><button type="button" data-open-list>My list</button><a href="/account.html">Your account</a><button type="button" data-customise>Customise colours</button><button type="button" data-theme-toggle>Light or dark mode</button>`;
+    <hr><button type="button" data-open-list>My list</button><a href="/account.html">Your account</a><button type="button" data-open-help>Help and contact</button><button type="button" data-customise>Customise colours</button><button type="button" data-theme-toggle>Light or dark mode</button>`;
   const shade = document.createElement('div'); shade.className = 'ph-shade';
   document.body.appendChild(shade); document.body.appendChild(nav);
   const menuBtn = () => $('.menu-btn');
