@@ -1454,7 +1454,7 @@ function showPartners(m) {
     const half = Math.ceil(list.length / 2);
     // Wide screens: the side panels sit at the top of the page itself (not inside the
     // page content), so they stay put while you scroll.
-    if (window.matchMedia && matchMedia('(min-width: 1100px)').matches) {
+    if (window.matchMedia && matchMedia('(min-width: 1100px) and (pointer: fine)').matches) {
       document.body.appendChild(el);
       const lp = $('#partnersLeft');
       if (lp) document.body.appendChild(lp);
@@ -1474,7 +1474,7 @@ function showPartners(m) {
     }
     if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');
-    if (window.matchMedia && matchMedia('(max-width: 1099px)').matches) el.hidden = true; // phones: the top banner does the job
+    if (window.matchMedia && !matchMedia('(min-width: 1100px) and (pointer: fine)').matches) el.hidden = true; // phones and tablets: the top banner does the job
   }).catch(() => {});
 }
 // After 30 seconds on the site, once per visit: what other people are searching for

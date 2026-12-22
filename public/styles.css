@@ -1067,11 +1067,11 @@ main, footer.foot { position: relative; z-index: 1; }
 .partners, .partners-window, .partners ul, .partners li { min-width: 0; max-width: 100%; }
 /* The left panel is for wide screens only; phones get the one box. */
 .partners-left { display: none; }
-@media (min-width: 1100px) and (max-width: 1619px) {
+@media (min-width: 1100px) and (max-width: 1619px) and (pointer: fine) {
   /* Laptops: make room on both sides for the panels. */
   body.has-partners main#main { margin-left: 240px; margin-right: 240px; max-width: none; }
 }
-@media (min-width: 1100px) {
+@media (min-width: 1100px) and (pointer: fine) {
   .partners { position: fixed; top: 120px; right: max(16px, calc((100vw - 1120px) / 2 - 236px)); width: 210px; margin: 0; z-index: 5; }
   .partners-left:not([hidden]) { display: block; right: auto; left: max(16px, calc((100vw - 1120px) / 2 - 236px)); }
   .partners-window { height: min(420px, calc(100vh - 200px)); }
@@ -1216,9 +1216,18 @@ html, body { max-width: 100%; overflow-x: clip; }
 .member-mobile { display: none; }
 @media (max-width: 640px) { .member-mobile:not([hidden]) { display: flex; width: 100%; margin-top: 12px; } }
 /* Side adverts stay put at the top of the page; they no longer follow you down. */
-@media (min-width: 1100px) { .partners { position: absolute; } }
+@media (min-width: 1100px) and (pointer: fine) { .partners { position: absolute; } }
 /* Adverts are rolled by script now, and can be scrolled by hand. */
 .partners-roll, .ticker-roll { animation: none !important; }
 .partners-window { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
 .ticker-window { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .partners-window::-webkit-scrollbar, .ticker-window::-webkit-scrollbar { display: none; }
+
+/* Tablets (iPad etc.): the cookie question is a slim bar along the bottom, not a big box. */
+@media (min-width: 700px) {
+  .consent { max-width: min(920px, calc(100vw - 180px)); display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+  .consent p { margin: 0; flex: 1; font-size: 13px; }
+  .consent p:first-child { flex: none; }
+  .consent p br { display: none; }
+  .consent-actions { flex: none; }
+}
