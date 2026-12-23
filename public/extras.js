@@ -45,13 +45,55 @@
     if (box) box.hidden = true;
     if (remember) store(INSTALL_KEY, String(Date.now()));
   }
+  // "Add to home screen": Android's own prompt when the phone offers one, otherwise short
+  // steps for the phone in hand. Hidden once Shrewd is already open from the home screen.
+  function installSteps() {
+    var ua = navigator.userAgent || '';
+    var ios = /iPhone|iPad|iPod/.test(ua);
+    if (/TikTok|musical_ly|BytedanceWebview|Instagram|FBAN|FBAV|Snapchat/i.test(ua)) {
+      return ['Tap the <b>menu</b> (three dots) at the top', 'Choose <b>Open in ' + (ios ? 'Safari' : 'browser') + '</b>', 'Tap <b>Add to home screen</b> again there'];
+    }
+    if (ios) return ['Tap <b>Share</b> (the square with an arrow). If you cannot see it, tap the three dots first', 'Scroll down and tap <b>Add to Home Screen</b>', 'Tap <b>Add</b>'];
+    return ['Tap the browser <b>menu</b> (three dots or lines)', 'Tap <b>Add to Home screen</b> or <b>Install app</b>', 'Tap <b>Add</b> or <b>Install</b>'];
+  }
+  function openSteps(from) {
+    var old = document.getElementById('homeSteps');
+    if (old) old.parentNode.removeChild(old);
+    var box = document.createElement('div');
+    box.id = 'homeSteps'; box.className = 'home-steps';
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'homeStepsTitle');
+    var li = installSteps().map(function (t) { return '<li><span>' + t + '</span></li>'; }).join('');
+    box.innerHTML = '<div class="home-steps-box"><img src="/icons/icon-192.png" alt="" width="56" height="56"><h2 id="homeStepsTitle">Add Shrewd to your phone</h2><ol>' + li + '</ol><button type="button" class="btn">Got it</button></div>';
+    function close() {
+      if (box.parentNode) box.parentNode.removeChild(box);
+      document.removeEventListener('keydown', key);
+      if (from && from.focus) from.focus();
+    }
+    function key(e) { if (e.key === 'Escape') close(); }
+    box.addEventListener('click', function (e) { if (e.target === box || e.target.tagName === 'BUTTON') close(); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(box);
+    box.querySelector('button').focus();
+  }
+  function addToHome(from) {
+    hideInstall(false);
+    if (!deferred) return openSteps(from);
+    var d = deferred;
+    deferred = null; // the phone allows each prompt to be used once
+    d.prompt();
+  }
+  if (standalone()) document.documentElement.classList.add('is-app');
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-add-home]');
+    if (b) addToHome(b);
+  });
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferred = e;
     // Wait a little so it never competes with the first search.
     setTimeout(function () { showInstall('android'); }, 4000);
   });
-  window.addEventListener('appinstalled', function () { hideInstall(true); });
+  window.addEventListener('appinstalled', function () { hideInstall(true); document.documentElement.classList.add('is-app'); });
 
   // ---------- Christmas gift finder ----------
   var G = window.ShrewdGifts;

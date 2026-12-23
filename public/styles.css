@@ -1339,3 +1339,20 @@ html, body { max-width: 100%; overflow-x: clip; }
 .bot-slow { margin: 0; font-size: 12.5px; color: var(--fg-2); }
 .bot-fine .text-link { font-size: 12.5px; color: var(--fg); }
 body.bot-open .install { display: none; }
+
+/* Add to home screen (phones only) */
+.add-home, .is-app [data-add-home] { display: none !important; }
+@media (max-width: 640px) {
+  html:not(.is-app) .add-home { display: flex !important; align-items: center; gap: 7px; width: max-content; min-height: 44px; margin: 6px auto 0; padding: 0 12px; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
+}
+.add-home svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.home-steps { position: fixed; inset: 0; z-index: 140; display: flex; align-items: flex-end; justify-content: center; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(0,0,0,0.45); }
+.home-steps-box { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; padding: 22px 20px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); color: var(--fg); text-align: center; }
+.home-steps-box img { border-radius: 13px; }
+.home-steps-box h2 { margin: 12px 0 14px; font-size: 20px; }
+.home-steps-box ol { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: s; text-align: left; }
+.home-steps-box li { display: flex; gap: 12px; padding: 9px 0; font-size: 16px; line-height: 1.4; counter-increment: s; }
+.home-steps-box li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; line-height: 26px; text-align: center; }
+.home-steps-box .btn { width: 100%; min-height: 48px; }
+.home-steps-box img { display: block; margin: 0 auto; }
+@media (max-width: 640px) { .home .add-home { margin-top: 0 !important; } .home .view-more { margin-top: 10px; } }

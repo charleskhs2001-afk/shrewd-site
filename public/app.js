@@ -2110,6 +2110,10 @@ window.addEventListener('popstate', () => {
 
   renderRecent();
   loadPopular();
+  // Shortcuts from holding down the home screen icon (Android).
+  const act = params.get('do');
+  if (act === 'photo') photoPanel('Search with a photo', '<div class="problem-actions"><button type="button" class="btn" data-photo-again>Take a photo</button></div>');
+  if (act === 'scan') openScanner();
   const q = params.get('q');
   if (q) {
     state.base = params.get('from') || '';
@@ -2153,7 +2157,7 @@ document.addEventListener('keydown', (e) => {
   nav.id = 'phDrawer'; nav.className = 'ph-drawer'; nav.setAttribute('aria-label', 'Menu');
   nav.innerHTML = `<button type="button" class="ph-close" aria-label="Close menu">×</button><h2>Menu</h2>
     <a href="#gifts">Gift ideas</a><a href="/deals">Best deals</a><a href="#plans">Plans and prices</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#faq">Questions</a>
-    <hr><button type="button" data-open-list>My list</button><a href="/account.html">Your account</a><button type="button" data-open-help>Help and contact</button><button type="button" data-customise>Customise colours</button><button type="button" data-theme-toggle>Light or dark mode</button>`;
+    <hr><button type="button" data-open-list>My list</button><a href="/account.html">Your account</a><button type="button" data-add-home>Add to home screen</button><button type="button" data-open-help>Help and contact</button><button type="button" data-customise>Customise colours</button><button type="button" data-theme-toggle>Light or dark mode</button>`;
   const shade = document.createElement('div'); shade.className = 'ph-shade';
   document.body.appendChild(shade); document.body.appendChild(nav);
   const menuBtn = () => $('.menu-btn');
