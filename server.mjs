@@ -1644,14 +1644,14 @@ async function handleStatic(req, res, url) {
   }
   if (url.pathname === '/deals' || url.pathname === '/deals/') {
     const week = await weekDeals();
-    return send(res, 200, dealsIndexHtml({ week, site: PUBLIC_URL, siteName: SITE_NAME }), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'public, max-age=600' });
+    return send(res, 200, withAdsenseMeta(dealsIndexHtml({ week, site: PUBLIC_URL, siteName: SITE_NAME })), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'public, max-age=600' });
   }
   const dm = /^\/deals\/([a-z0-9-]{1,80})\/?$/.exec(url.pathname);
   if (dm) {
     const entry = (await deals.get(dm[1]).catch(() => null)) || { slug: dm[1], q: dm[1].replace(/-/g, ' ') };
     const deal = entry.key ? await dealFor(entry).catch(() => null) : null;
     const history = deal ? await priceHistory.get(deal.rawLabel).catch(() => null) : null;
-    return send(res, deal ? 200 : 404, dealPageHtml({ entry, deal, history, site: PUBLIC_URL, siteName: SITE_NAME }), { 'Content-Type': TYPES['.html'], 'Cache-Control': deal ? 'public, max-age=600' : 'no-cache' });
+    return send(res, deal ? 200 : 404, withAdsenseMeta(dealPageHtml({ entry, deal, history, site: PUBLIC_URL, siteName: SITE_NAME })), { 'Content-Type': TYPES['.html'], 'Cache-Control': deal ? 'public, max-age=600' : 'no-cache' });
   }
   if (url.pathname === '/ads.txt') {
     const adsTxt = env('ADS_TXT') || 'google.com, pub-1756958548269558, DIRECT, f08c47fec0942fa0';
@@ -1679,6 +1679,7 @@ async function handleStatic(req, res, url) {
     if (rel === 'index.html') {
       body = Buffer.from(indexHtml(body.toString('utf8'), url));
     }
+    if (rel.endsWith('.html')) body = Buffer.from(withAdsenseMeta(body.toString('utf8')));
     return send(res, 200, body, {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
       // The service worker and the app's own code must always be fresh, so an update
@@ -1695,15 +1696,20 @@ async function handleStatic(req, res, url) {
   }
 }
 
+// Lets Google AdSense confirm this site belongs to the account (their meta-tag check).
+// Only a label on the page: it loads nothing and sets no cookies.
+function withAdsenseMeta(html) {
+  const adClient = env('ADSENSE_CLIENT') || 'ca-pub-1756958548269558';
+  if (!/^ca-pub-\d+$/.test(adClient)) return html;
+  return html.replace(/<meta charset="utf-8"\s*\/?>/i, (m) => `${m}\n  <meta name="google-adsense-account" content="${adClient}">`);
+}
+
 // The home page, with full addresses for link previews, and for a shared search link
 // (/?q=...) a title and description naming that search, so it looks right when pasted.
 function indexHtml(html, url) {
   const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const q = cleanQuery(url.searchParams.get('q'));
   const page = q ? `${PUBLIC_URL}/?q=${encodeURIComponent(q)}` : `${PUBLIC_URL}/`;
-  // Lets Google AdSense confirm this site belongs to the account (their meta-tag check).
-  const adClient = env('ADSENSE_CLIENT') || 'ca-pub-1756958548269558';
-  if (/^ca-pub-\d+$/.test(adClient)) html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="google-adsense-account" content="${adClient}">`);
   html = html.split('__ORIGIN__').join(PUBLIC_URL)
     .split('content="/og-image.png"').join(`content="${PUBLIC_URL}/og-image.png"`)
     .replace('<meta property="og:type"', `<meta property="og:url" content="${attr(page)}">\n  <link rel="canonical" href="${attr(page)}">\n  <meta property="og:type"`);
