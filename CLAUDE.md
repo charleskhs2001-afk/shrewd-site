@@ -32,9 +32,8 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.
 
 ## Still to do
-1. **AdSense "Get code" warning.** Checked live: ads.txt is right, the `google-adsense-account` meta tag is on the home page only, and the ad script loads only after Accept, only on the home page. Suggested to the owner, not yet agreed or done:
+1. **AdSense "Get code" warning.** Checked live: ads.txt is right, the `google-adsense-account` meta tag is on every page (`withAdsenseMeta` in `server.mjs`), and the ad script loads only after Accept, only on the home page. Suggested to the owner, not yet agreed or done:
    - in AdSense, verify with ads.txt or the meta tag instead of the code snippet;
-   - put the meta tag on every page;
    - put the ad script in the head of home, deals, terms and privacy with `pauseAdRequests = 1`, unpaused only on Accept. Publish only if a real test shows no ad cookies before Accept, and update the privacy page to match;
    - later, replace the banner with a Google-certified one, which Google requires for personalised ads in the UK.
 2. **After the address change,** the owner was given steps for Google sign-in (`https://shrewdprice.com/auth/google/callback`), Search Console, Awin, Stripe, the Cloudflare keep-awake Worker and the TikTok bio. Ask which are finished.
