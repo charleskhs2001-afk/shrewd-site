@@ -1482,7 +1482,7 @@ async function handleApi(req, res, url) {
     const acct = ok ? await accounts.get(id).catch(() => null) : null;
     if (acct) await accounts.setPriceEmails(acct, false).catch(() => {});
     const msg = acct ? 'You will not get any more price-drop emails from us. You can turn them back on from your account page.' : 'That link has not worked. You can turn price emails off from your account page.';
-    return send(res, acct ? 200 : 400, `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price emails | ${SITE_NAME}</title><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap"><div class="problem"><h2>${acct ? 'Price emails turned off' : 'Link not recognised'}</h2><p>${msg}</p><div class="problem-actions"><a class="btn" href="/account.html">Your account</a></div></div></main></body></html>`, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
+    return send(res, acct ? 200 : 400, withAdsenseMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Price emails | ${SITE_NAME}</title><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap"><div class="problem"><h2>${acct ? 'Price emails turned off' : 'Link not recognised'}</h2><p>${msg}</p><div class="problem-actions"><a class="btn" href="/account.html">Your account</a></div></div></main></body></html>`), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
   }
 
   if (route === 'GET /api/account/invite') {
@@ -1690,7 +1690,7 @@ async function handleStatic(req, res, url) {
   } catch {
     // A page people can use: search box and a way home, rather than bare text.
     if (!/\.[a-z0-9]{2,5}$/i.test(url.pathname)) {
-      try { return send(res, 404, readFileSync(path.join(PUBLIC, '404.html')), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); } catch { /* fall through */ }
+      try { return send(res, 404, withAdsenseMeta(readFileSync(path.join(PUBLIC, '404.html'), 'utf8')), { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); } catch { /* fall through */ }
     }
     return send(res, 404, 'not found');
   }

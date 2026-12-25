@@ -26,16 +26,17 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - Homepage extras are folded (`.ph-fold`) and opened by the menu, footer links or "View more".
 
 ## Testing and publishing
+- More than one Claude account works on this. Get the latest `main` and read its recent changes before starting.
 - `node test/search-offline.mjs` must pass (63 tests when this was written).
 - To look at it: `PORT=4123 node server.mjs`, then check iPhone, flip phone (260px), iPad and computer sizes for sideways overflow.
 - Render service "shrewd-uk" publishes whatever is on `main`, usually within a few minutes. It is on the free plan, so it can sleep and be slow to wake.
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.
 
 ## Still to do
-1. **AdSense "Get code" warning.** Checked live: ads.txt is right, the `google-adsense-account` meta tag is on every page (`withAdsenseMeta` in `server.mjs`), and the ad script loads only after Accept, only on the home page. Suggested to the owner, not yet agreed or done:
-   - in AdSense, verify with ads.txt or the meta tag instead of the code snippet;
-   - put the ad script in the head of home, deals, terms and privacy with `pauseAdRequests = 1`, unpaused only on Accept. Publish only if a real test shows no ad cookies before Accept, and update the privacy page to match;
-   - later, replace the banner with a Google-certified one, which Google requires for personalised ads in the UK.
-2. **After the address change,** the owner was given steps for Google sign-in (`https://shrewdprice.com/auth/google/callback`), Search Console, Awin, Stripe, the Cloudflare keep-awake Worker and the TikTok bio. Ask which are finished.
+1. **AdSense review.** The owner reports that AdSense shows shrewdprice.com as verified, a review was requested on 18 December 2026, and Auto ads is switched on. Waiting for Google's decision: ask the owner what it says.
+   - Done: ads.txt is right and the `google-adsense-account` meta tag is on every page (`withAdsenseMeta` in `server.mjs`; use it for any new page).
+   - The ad script loads only after Accept, only on the home page. **Do not change how the ad script or the cookie banner works without asking the owner first.**
+   - Ideas not agreed: the ad script in the head of home, deals, terms and privacy with `pauseAdRequests = 1`, unpaused only on Accept, published only if a real test shows no ad cookies before Accept, with the privacy page updated to match; and a Google-certified banner, which Google requires for personalised ads in the UK.
+2. **Address change.** The owner reports it is finished in Google sign-in, AdSense, Search Console, Awin, Stripe and Cloudflare. Only the TikTok bio link has not been checked.
 3. **Awin:** ask whether `AWIN_API_TOKEN` (new partners added daily) and `AWIN_FEED_KEY` (product feeds) are set in Render. A real affiliate link has not been tested.
 4. **Photo search** has only been tested with mocked answers. Ask how it did with a real product.
