@@ -258,7 +258,7 @@ main.wrap { padding-bottom: 40px; }
 .quote { max-width: 34em; margin: 40px 0 0; font-size: clamp(18px, 2.2vw, 21px); line-height: 1.5; }
 
 /* Pricing */
-.plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
 .plan { position: relative; display: flex; flex-direction: column; padding: 28px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); color: var(--fg); }
 .plan h3 { font-size: 15px; font-weight: 500; color: var(--fg-2); letter-spacing: 0; }
 .plan-price { margin: 10px 0 8px; font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 44px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; }
