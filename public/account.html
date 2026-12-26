@@ -210,7 +210,7 @@
           $('#verifyBox').hidden = acct.verified !== false;
           $('#priceEmailRow').hidden = !c.email;
           $('#priceEmails').checked = acct.priceEmails !== false;
-          $('#watchLimitText').textContent = c.watchLimit ? 'Your plan can watch up to ' + c.watchLimit + ' prices (Free 3, Lite 10, Plus 20, Pro 50).' : '';
+          $('#watchLimitText').textContent = c.watchLimit ? 'Your plan can watch up to ' + c.watchLimit + ' prices.' : '';
           $('#password').hidden = !acct.hasPassword;
           $('#dpLabel').textContent = acct.hasPassword ? 'Type your password to confirm' : 'Type DELETE to confirm';
           $('#dp').type = acct.hasPassword ? 'password' : 'text';
@@ -233,12 +233,12 @@
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
           $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month</button> ';
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? 'First month free, then ' + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           $('#memText').textContent = c.subscriber
-            ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are on ' + planName + ': every cheapest shop is unlocked. To change plan, cancel here first, then join the other plan.')
-            : 'Every plan unlocks every cheapest shop. Cancel at any time.';
+            ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are on ' + planName + ': every cheapest shop is unlocked.' + (plans.length > 1 ? ' To change plan, cancel here first, then join the other plan.' : ''))
+            : 'Membership unlocks every cheapest shop. Cancel at any time.';
           $('#manageBtn').hidden = !canManage;
           loadWatch();
           loadInvite();
