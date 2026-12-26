@@ -1464,21 +1464,13 @@ function renderDeals() {
 }
 
 // ---------- advertising ----------
-// With ADSENSE_CLIENT set, each space becomes a live AdSense unit, but only after the
-// visitor has accepted advertising cookies (UK rules). Without it, the spaces show as
-// labelled placeholders so you can see where adverts will sit.
-const CONSENT_KEY = 'adConsent';
-const readConsent = () => { try { return localStorage.getItem(CONSENT_KEY); } catch { return null; } };
-function setConsent(value) {
-  try { localStorage.setItem(CONSENT_KEY, value); } catch { /* ignore */ }
-  $('#consent').hidden = true;
-  if (value === 'yes') {
-    document.querySelectorAll('.ad[data-filled]').forEach((el) => { el.removeAttribute('data-filled'); el.hidden = false; });
-    fillAds();
-  }
-}
-
-let adScriptLoaded = false;
+// Google's certified cookie message ("Shrewd cookie message", AdSense > Privacy & messaging)
+// asks about advertising cookies. Its small script comes first and on its own: it only shows
+// the message and remembers the answer. The advert script is not fetched at all until the
+// visitor has pressed Consent. Visitors who are never asked (outside the UK and Europe) and
+// ad-free plans get no Google adverts.
+const GOOGLE_VENDOR = 755; // Google Advertising Products in the consent framework
+let adScriptLoaded = false, messageAsked = false, adConsent = false;
 function loadAdScript(client) {
   if (adScriptLoaded) return;
   const s = document.createElement('script');
@@ -1488,20 +1480,60 @@ function loadAdScript(client) {
   document.head.appendChild(s);
   adScriptLoaded = true;
 }
+// True only for a clear yes: storing cookies (purpose 1) and Google itself both agreed to.
+function saidYes(tc) {
+  if (!tc || !tc.gdprApplies || (tc.eventStatus !== 'tcloaded' && tc.eventStatus !== 'useractioncomplete')) return false;
+  const p = tc.purpose && tc.purpose.consents, v = tc.vendor && tc.vendor.consents;
+  return Boolean(p && p[1] && v && v[GOOGLE_VENDOR]);
+}
+// Changed from yes to no: clear the advert cookies and start the page again without adverts.
+function dropAds() {
+  for (const n of ['__gads', '__gpi', '__eoi']) {
+    for (const d of ['', `; domain=.${location.hostname}`]) document.cookie = `${n}=; Max-Age=0; path=/${d}`;
+  }
+  location.reload();
+}
+function askConsent(client) {
+  if (messageAsked) return;
+  messageAsked = true;
+  try { localStorage.removeItem('adConsent'); } catch { /* the old banner's answer */ }
+  const fc = window.googlefc = window.googlefc || {};
+  fc.callbackQueue = fc.callbackQueue || [];
+  fc.callbackQueue.push({
+    CONSENT_API_READY: () => window.__tcfapi('addEventListener', 2, (tc, ok) => {
+      if (!ok || !tc) return;
+      const link = $('#adChoices');
+      if (link) link.hidden = !tc.gdprApplies;
+      if (tc.eventStatus === 'cmpuishown') return; // still deciding
+      const yes = saidYes(tc);
+      if (yes === adConsent) return;
+      adConsent = yes;
+      if (!yes) return dropAds();
+      document.querySelectorAll('.ad[data-filled]').forEach((el) => { el.removeAttribute('data-filled'); el.hidden = false; });
+      fillAds();
+    }),
+  });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://fundingchoicesmessages.google.com/i/${encodeURIComponent(client.replace(/^ca-/, ''))}?ers=1`;
+  document.head.appendChild(s);
+}
+// The link at the foot of the page: shows Google's message again so the answer can be changed.
+function changeAdChoices() {
+  if (window.googlefc && window.googlefc.showRevocationMessage) window.googlefc.showRevocationMessage();
+}
 function fillAds() {
   const { client, slots } = state.config.ads;
-  const consent = readConsent();
-  if (client && !consent && !state.config.adFree) $('#consent').hidden = false;
+  const on = Boolean(client) && !state.config.adFree;
+  if (on) askConsent(client);
   // Google's Auto ads: with consent, loading the script lets Google place adverts itself
   // (switched on in the AdSense dashboard), even before any ad units are made.
-  if (client && consent === 'yes' && !state.config.adFree) loadAdScript(client);
+  if (on && adConsent) loadAdScript(client);
   for (const el of document.querySelectorAll('.ad:not([data-filled])')) {
     el.dataset.filled = '1';
-    // No advert account set up yet, or an ad-free plan: no empty boxes either.
-    if (!client || state.config.adFree) { el.hidden = true; continue; }
     const slot = slots[el.dataset.slot];
-    if (!slot || consent !== 'yes') { el.hidden = true; continue; }
-    loadAdScript(client);
+    // No advert account, an ad-free plan, no advert unit or no consent: no empty boxes either.
+    if (!on || !adConsent || !slot) { el.hidden = true; continue; }
     el.classList.add('live');
     el.innerHTML = `<ins class="adsbygoogle" style="display:block" data-ad-client="${esc(client)}" data-ad-slot="${esc(slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
     (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -2053,8 +2085,7 @@ document.addEventListener('click', (e) => {
   if (t.id === 'shareResults') return share({ title: `Prices for ${state.query}`, text: `Lowest prices for "${state.query}" at trusted UK shops:`, url: `${location.origin}/?q=${encodeURIComponent(state.query)}&src=share` });
   if (t.id === 'shareSite') return share({ title: state.config.siteName, text: 'Find which trusted UK shop sells any gift for the least. Free to search:', url: location.origin });
   if (t.id === 'toTop') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('#q').focus({ preventScroll: true }); return; }
-  if (t.id === 'consentYes') return setConsent('yes');
-  if (t.id === 'consentNo') return setConsent('no');
+  if (t.id === 'adChoices') return changeAdChoices();
   if (t.id === 'clearRecent') { try { localStorage.removeItem(RECENT_KEY); } catch {} renderRecent(); return loadPopular(); }
   if ('jumpFilters' in t.dataset) {
     const sec = document.querySelector('.filters');
