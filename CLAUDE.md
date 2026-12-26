@@ -19,12 +19,14 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 
 ## How it works
 - Node 20, no framework. `server.mjs` has the routes, `lib/` the logic, `public/` the site.
-- `public/app.js` is the main browser code (ES module, avoids `?.`, `??`, `||=`, `??=`). `nav.js`, `extras.js`, `auth.js`, `theme.js`, `seasons.js`, `gifts.js` and `share.js` are ES5 for old Chromebooks.
+- `public/app.js` is the main browser code (ES module, avoids `?.`, `??`, `||=`, `??=`). `nav.js`, `extras.js`, `auth.js`, `theme.js`, `seasons.js`, `gifts.js`, `share.js` and `feel.js` are ES5 for old Chromebooks.
 - Search is `lib/ai-search.mjs` (Claude web search), then `verify.mjs`, then `paywall.mjs`. Levels and credits are in `levels.mjs` and `credits.mjs`. Plans: Lite £2.99 (30 credits, 15 Standard searches), Plus £4.99 (120 credits, 60 Standard searches) and Pro. The site shows plans in searches, not credits. Pro (£9.99) has unlimited searches at every level, the owner's choice on 26 December 2026 after being told a heavy user could cost more than they pay; `PRO_UNLIMITED=0` in Render goes back to 200 credits. Standard is labelled "Recommended" and Ultimate "Best search".
 - Speed: the planner looks a product up on the web only when it is unsure or the search is vague (`PLAN_RESEARCH=auto`), Quick and Standard run all their lookups together, and the bargain hunt runs while prices are checked. Shops' pages start loading as soon as each shop is found (`warm` in `aiSearch`). Keep new steps side by side, not one after another.
 - Vague searches ("iphone"): `GET /api/options` returns choices and the page shows buttons (which one, storage, colour) before any credit is used. The search then reuses the same plan. See `startSearch` in `app.js` and `planSearch` in `ai-search.mjs`.
 - Looks: `data-look` on `<html>` (set by `theme.js`), rules at the end of `styles.css`. "calm" (slate blue, sage, white) is the standard one: the owner wants calm colours that go together, and found black and white too plain. Shoppers pick another under Customise (`seasons.js`), which the owner says must always stay, on phones too. "gold" is a one-off 99p payment (kind `look`, `LOOK_PENCE`), kept in the signed cookie and on the account. It comes in four shades (`data-shade`: midnight, emerald, burgundy, onyx) with shining bars, a gold logo and gold dust. No made-up "was" price on it. It has only been bought in test mode.
 - The front page's feature is the row of steps under the search (`.steps-art`), Shrewd's logo drawn large. Search depth is folded into one small button (`#levelBtn`).
+- Touch: `feel.js` has the small buzzes (`ShrewdFeel.buzz`, switch under Customise), springy buttons and coins; the bars are at the end of `app.js`, and the snow or gold dust that moves away from a finger is in `seasons.js`. The owner loves these.
+- If no shop shows a price, one more look is made (`RESCUE_SEARCHES`), and if there is still none the credits go back (3 a day each).
 - Photo search: `lib/photo.mjs`, `POST /api/photo` (one picture, or two of the same thing). Never show a list to choose from: if the photo is clear it goes straight to prices, otherwise it asks for one close-up of the label, then searches its best guess. Photos are never saved.
 - Shrewd Bot: `lib/bot-chat.mjs`. It answers support questions first, then offers the `CONTACT_EMAIL` address.
 - Partner shops: `lib/affiliate.mjs`, `awin.mjs`, `partner-tips.mjs`. Payments: Stripe, `payments.mjs`.
@@ -32,7 +34,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 
 ## Testing and publishing
 - More than one Claude account works on this. Get the latest `main` and read its recent changes before starting.
-- `node test/search-offline.mjs` must pass (65 tests when this was written).
+- `node test/search-offline.mjs` must pass (66 tests when this was written).
 - To look at it: `PORT=4123 node server.mjs`, then check iPhone, flip phone (260px), iPad and computer sizes for sideways overflow.
 - Render service "shrewd-uk" publishes whatever is on `main`, usually within a few minutes. It is on the free plan, so it can sleep and be slow to wake.
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.
