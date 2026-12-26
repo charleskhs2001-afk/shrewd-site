@@ -21,7 +21,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - Node 20, no framework. `server.mjs` has the routes, `lib/` the logic, `public/` the site.
 - `public/app.js` is the main browser code (ES module, avoids `?.`, `??`, `||=`, `??=`). `nav.js`, `extras.js`, `auth.js`, `theme.js`, `seasons.js`, `gifts.js` and `share.js` are ES5 for old Chromebooks.
 - Search is `lib/ai-search.mjs` (Claude web search), then `verify.mjs`, then `paywall.mjs`. Levels and credits are in `levels.mjs` and `credits.mjs`.
-- Speed: the planner looks a product up on the web only when it is unsure or the search is vague (`PLAN_RESEARCH=auto`), Quick and Standard run all their lookups together, and the bargain hunt runs while prices are checked. Keep new steps side by side, not one after another.
+- Speed: the planner looks a product up on the web only when it is unsure or the search is vague (`PLAN_RESEARCH=auto`), Quick and Standard run all their lookups together, and the bargain hunt runs while prices are checked. Shops' pages start loading as soon as each shop is found (`warm` in `aiSearch`). Keep new steps side by side, not one after another.
 - Vague searches ("iphone"): `GET /api/options` returns choices and the page shows buttons (which one, storage, colour) before any credit is used. The search then reuses the same plan. See `startSearch` in `app.js` and `planSearch` in `ai-search.mjs`.
 - Looks: `data-look` on `<html>` (set by `theme.js`), rules at the end of `styles.css`. "calm" (slate blue, sage, white) is the standard one: the owner wants calm colours that go together, and found black and white too plain. Shoppers pick another under Customise (`seasons.js`), which the owner says must always stay, on phones too. "gold" is a one-off 99p payment (kind `look`, `LOOK_PENCE`), kept in the signed cookie and on the account. It has only been bought in test mode.
 - The front page's feature is the row of steps under the search (`.steps-art`), Shrewd's logo drawn large. Search depth is folded into one small button (`#levelBtn`).
@@ -32,7 +32,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 
 ## Testing and publishing
 - More than one Claude account works on this. Get the latest `main` and read its recent changes before starting.
-- `node test/search-offline.mjs` must pass (64 tests when this was written).
+- `node test/search-offline.mjs` must pass (65 tests when this was written).
 - To look at it: `PORT=4123 node server.mjs`, then check iPhone, flip phone (260px), iPad and computer sizes for sideways overflow.
 - Render service "shrewd-uk" publishes whatever is on `main`, usually within a few minutes. It is on the free plan, so it can sleep and be slow to wake.
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.

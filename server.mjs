@@ -319,7 +319,8 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           // Prices are checked twice when extra shops turn up: each page is only visited once.
           const pages = new Map();
           const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
+          const warm = (r) => { for (const g of r.groups) for (const o of g.offers) fetchOnce(o.url).catch(() => {}); };
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });

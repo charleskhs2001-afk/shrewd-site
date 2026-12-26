@@ -18,7 +18,7 @@ let landingSrc = (() => { try { const v = new URLSearchParams(location.search).g
 const countryParam = () => (chosenCountry() ? `&country=${encodeURIComponent(chosenCountry())}` : '');
 const abroadName = () => (state.config && state.config.market && !state.config.market.home ? state.config.market.name : '');
 const COUNTRIES = ['GB','IE','US','CA','AU','NZ','DE','FR','ES','IT','NL','BE','AT','CH','SE','NO','DK','FI','PL','PT','CZ','GR','IN','JP','KR','SG','HK','AE','SA','ZA','NG','KE','BR','MX','AR','CL','CO','MY','PH','TH','ID','TR','IL'];
-const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : gbp.format(n));
+const shortMoney = (n) => (Number.isInteger(n) ? `£${n}` : n > 0 && n < 1 ? `${Math.round(n * 100)}p` : gbp.format(n));
 const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // query: what is being shown now. base: the search the shopper started from, before any
@@ -1167,7 +1167,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
       data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
       if (!data.pending || state.query !== q) break;
       if (data.stage) showStage(data.stage);
-      await new Promise((r) => setTimeout(r, 400)); // each request already waits a few seconds
+      await new Promise((r) => setTimeout(r, 150)); // each request already waits a few seconds
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');
     if (state.query !== q) return; // a newer search has taken over

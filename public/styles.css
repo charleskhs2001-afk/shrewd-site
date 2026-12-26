@@ -1550,3 +1550,51 @@ html:root:not([data-look="classic"]) .plan-featured { background: var(--panel); 
 .cz-buy p { margin: 0 0 10px; font-size: 14px; color: var(--fg-2); }
 .cz-buy .btn { width: 100%; }
 @media (max-width: 640px) { .home .hero { padding-top: 7vh; } .home .hero h1 { font-size: clamp(28px, 9vw, 40px); } }
+
+/* ---------- Finishing touches ---------- */
+/* Snow and other seasonal effects fall behind the words, never over them. (The barcode
+   scanner is left out: it must sit above the whole page.) */
+.home .hero > :not(.scanner):not(h1), #results { position: relative; z-index: 1; }
+body:not(.searched) .home .hero > h1 { position: relative; z-index: 1; }
+.home .hero > .search { z-index: 2; }
+
+/* After a search the results come straight after the search box: home page extras step aside. */
+.searched .home .recent, .searched .home .view-more { display: none; }
+html:not(.is-app) .searched .home .add-home { display: none !important; }
+.searched .home .hero { padding-bottom: 8px; }
+.searched .results-head { margin-top: 32px; }
+
+/* Levels that need an account stay readable. */
+.level-pill[aria-disabled="true"] { opacity: 0.75; }
+
+/* "About these prices": the same arrow as everywhere else, not the browser's triangle. */
+.res-info summary, .foot-info summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; }
+.res-info summary::-webkit-details-marker, .foot-info summary::-webkit-details-marker { display: none; }
+.res-info summary::after, .foot-info summary::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.res-info[open] summary::after, .foot-info[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.res-info summary:hover, .foot-info summary:hover { color: var(--fg); }
+
+/* "Back to the top" and the helper no longer share a corner. */
+.to-top { bottom: calc(86px + env(safe-area-inset-bottom)); }
+
+@media (max-width: 640px) {
+  /* Shop rows line up along the top, so names, photos and prices read straight across. */
+  .shop { align-items: start; }
+  .shop .rank-no { line-height: 48px; }
+  .shop-price { padding-top: 2px; }
+  /* With results, the helper sits above Customise on the left, clear of the prices. */
+  .searched .bot-fab { right: auto; left: 14px; bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .searched .to-top { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .searched main.wrap { padding-bottom: 72px; }
+}
+@media (max-width: 340px) {
+  /* Flip phones: the price goes under the shop's name, so nothing overlaps. */
+  .shop { grid-template-columns: 14px 40px minmax(0, 1fr); gap: 8px 10px; padding: 14px 12px; }
+  .shop .photo { width: 40px; height: 40px; }
+  .shop .rank-no { line-height: 40px; }
+  .shop-price { grid-column: 3; padding-top: 0; text-align: left; }
+}
+@media (max-width: 340px) {
+  .searched .bot-fab { left: auto; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .searched .to-top { right: 13px; bottom: calc(70px + env(safe-area-inset-bottom)); }
+}
