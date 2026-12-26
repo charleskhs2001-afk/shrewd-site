@@ -702,33 +702,39 @@ function specificHtml(data) {
   const chips = (data.suggestions || []).filter((s) => s !== picked)
     .map((s) => `<li><button type="button" class="chip chip-strong" data-search="${esc(s)}" data-keep-base>${esc(s)}</button></li>`)
     .join('');
+  if (!chips) return '';
   return `
     <section class="specific" aria-labelledby="specificTitle">
-      <h3 id="specificTitle">Make your search more specific</h3>
-      <p>“${esc(data.query)}” covers lots of different products, so prices are hard to compare like for like.${picked ? ` We compared the most popular one, <strong>${esc(picked)}</strong>.` : ''} ${chips ? (picked ? 'Want a different one? Tap it:' : 'Tap one to search for it:') : 'Add a model, size or brand below.'}</p>
-      ${chips ? `<ul class="chips">${chips}</ul>` : ''}
+      <h3 id="specificTitle">${picked ? 'Want a different one?' : 'Which one?'}</h3>
+      ${picked ? `<p>These are prices for <strong>${esc(picked)}</strong>.</p>` : ''}
+      <ul class="chips">${chips}</ul>
     </section>`;
 }
 
 function refineHtml(data) {
-  const chips = (data.refinements || [])
-    .map((r) => `<li><button type="button" class="chip" data-refine="${esc(r.label)}">${esc(r.label)}</button></li>`)
-    .join('');
+  const chip = (label) => `<li><button type="button" class="chip" data-refine="${esc(label)}">${esc(label)}</button></li>`;
+  const asked = data.query.toLowerCase();
+  // Real choices for this product (storage, size, colour), less any already searched for.
+  const choices = (data.choices || []).filter((c) => !c.options.some((o) => asked.includes(o.toLowerCase())))
+    .map((c) => `<div class="choice"><h4>${esc(c.ask)}</h4><ul class="chips">${c.options.map(chip).join('')}</ul></div>`).join('');
+  const found = (data.refinements || []).map((r) => chip(r.label)).join('');
+  const chips = choices + (found ? `<ul class="chips">${found}</ul>` : '');
   const narrowed = state.base && state.base.toLowerCase() !== data.query.toLowerCase();
   return `
     <section class="refine" aria-labelledby="refineTitle">
       <div class="refine-top">
-        <h3 id="refineTitle">Not quite what you meant?</h3>
-        <p class="muted">${chips ? 'Narrow it down with a type, brand or size we found, or add your own details.' : 'Add details such as brand, size, colour, team or model number.'}</p>
+        <h3 id="refineTitle">${chips ? 'Narrow it down' : 'Not right?'}</h3>
       </div>
       ${narrowed ? `<p class="narrowed">Narrowed from “${esc(state.base)}”. <button type="button" class="text-link" data-search="${esc(state.base)}" data-keep-base>Go back</button></p>` : ''}
-      ${chips ? `<ul class="chips">${chips}</ul>` : ''}
+      ${chips}
       <div class="refine-row">
-        <form id="refineForm" class="refine-form" autocomplete="off">
-          <label class="sr" for="refineInput">Add details to your search</label>
-          <input id="refineInput" type="text" maxlength="60" placeholder="Add details, e.g. Topps, 2025, 50ml, black">
-          <button type="submit" class="btn">Search again</button>
-        </form>
+        <details class="refine-more"><summary>Something else</summary>
+          <form id="refineForm" class="refine-form" autocomplete="off">
+            <label class="sr" for="refineInput">Add details to your search</label>
+            <input id="refineInput" type="text" maxlength="60" placeholder="Brand, size or colour">
+            <button type="submit" class="btn">Search</button>
+          </form>
+        </details>
         <div class="controls">
           <label>Order by
             <select id="sortSelect">
@@ -1070,9 +1076,73 @@ function setSearchBusy(busy) {
   mini.textContent = busy ? 'Searching' : 'Search';
 }
 
+// ---------- vague searches: tap to choose, before any credit is used ----------
+let picking = 0; // a newer search or choice cancels an older one
+async function startSearch(raw) {
+  const q = raw.trim().replace(/\s+/g, ' ');
+  if (q.length < 2) return;
+  const run = ++picking;
+  state.base = ''; state.origin = null; state.query = q;
+  $('#q').value = q;
+  $('#miniQ').value = q;
+  document.body.classList.add('searched');
+  showSearching(q);
+  setSearchBusy(true);
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let o = null;
+  try {
+    for (let i = 0; i < 4; i++) {
+      o = await api(`/api/options?q=${encodeURIComponent(q)}${countryParam()}`);
+      if (!o.pending || run !== picking) break;
+    }
+  } catch (err) { o = null; } // the search itself still works
+  if (run !== picking) return;
+  if (!o || !o.ask) return search(q);
+  stopSearchingTimers();
+  setSearchBusy(false);
+  $('#results').removeAttribute('aria-busy');
+  state.pick = { q: q, name: '', extra: [], step: 0, options: o.options, choices: o.choices || [] };
+  renderPick();
+}
+function renderPick() {
+  const p = state.pick;
+  const c = p.step ? p.choices[p.step - 1] : null;
+  const list = c ? c.options : p.options;
+  $('#results').innerHTML = `<div class="searching pick">
+      <p class="searching-label">${esc(c ? [p.name].concat(p.extra).join(' ') : p.q)}</p>
+      <h2 tabindex="-1">${c ? `${esc(c.ask)}?` : 'Which one?'}</h2>
+      <div class="pick-grid">${list.map((x) => `<button type="button" class="btn btn-ghost" data-pick="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="btn" data-pick="">${c ? 'Any' : 'Not sure'}</button></div>
+      ${p.step ? '<button type="button" class="text-link" data-pick-back>Back</button>' : ''}
+    </div>`;
+  $('#results h2').focus({ preventScroll: true });
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function takePick(v) {
+  const p = state.pick;
+  if (!p) return;
+  if (!p.step) {
+    if (!v) { state.base = p.q; return search(p.q, { keepBase: true }); } // compares the most popular one
+    p.name = v;
+  } else p.extra[p.step - 1] = v;
+  // Skip a question the choice has already answered ("iPhone 16 128GB").
+  const said = () => [p.name].concat(p.extra).join(' ').toLowerCase();
+  do { p.step++; } while (p.step <= p.choices.length && p.choices[p.step - 1].options.some((o) => said().includes(o.toLowerCase())));
+  if (p.step <= p.choices.length) return renderPick();
+  state.base = p.q;
+  search([p.name].concat(p.extra).filter(Boolean).join(' '), { keepBase: true });
+}
+function pickBack() {
+  const p = state.pick;
+  if (!p || !p.step) return;
+  p.step = 0; p.name = ''; p.extra = [];
+  renderPick();
+}
+
 async function search(query, { push = true, keepBase = false, origin = null } = {}) {
   const q = query.trim().replace(/\s+/g, ' ');
   if (q.length < 2) return;
+  picking++;
+  state.pick = null;
   state.origin = origin;
   if (!keepBase || !state.base) state.base = q;
   state.query = q;
@@ -1097,7 +1167,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
       data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
       if (!data.pending || state.query !== q) break;
       if (data.stage) showStage(data.stage);
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 400)); // each request already waits a few seconds
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');
     if (state.query !== q) return; // a newer search has taken over
@@ -1215,7 +1285,7 @@ async function searchPhoto(file) {
     photoNames = r.names || [];
     if (!photoNames.length) return photoPanel('We could not tell what that is', '<p>Get closer, with the label showing.</p>' + again);
     if (r.sure) return pickPhoto(photoNames[0]);
-    photoPanel('Which one is it?', photoChoices(photoNames) + '<p><button type="button" class="text-link" data-photo-again>Take another photo</button></p>');
+    photoPanel('Which one?', photoChoices(photoNames) + '<p><button type="button" class="text-link" data-photo-again>Take another photo</button></p>');
   } catch (err) {
     if (run !== photoRun || state.query) return;
     photoPanel(err && err.message ? err.message : 'We could not check that photo. Please try again.', again);
@@ -1818,12 +1888,12 @@ function creditsLeft() {
 }
 function levelGuideHtml(c) {
   const n = c.levels.length;
-  return `<p class="lg-intro">Each level looks harder than the one before. Harder searches find more shops and check prices more carefully, but use more credits. Every level shows every price it finds.</p>
+  return `<p class="lg-intro">Deeper searches check more shops and use more credits.</p>
     <ol class="lg-list">${c.levels.map((l, i) => `<li>
       <div class="lg-head"><strong>${esc(l.label)}</strong><span class="lg-bar" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</span><span class="lg-cost">${l.credits} credit${l.credits === 1 ? '' : 's'}</span></div>
       <p>${esc(l.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[l.name] || '').replace(/\.$/, '').toLowerCase())}.</span></p>
     </li>`).join('')}</ol>
-    <p class="lg-intro">Not sure? Use Standard. If it finds only a few shops, search again on Wide or Deep.</p>`;
+    <p class="lg-intro">Not sure? Pick Standard.</p>`;
 }
 
 function renderLevels() {
@@ -1932,9 +2002,11 @@ document.addEventListener('click', (e) => {
     if (open && state.config && state.config.levels) g.innerHTML = levelGuideHtml(state.config);
     g.hidden = !open;
     t.setAttribute('aria-expanded', String(open));
-    t.textContent = open ? 'Hide help' : 'Help me pick';
+    t.textContent = open ? 'Hide' : 'Help';
     return;
   }
+  if ('pick' in t.dataset) return takePick(t.dataset.pick);
+  if ('pickBack' in t.dataset) return pickBack();
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.filter) {
     const k = t.dataset.filter;
@@ -2001,6 +2073,8 @@ document.addEventListener('click', (e) => {
   }
   if (t.dataset.search) {
     if ('closeList' in t.dataset) closeList();
+    // "Go back" to a vague search shows its choices again.
+    if ('keepBase' in t.dataset && t.dataset.search === state.base) return startSearch(t.dataset.search);
     return search(t.dataset.search, { keepBase: 'keepBase' in t.dataset && t.dataset.search !== state.base ? true : false });
   }
   if (t.id === 'memberBtn' || t.id === 'memberBtnMobile') return state.config.subscriber ? manageMembership() : agreeThen('plus');
@@ -2012,14 +2086,14 @@ $('#searchForm').addEventListener('submit', (e) => {
   state.base = '';
   $('#q').blur(); // closes the phone keyboard so the results are in view
   if (looksLikeLink($('#q').value)) return searchLink($('#q').value);
-  search($('#q').value);
+  startSearch($('#q').value);
 });
 $('#miniForm').addEventListener('submit', (e) => {
   e.preventDefault();
   state.base = '';
   $('#miniQ').blur();
   if (looksLikeLink($('#miniQ').value)) return searchLink($('#miniQ').value);
-  search($('#miniQ').value);
+  startSearch($('#miniQ').value);
 });
 $('#pasteBtn').addEventListener('click', pasteLink);
 $('#scanBtn').addEventListener('click', openScanner);
