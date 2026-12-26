@@ -178,7 +178,7 @@
 
     <section class="block plans ph-fold" data-fold="plans" id="plans" aria-labelledby="plansTitle">
       <h2 id="plansTitle">Search free. Pay only when you want more.</h2>
-      <p class="muted">Every plan shows every price. On Free, the name of the very cheapest shop is usually locked. Paying unlocks it and gives you more searches. Pro has unlimited searches and no adverts.</p>
+      <p class="muted">Every plan shows every price. On Free, the name of the very cheapest shop is usually locked. Paying unlocks it and gives you more searches.</p>
       <div class="plan-grid">
         <article class="plan">
           <h3>Free</h3>
@@ -192,7 +192,7 @@
           </ul>
           <a class="btn btn-ghost plan-btn" href="/account.html#signup">Create a free account</a>
         </article>
-        <article class="plan">
+        <article class="plan" data-plan-card="lite">
           <h3>Lite</h3>
           <p class="plan-price"><span data-plan-price="lite">£2.99</span><small>a month</small></p>
           <p class="plan-for">For a few searches a month.</p>
@@ -203,9 +203,10 @@
             <li><span>Adverts shown</span></li>
             <li><span>Cancel at any time</span></li>
           </ul>
+          <p class="free-line" data-free-line hidden></p>
           <button type="button" class="btn plan-btn" data-buy="lite">Join Lite</button>
         </article>
-        <article class="plan">
+        <article class="plan" data-plan-card="plus" hidden>
           <h3>Plus</h3>
           <p class="plan-price"><span data-plan-price="plus">£4.99</span><small>a month</small></p>
           <p class="plan-for">For regular shoppers and gift lists.</p>
@@ -218,7 +219,7 @@
           </ul>
           <button type="button" class="btn plan-btn" data-buy="plus">Join Plus</button>
         </article>
-        <article class="plan plan-featured">
+        <article class="plan plan-featured" data-plan-card="pro" hidden>
           <p class="plan-tag">Best value</p>
           <h3>Pro</h3>
           <p class="plan-price"><span data-plan-price="pro">£9.99</span><small>a month</small></p>
@@ -236,7 +237,7 @@
 
       <div class="credits-explain">
         <h3>How credits work</h3>
-        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free 5 a month is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. Pro has no credits to count. Every level shows every price it finds. Monthly credits start again on the 1st.</p>
+        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free 5 a month is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. <span data-plan-only="pro" hidden>Pro has no credits to count.</span> Every level shows every price it finds. Monthly credits start again on the 1st.</p>
         <table class="level-table">
           <thead><tr><th>Search level</th><th>What it does</th><th>Best for</th><th>Credits</th></tr></thead>
           <tbody>
@@ -297,7 +298,7 @@
       <p class="foot-links"><span class="foot-more"><a href="/deals">This week's deals</a><a href="#gifts">Gift finder</a><a href="#how">How it works</a><a href="#why">Why Shrewd</a><a href="#plans">Pricing</a><a href="#faq">Questions</a></span><a href="/terms.html">Terms of use</a><a href="/privacy.html">Privacy and cookies</a><button type="button" class="text-link" data-open-help>Help and contact</button><button type="button" class="text-link" id="shareSite">Share this site</button><button type="button" class="text-link" data-theme-toggle>Light or dark mode</button></p>
       <details class="foot-info"><summary>About our prices and plans</summary>
       <p><span data-site-name>Shrewd</span> compares prices published by retailers and, where a shop allows it, checks them on the shop's own website. Prices and stock change quickly: always confirm the price, delivery cost and delivery date on the shop's site before you buy. We are not the seller and cannot guarantee stock or delivery.</p>
-      <p>Lite, Plus and Pro are billed monthly and can be cancelled at any time. Credit packs are one-off payments and never expire.</p>
+      <p>Membership is billed monthly and can be cancelled at any time. Credit packs are one-off payments and never expire.</p>
       </details>
       <a href="/owner.html" class="owner-door" aria-hidden="true" tabindex="-1"></a>
     </div>
