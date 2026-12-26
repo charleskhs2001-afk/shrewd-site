@@ -220,6 +220,12 @@
           var planName = { lite: 'Lite', plus: 'Plus', pro: 'Pro', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
           if (c.owner) { $('#leftBig').textContent = 'No credit limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = ''; }
           else if (a && a.unlimited) { $('#leftBig').textContent = 'Unlimited searches'; $('#planText').textContent = 'Pro: every search level, as often as you like.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (kept for you, and not used while you are on Pro).' : ''; }
+          else if (a && a.openLevels) {
+            $('#leftBig').textContent = 'Unlimited searches';
+            $('#leftBar').style.width = '100%';
+            $('#planText').textContent = planName + ': Quick and Standard searches, as often as you like. For deeper searches you have ' + a.monthlyLeft + ' of ' + a.perMonth + ' credits left this month.';
+            $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (never expire, used after your monthly credits).' : '';
+          }
           else if (a) {
             var per = a.perMonth || 1, n = a.monthlyLeft;
             if (typeof n !== 'number') n = a.leftThisMonth;
@@ -233,7 +239,7 @@
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
           $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? 'First month free, then ' + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? 'First month free, then ' + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited || plans[j].openLevels ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           $('#memText').textContent = c.subscriber
