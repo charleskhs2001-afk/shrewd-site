@@ -13,11 +13,12 @@
   function apply() {
     var ac = null;
     try { ac = localStorage.getItem('accent'); } catch (e) { ac = null; }
-    if (ac && ac !== 'default') root.setAttribute('data-accent', ac); else root.removeAttribute('data-accent');
     var look = trying;
     if (!look) { try { look = localStorage.getItem('look'); } catch (e) { look = null; } }
     if (!/^(calm|sage|lavender|blush|sand|classic|gold)$/.test(look || '')) look = 'calm';
     root.setAttribute('data-look', look);
+    // A colour belongs to its look ("sage-2"), so it only shows with that one.
+    if (/^(calm|sage|lavender|blush|sand|classic)-[1-3]$/.test(ac || '') && ac.indexOf(look + '-') === 0) root.setAttribute('data-accent', ac); else root.removeAttribute('data-accent');
     var shade = null;
     if (look === 'gold') { try { shade = localStorage.getItem('goldShade'); } catch (e) { shade = null; } shade = tryingShade || (SHADE[shade] ? shade : 'midnight'); }
     if (shade) root.setAttribute('data-shade', shade); else root.removeAttribute('data-shade');
