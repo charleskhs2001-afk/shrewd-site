@@ -509,6 +509,7 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   assert.deepEqual(splitCharge(2, 0, 2), { ok: true, monthly: 0, pack: 2 });
   const cat = buildCatalogue({});
   assert.deepEqual(cat.monthly, { visitor: 1, free: 5, plus: 80, pro: 200 });
+  assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
   assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
   const A = createAccounts(memoryStore());

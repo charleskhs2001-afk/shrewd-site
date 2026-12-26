@@ -818,7 +818,7 @@ function showNudges(data) {
     else if (a.unverified) cards.push(nudgeHtml(`${left} Confirm your email address to get ${c.freePerMonth || 5} credits a month. Check your email for a 6-digit code.`, '<a class="btn" href="/account.html">Enter my code</a>'));
     else if (paying && a.plan === 'free') cards.push(nudgeHtml(`${left} ${pack ? `Get ${pack.credits} credits for ${shortMoney(pack.price)}` : 'Buy a credit pack'}${plus ? `, or join Plus for ${plus.credits} credits a month` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${plus ? '<button type="button" class="btn btn-ghost" data-buy="plus">Join Plus</button>' : ''}`));
-    else if (paying && a.plan === 'plus') cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${pro.credits} credits a month` : ''}.`,
+    else if (paying && a.plan === 'plus') cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${planSearches(pro)}${pro.unlimited ? '' : ' a month'}` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${pro ? '<a class="btn btn-ghost" href="/account.html#membership">About Pro</a>' : ''}`));
     else if (paying && a.plan === 'pro' && pack) cards.push(nudgeHtml(`${left} Top up with a credit pack. Monthly credits start again on the 1st.`,
       `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>`));
@@ -831,7 +831,7 @@ function upgradeButtons(c, b) {
   const packs = (b && b.packs) || c.packs || [];
   const mine = c.plan;
   const planBtns = plans.filter((p) => p.id !== mine && !(mine === 'pro' && p.id === 'plus'))
-    .map((p) => `<button type="button" class="btn btn-light" data-buy="${esc(p.id)}">${esc(p.name)}: ${p.credits} credits, ${esc(shortMoney(p.price))} a month</button>`).join('');
+    .map((p) => `<button type="button" class="btn btn-light" data-buy="${esc(p.id)}">${esc(p.name)}: ${planSearches(p)}, ${esc(shortMoney(p.price))} a month</button>`).join('');
   const packBtns = packs.map((p) => `<button type="button" class="btn btn-ghost-light" data-buy="${esc(p.id)}">${p.credits} credits for ${esc(shortMoney(p.price))}</button>`).join('');
   return `<div class="problem-upgrade">${c.subscriber ? '' : planBtns}${packBtns}</div>`;
 }
@@ -1384,6 +1384,7 @@ async function searchBarcode(code) {
 }
 
 // ---------- payments ----------
+const planSearches = (p) => (p.unlimited ? 'unlimited searches' : p.credits + ' credits');
 const moneyShort = (n) => (n < 1 ? Math.round(n * 100) + 'p' : shortMoney(n));
 // Before a real payment, the shopper agrees to the terms and to seeing the deal straight
 // away, which the law requires before the 14-day right to cancel can end.
@@ -1414,7 +1415,7 @@ function agreeThen(kind, offerId) {
     const name = plan ? plan.name : 'Membership';
     title = 'Join ' + name;
     price = (plan ? shortMoney(plan.price) : '') + ' a month';
-    points = [(plan ? plan.credits + ' credits a month, ' : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
+    points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : plan.credits + ' credits a month, ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
       'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
     tick = 'Start my plan straight away.';
   }
@@ -1875,6 +1876,7 @@ function renderAllowance(a) {
   if (state.config && window.ShrewdAuth) window.ShrewdAuth.renderChip(state.config);
   renderLevels();
   if (!a) { el.hidden = true; return; }
+  if (a.unlimited) { el.textContent = 'Pro: unlimited searches'; el.hidden = false; return; }
   const n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
   let text = `${n} credit${n === 1 ? '' : 's'} left`;
   if (a.packCredits) text += ` (${a.monthlyLeft} this month, ${a.packCredits} bought)`;
@@ -1909,22 +1911,24 @@ function currentLevel() {
 // Plain-English guidance for each level, shown under the buttons and in "Which one?".
 const LEVEL_BEST = {
   quick: 'A quick price check on something common.',
-  standard: 'Most things. Our recommendation.',
+  standard: 'Recommended. A good search for the price.',
   wide: 'Things sold at specialist shops, such as sports kit, hobby or beauty.',
   deep: 'Pricier buys where the exact model matters, such as TVs or laptops.',
-  ultimate: 'Big purchases where you want the most shops checked.',
+  ultimate: 'Our best search. It checks the most shops, so it takes longer.',
 };
+// Small labels on two of the levels, to make choosing easy.
+const LEVEL_TAG = { standard: 'Recommended', ultimate: 'Best search' };
 function creditsLeft() {
   const a = state.config && state.config.allowance;
-  if (!a) return null;
+  if (!a || a.unlimited) return null;
   return typeof a.left === 'number' ? a.left : a.leftThisMonth;
 }
 function levelGuideHtml(c) {
   const n = c.levels.length;
   return `<p class="lg-intro">Deeper searches check more shops and use more credits.</p>
     <ol class="lg-list">${c.levels.map((l, i) => `<li>
-      <div class="lg-head"><strong>${esc(l.label)}</strong><span class="lg-bar" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</span><span class="lg-cost">${l.credits} credit${l.credits === 1 ? '' : 's'}</span></div>
-      <p>${esc(l.description)} <span class="lg-best">Best for: ${esc((LEVEL_BEST[l.name] || '').replace(/\.$/, '').toLowerCase())}.</span></p>
+      <div class="lg-head"><strong>${esc(l.label)}</strong>${LEVEL_TAG[l.name] ? `<span class="lv-tag">${LEVEL_TAG[l.name]}</span>` : ''}<span class="lg-bar" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</span><span class="lg-cost">${l.credits} credit${l.credits === 1 ? '' : 's'}</span></div>
+      <p>${esc(l.description)} <span class="lg-best">${esc(LEVEL_BEST[l.name] || '')}</span></p>
     </li>`).join('')}</ol>
     <p class="lg-intro">Not sure? Pick Standard.</p>`;
 }
@@ -1936,7 +1940,7 @@ function renderLevels() {
   const on = currentLevel();
   box.innerHTML = c.levels.map((l) => {
     const ok = levelAllowed(l.name);
-    return `<button type="button" class="level-pill${l.name === on ? ' is-on' : ''}" role="radio" aria-checked="${l.name === on}" data-level="${esc(l.name)}"${ok ? '' : ' aria-disabled="true"'} title="${esc(l.description)}">${esc(l.label)} <small>${l.credits} credit${l.credits === 1 ? '' : 's'}</small></button>`;
+    return `<button type="button" class="level-pill${l.name === on ? ' is-on' : ''}" role="radio" aria-checked="${l.name === on}" data-level="${esc(l.name)}"${ok ? '' : ' aria-disabled="true"'} title="${esc(l.description)}">${LEVEL_TAG[l.name] ? `<span class="lv-tag">${LEVEL_TAG[l.name]}</span>` : ''}${esc(l.label)} <small>${l.credits} credit${l.credits === 1 ? '' : 's'}</small></button>`;
   }).join('');
   box.hidden = false;
   const btn = $('#levelBtn');
@@ -2217,7 +2221,7 @@ window.addEventListener('popstate', () => {
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
   else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
-  else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and your monthly credits are ready.`);
+  else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and ${paid === 'pro' && state.config.allowance && state.config.allowance.unlimited ? 'you can search as much as you like' : 'your monthly credits are ready'}.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
   if (paid) {

@@ -63,9 +63,9 @@
           <p id="planText" class="muted"></p>
           <p id="packText"></p>
           <div class="acct-row"><a class="btn" href="/">Start a search</a></div>
-          <h3 class="acct-sub">Buy credits</h3>
+          <div id="packBox"><h3 class="acct-sub">Buy credits</h3>
           <p class="account-note">Credit packs never expire and are used after your monthly credits run out. Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15 credits a search.</p>
-          <div class="pack-row" id="packBtns"></div>
+          <div class="pack-row" id="packBtns"></div></div>
           <p class="acct-msg" id="buyMsg" role="status"></p>
         </section>
 
@@ -219,6 +219,7 @@
           var a = c.allowance;
           var planName = { plus: 'Plus', pro: 'Pro', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
           if (c.owner) { $('#leftBig').textContent = 'No credit limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = ''; }
+          else if (a && a.unlimited) { $('#leftBig').textContent = 'Unlimited searches'; $('#planText').textContent = 'Pro: every search level, as often as you like.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (kept for you, and not used while you are on Pro).' : ''; }
           else if (a) {
             var per = a.perMonth || 1, n = a.monthlyLeft;
             if (typeof n !== 'number') n = a.leftThisMonth;
@@ -231,13 +232,14 @@
           var packs = c.packs || [], plans = c.plans || [], ph = '', pl = '';
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + plans[j].credits + ' credits, ' + pounds(plans[j].price) + ' a month</button> ';
+          $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : plans[j].credits + ' credits') + ', ' + pounds(plans[j].price) + ' a month</button> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           var plus = plans[0] || { credits: 80, price: 4.99 }, pro = plans[1] || { credits: 200, price: 9.99 };
           $('#memText').textContent = c.subscriber
             ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are on ' + planName + ': every cheapest shop is unlocked. To change plan, cancel here first, then join the other plan.')
-            : 'Plus (' + plus.credits + ' credits, ' + pounds(plus.price) + ' a month) and Pro (' + pro.credits + ' credits, ' + pounds(pro.price) + ' a month) unlock every cheapest shop. Cancel at any time.';
+            : 'Plus (' + plus.credits + ' credits, ' + pounds(plus.price) + ' a month) and Pro (' + (pro.unlimited ? 'unlimited searches' : pro.credits + ' credits') + ', ' + pounds(pro.price) + ' a month) unlock every cheapest shop. Cancel at any time.';
           $('#manageBtn').hidden = !canManage;
           loadWatch();
           loadInvite();
