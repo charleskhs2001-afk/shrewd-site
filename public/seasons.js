@@ -77,16 +77,18 @@
   // ---------- falling (or rising) things ----------
   var canvas = null, ctx = null, parts = [], raf = 0, sweep = 0, fx = null;
   function dark() { return root.getAttribute('data-theme') === 'dark'; }
+  function gold() { return root.getAttribute('data-look') === 'gold'; }
   function size() { if (!canvas) return; var r = window.devicePixelRatio || 1; canvas.width = innerWidth * r; canvas.height = innerHeight * r; ctx.setTransform(r, 0, 0, r, 0, 0); }
   function make(top) {
     var up = fx === 'sparks';
     return { x: Math.random() * innerWidth, y: top ? (up ? innerHeight + 10 : -12) : Math.random() * innerHeight,
-      r: fx === 'snow' ? 1 + Math.random() * 2.4 : 4 + Math.random() * 5, v: (up ? -1 : 1) * (0.35 + Math.random() * 0.8), w: Math.random() * 6.28,
+      r: fx === 'dust' ? 0.6 + Math.random() * 1.5 : fx === 'snow' ? 1 + Math.random() * 2.4 : 4 + Math.random() * 5, v: (up ? -1 : 1) * (fx === 'dust' ? 0.12 + Math.random() * 0.3 : 0.35 + Math.random() * 0.8), w: Math.random() * 6.28,
       rot: Math.random() * 6.28, a: 0.35 + Math.random() * 0.5, hue: Math.random() };
   }
   function draw(p) {
     ctx.save(); ctx.translate(p.x, p.y); ctx.globalAlpha = p.a;
-    if (fx === 'snow') { ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); ctx.fillStyle = dark() ? '#fff' : 'rgba(120,150,190,0.8)'; ctx.fill(); }
+    if (fx === 'dust') { ctx.globalAlpha = p.a * (0.55 + 0.45 * Math.sin(p.w * 3)); ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); ctx.fillStyle = p.hue > 0.5 ? '#F1DDAE' : '#CFA960'; ctx.fill(); }
+    else if (fx === 'snow') { ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); ctx.fillStyle = gold() ? '#E9CF97' : dark() ? '#fff' : 'rgba(120,150,190,0.8)'; ctx.fill(); }
     else if (fx === 'hearts') { ctx.rotate(Math.sin(p.w) * 0.3); ctx.fillStyle = p.hue > 0.5 ? '#F472B6' : '#E11D48'; ctx.font = (p.r * 2.4) + 'px sans-serif'; ctx.fillText('♥', -p.r, p.r); }
     else if (fx === 'petals') { ctx.rotate(p.rot); ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, 6.283); ctx.fillStyle = ['#F9A8D4', '#C4B5FD', '#FDE68A', '#A7F3D0'][Math.floor(p.hue * 4)]; ctx.fill(); }
     else if (fx === 'leaves') { ctx.rotate(p.rot); ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.45, 0, 0, 6.283); ctx.fillStyle = ['#EA580C', '#B45309', '#DC2626', '#F59E0B'][Math.floor(p.hue * 4)]; ctx.fill(); }
@@ -141,8 +143,9 @@
   }
 
   function applyHoliday(animate) {
-    var on = current && holOn(current);
-    if (on) { startFx(current.fx); showHat(current.hat || null); }
+    var on = current && holOn(current), dust = !on && gold() && get('goldDust') !== 'off';
+    if (dust) { startFx('dust'); showHat(null); }
+    else if (on) { startFx(current.fx); showHat(current.hat || null); }
     else { if (animate) stopFx(); showHat(null); }
   }
 
@@ -153,6 +156,7 @@
     ['blush', 'Blush', '#F7ECEE', '#8A5061', '#436E59'], ['sand', 'Sand', '#F3EEE4', '#6F5B3C', '#436E59'], ['classic', 'Classic', '#FFFFFF', '#0A0A0B', '#05673F'],
     ['gold', 'Gold', '#0A0F1C', '#8A7444', '#E3C789']
   ];
+  var SHADES = [['midnight', 'Midnight', '#16203A'], ['emerald', 'Emerald', '#0C3A26'], ['burgundy', 'Burgundy', '#4A1226'], ['onyx', 'Onyx', '#1B1916']]; // behind Gold
   var trying = null; // the paid look, being tried on
   function ownGold() { return get('goldLook') === '1'; }
   function goldPrice() { var p = window.ShrewdLook && window.ShrewdLook.price; return typeof p === 'number' && p >= 1 ? '£' + p.toFixed(2) : Math.round((p || 0.99) * 100) + 'p'; }
@@ -176,10 +180,20 @@
     var acc = get('accent') || 'default', mode = window.ShrewdTheme && window.ShrewdTheme.chosen ? window.ShrewdTheme.chosen() || 'auto' : 'auto';
     var now = trying || (window.ShrewdTheme && window.ShrewdTheme.look ? window.ShrewdTheme.look() : 'calm'), lk = '';
     LOOKS.forEach(function (l) {
-      if (l[0] === 'gold' && window.ShrewdLook && window.ShrewdLook.off && !ownGold()) return; // payments not connected
-      lk += '<button type="button" class="cz-look" role="radio" data-look-pick="' + l[0] + '" aria-checked="' + (now === l[0]) + '"><span class="cz-pic" style="background:' + l[2] + '" aria-hidden="true"><i style="background:' + l[3] + ';opacity:.45"></i><i style="background:' + l[3] + '"></i><i style="background:' + l[4] + '"></i></span>' + l[1] + (l[0] === 'gold' && !ownGold() ? '<span class="cz-cost">' + goldPrice() + '</span>' : '') + '</button>';
+      if (l[0] === 'gold') return; // has its own card, below
+      lk += '<button type="button" class="cz-look" role="radio" data-look-pick="' + l[0] + '" aria-checked="' + (now === l[0]) + '"><span class="cz-pic" style="background:' + l[2] + '" aria-hidden="true"><i style="background:' + l[3] + ';opacity:.45"></i><i style="background:' + l[3] + '"></i><i style="background:' + l[4] + '"></i></span>' + l[1] + '</button>';
     });
-    var buy = trying === 'gold' ? '<div class="cz-buy"><p>You are trying Gold. One payment, no subscription.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button></div>' : '';
+    var goldOn = now === 'gold', own = ownGold(), buy = '';
+    if (own || !(window.ShrewdLook && window.ShrewdLook.off)) { // hidden while payments are not connected
+      lk += '<button type="button" class="cz-look cz-gold" role="radio" data-look-pick="gold" aria-checked="' + goldOn + '"><span class="cz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="cz-gold-t"><b>Shrewd Gold</b><small>' + (own ? 'Yours to keep' : goldOn ? 'You are trying it now' : 'Tap to try it free') + '</small></span>' + (own ? '' : '<span class="cz-cost">' + goldPrice() + '</span>') + '</button>';
+      if (goldOn) {
+        var sd = window.ShrewdTheme.shade ? window.ShrewdTheme.shade() : 'midnight', sh = '';
+        SHADES.forEach(function (c) { sh += '<button type="button" class="cz-sw" role="radio" data-shade-pick="' + c[0] + '" aria-checked="' + (sd === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
+        buy = '<div class="cz-buy"><div class="cz-swatches" role="radiogroup" aria-label="Colour behind the gold">' + sh + '</div>' +
+          (current && holOn(current) ? '' : '<div class="cz-dust"><span>Gold dust</span><button type="button" class="cz-switch" role="switch" data-dust aria-checked="' + (get('goldDust') !== 'off') + '" aria-label="Gold dust"><i></i></button></div>') +
+          (own ? '' : '<p>All four colours. Pay once, keep it.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button>') + '</div>';
+      }
+    }
     var sw = '';
     COLOURS.forEach(function (c) { sw += '<button type="button" class="cz-sw" role="radio" data-acc="' + c[0] + '" aria-checked="' + (acc === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
     var seg = '';
@@ -211,7 +225,7 @@
   }
   function close() {
     if (!layer || layer.hidden) return;
-    if (trying) { trying = null; window.ShrewdTheme.tryLook(null); } // not bought: back to their own look
+    if (trying) { trying = null; window.ShrewdTheme.tryLook(null); applyHoliday(true); } // not bought: back to their own look
     root.className = root.className.replace(/\s*cz-open/g, '');
     setTimeout(function () { layer.hidden = true; }, 380);
     fab.focus();
@@ -224,7 +238,18 @@
       var pick = t.getAttribute('data-look-pick');
       if (pick === 'gold' && !ownGold()) { trying = 'gold'; window.ShrewdTheme.tryLook('gold'); click('on'); }
       else { trying = null; window.ShrewdTheme.keepLook(pick); click('tap'); }
-      render(); var lp = layer.querySelector('[data-look-pick="' + pick + '"]'); if (lp) lp.focus();
+      applyHoliday(true); render(); var lp = layer.querySelector('[data-look-pick="' + pick + '"]'); if (lp) lp.focus();
+      return;
+    }
+    if (t.getAttribute('data-shade-pick')) {
+      var sp = t.getAttribute('data-shade-pick');
+      window.ShrewdTheme.shade(sp); click('tap'); render();
+      var se = layer.querySelector('[data-shade-pick="' + sp + '"]'); if (se) se.focus();
+      return;
+    }
+    if (t.hasAttribute('data-dust')) {
+      var du = get('goldDust') === 'off';
+      put('goldDust', du ? null : 'off'); t.setAttribute('aria-checked', du ? 'true' : 'false'); click(du ? 'on' : 'off'); applyHoliday(true);
       return;
     }
     if (t.hasAttribute('data-buy-look')) {
@@ -250,6 +275,7 @@
       t.setAttribute('aria-checked', now ? 'true' : 'false');
       click(now ? 'on' : 'off');
       applyHoliday(true);
+      if (gold()) { render(); var hs = layer.querySelector('[data-hol]'); if (hs) hs.focus(); }
       return;
     }
     if (t.hasAttribute('data-reset')) {
@@ -257,7 +283,7 @@
       if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook(null);
       if (window.ShrewdTheme && window.ShrewdTheme.set) window.ShrewdTheme.set(null);
       if (current) put('holiday:' + current.id, null);
-      click('off'); applyHoliday(true); render();
+      put('goldDust', null); click('off'); applyHoliday(true); render();
     }
   }
   fab.addEventListener('click', function () { click('tap'); open(); });
