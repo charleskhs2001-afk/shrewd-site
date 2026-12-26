@@ -935,7 +935,7 @@ function renderResults(data) {
     var n = data.alsoAt.length;
     el.innerHTML = `
       <div class="searching">${SPOTS.empty}
-        <p class="searching-label">Search finished: found at ${n} ${n === 1 ? 'shop' : 'shops'}, no prices to compare</p>
+        <p class="searching-label">Search finished: found at ${n} ${n === 1 ? 'shop' : 'shops'}, no prices to compare${data.refunded ? '. This search was free' : ''}</p>
         <h2>“${esc(data.query)}”</h2>
         <p>We found it at the trusted shops below, but they did not show a price we could check, so we cannot say which is cheapest. Their links open the product on their own site.</p>
       </div>
@@ -1190,6 +1190,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     if ('allowance' in data) renderAllowance(data.allowance);
     showNudges(data);
     dropPrice(data);
+    if (window.ShrewdFeel && data.groups && data.groups.length) window.ShrewdFeel.buzz('done'); // prices are ready
   } catch (err) {
     if (state.query !== q) return;
     stopSearchingTimers();
@@ -2388,16 +2389,22 @@ document.addEventListener('keydown', (e) => {
     frame = 0; art.classList.remove('is-live');
     for (const b of bars) { b.y = b.vy = b.lean = b.vl = 0; b.el.style.transform = ''; if (b.sign) b.sign.style.transform = ''; }
   }
+  const feel = (k) => { if (window.ShrewdFeel) window.ShrewdFeel.buzz(k); };
+  let on = -1; // the step under the finger: crossing to the next one gives a tick
   const follow = (e) => {
     const box = measure();
+    const now = Math.max(0, Math.min(bars.length - 1, Math.floor((e.clientX - box.left) / w)));
+    if (on !== -1 && now !== on) feel('tick');
+    on = now;
     art.classList.add('is-live', 'has-moved');
     at = e.clientX - box.left; wake();
   };
-  const leave = () => { if (at !== null) { at = null; wake(); } };
+  const leave = () => { on = -1; if (at !== null) { at = null; wake(); } };
   art.addEventListener('pointermove', follow);
   art.addEventListener('pointerdown', (e) => {
     follow(e);
     const from = at;
+    if (on === bars.length - 1 && window.ShrewdFeel) { window.ShrewdFeel.coins(e.clientX, bars[on].el.getBoundingClientRect().top + 8); feel('coins'); } else feel('tap');
     for (const b of bars) { const d = Math.abs(b.mid - from) / w; setTimeout(() => { b.vy += (e.pointerType === 'mouse' ? 520 : 780) / (1 + d * 0.35); wake(); }, d * 55); }
     if (e.pointerType !== 'mouse') setTimeout(leave, 380);
   });

@@ -10,7 +10,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
-import { aiSearch, setPlanStore, planSearch } from './lib/ai-search.mjs';
+import { aiSearch, setPlanStore, planSearch, hasPrice } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
@@ -671,6 +671,14 @@ async function refundAllowance(charge) {
     if (acct) await accounts.refund(acct, { monthly: charge.useAcct ? charge.monthly : 0, pack: charge.pack, month: charge.month }).catch((err) => console.error('refund failed:', err.message));
   }
 }
+const emptyRefunds = new Map(); // "day|who" -> searches given back today because no price was found
+function mayRefund(who) {
+  const k = `${new Date().toISOString().slice(0, 10)}|${who}`, n = emptyRefunds.get(k) || 0;
+  if (n >= Number(env('EMPTY_REFUNDS_PER_DAY', '3'))) return false;
+  if (emptyRefunds.size > 20000) emptyRefunds.clear();
+  emptyRefunds.set(k, n + 1);
+  return true;
+}
 const chargeFor = (req, access, searchKey, level) => {
   const a = allowanceState(req, access);
   const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
@@ -1279,6 +1287,13 @@ async function handleApi(req, res, url) {
       const src = String(url.searchParams.get('src') || '').toLowerCase();
       const shown = present(result, access, { market, source: ['alert', 'deal', 'share'].includes(src) ? src : 'results' });
       shown.level = level.name;
+      // No price to show: the credits go back (up to 3 times a day for each person, as a
+      // search like this still costs money).
+      if (!hasPrice(result)) {
+        const charge = allowed.charge || chargeFor(req, access0, baseKey, level);
+        if (charge && !charge.refunded && mayRefund(charge.whos[0])) await refundAllowance(charge);
+        if (charge && charge.refunded) shown.refunded = true;
+      }
       if (level.firstFree) shown.firstFree = true;
       // Lowest price per product by day (dates and prices only, never the shop). Uses this
       // result only, fresh or cached, so it costs nothing extra; a slow store is skipped.
