@@ -1356,3 +1356,13 @@ body.bot-open .install { display: none; }
 .home-steps-box .btn { width: 100%; min-height: 48px; }
 .home-steps-box img { display: block; margin: 0 auto; }
 @media (max-width: 640px) { .home .add-home { margin-top: 0 !important; } .home .view-more { margin-top: 10px; } }
+
+/* Vague searches: tap to choose instead of typing */
+.pick h2 { margin: 4px 0 14px; outline: none; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; }
+.pick-grid .btn { min-height: 48px; height: auto; padding: 10px 14px; white-space: normal; }
+.pick [data-pick-back] { margin-top: 14px; min-height: 32px; }
+.choice h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; color: var(--fg-2); }
+.refine-more { flex: 1 1 340px; }
+.refine-more summary { cursor: pointer; min-height: 32px; font-size: 14px; }
+.refine-more .refine-form { margin-top: 10px; }
