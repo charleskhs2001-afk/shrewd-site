@@ -670,12 +670,26 @@ function filtersHtml(data) {
     </section>`;
 }
 
+// Best match: products that contain every word searched for all match equally well, so they go
+// cheapest first. Anything far cheaper than the closest match is probably a part or an
+// accessory, so it keeps its place further down.
+function bestMatchOrder(groups, query) {
+  const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const want = words(query);
+  const full = groups.filter((g) => { const have = words(g.label); return g.from > 0 && want.length && want.every((w) => have.indexOf(w) !== -1); });
+  if (full.length < 2) return groups;
+  const even = full.filter((g) => g.from >= full[0].from * 0.4).sort((a, b) => a.from - b.from);
+  return even.concat(groups.filter((g) => even.indexOf(g) === -1));
+}
+
 // Re-draws the product list after a sort, price or filter change, without searching again.
 function renderGroups() {
   const data = state.data;
   const maxPrice = Number(state.view.maxPrice) || 0;
   const minPrice = Number(state.view.minPrice) || 0;
   const groups = data.groups.filter(matchesFilters);
+  const byMatch = state.view.sort === 'match' ? bestMatchOrder(groups, data.query || state.query) : null;
+  if (byMatch) groups.splice(0, groups.length, ...byMatch);
   if (state.view.sort === 'price') groups.sort((a, b) => a.from - b.from);
   if (state.view.sort === 'shops') groups.sort((a, b) => b.retailers - a.retailers || a.from - b.from);
   const html = groups.map((g) => groupHtml(g, maxPrice, minPrice)).filter(Boolean);
@@ -2336,4 +2350,56 @@ document.addEventListener('keydown', (e) => {
     const k = a.hash.slice(1);
     if (isFold(k)) setTimeout(() => show(k), 0);
   });
+})();
+
+// The steps under the search are springy: they rise and lean towards a pointer or finger,
+// and a tap sends a wave along them. Only drawn while something is moving.
+(() => {
+  const art = document.querySelector('.steps-art');
+  if (!art || !window.requestAnimationFrame || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  const LIFT = 34; // how far the nearest step rises, in pixels
+  const bars = Array.from(art.children).map((el) => ({ el, sign: el.querySelector('b'), y: 0, vy: 0, lean: 0, vl: 0, mid: 0, h: 1 }));
+  let at = null, frame = 0, last = 0, w = 1;
+  const measure = () => {
+    const box = art.getBoundingClientRect();
+    w = box.width / bars.length || 1;
+    for (const b of bars) { b.mid = b.el.offsetLeft - art.offsetLeft + b.el.offsetWidth / 2; b.h = b.el.offsetHeight || 1; }
+    return box;
+  };
+  const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(move); } };
+  function move(now) {
+    let t = Math.min(0.05, (now - last) / 1000), moving = at !== null; last = now;
+    while (t > 0) { // small steps, so the springs behave on slow screens too
+      const dt = Math.min(t, 0.008); t -= dt;
+      for (const b of bars) {
+        const d = at === null ? 0 : (at - b.mid) / w;
+        const near = at === null ? 0 : Math.exp(-d * d / 1.6);
+        b.vy += ((LIFT * near - b.y) * 170 - b.vy * 11) * dt; b.y += b.vy * dt;
+        b.vl += ((Math.max(-1, Math.min(1, d)) * near * 4 - b.lean) * 150 - b.vl * 11) * dt; b.lean += b.vl * dt;
+      }
+    }
+    for (const b of bars) {
+      if (Math.abs(b.y) > 0.15 || Math.abs(b.vy) > 2 || Math.abs(b.lean) > 0.05 || Math.abs(b.vl) > 0.5) moving = true;
+      const k = Math.max(0.4, 1 + b.y / b.h);
+      b.el.style.transform = `skewX(${(-b.lean).toFixed(2)}deg) scaleY(${k.toFixed(4)})`;
+      if (b.sign) b.sign.style.transform = `translateY(-50%) scaleY(${(1 / k).toFixed(4)})`; // the pound sign keeps its shape
+    }
+    if (moving) { frame = requestAnimationFrame(move); return; }
+    frame = 0; art.classList.remove('is-live');
+    for (const b of bars) { b.y = b.vy = b.lean = b.vl = 0; b.el.style.transform = ''; if (b.sign) b.sign.style.transform = ''; }
+  }
+  const follow = (e) => {
+    const box = measure();
+    art.classList.add('is-live', 'has-moved');
+    at = e.clientX - box.left; wake();
+  };
+  const leave = () => { if (at !== null) { at = null; wake(); } };
+  art.addEventListener('pointermove', follow);
+  art.addEventListener('pointerdown', (e) => {
+    follow(e);
+    const from = at;
+    for (const b of bars) { const d = Math.abs(b.mid - from) / w; setTimeout(() => { b.vy += (e.pointerType === 'mouse' ? 520 : 780) / (1 + d * 0.35); wake(); }, d * 55); }
+    if (e.pointerType !== 'mouse') setTimeout(leave, 380);
+  });
+  for (const n of ['pointerleave', 'pointerup', 'pointercancel']) art.addEventListener(n, (e) => { if (n !== 'pointerup' || e.pointerType !== 'mouse') leave(); });
 })();
