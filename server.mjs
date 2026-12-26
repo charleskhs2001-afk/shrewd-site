@@ -972,7 +972,7 @@ async function handleApi(req, res, url) {
     return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
   }
   // Take a photo: names the product so the browser can search for it. Free to use (the search
-  // that follows costs credits as normal). Limits: PHOTO_PER_HOUR per connection (default 15)
+  // that follows costs credits as normal). Limits: PHOTO_PER_HOUR per connection (default 25)
   // and PHOTO_DAILY_PENCE across everyone per day (default 100p).
   if (route === 'POST /api/photo') {
     const ip = clientIp(req), now = Date.now(), today = new Date().toISOString().slice(0, 10);
@@ -981,14 +981,15 @@ async function handleApi(req, res, url) {
     const b = photoBuckets.get(ip) || { n: 0, since: now };
     if (now - b.since > 3600 * 1000) { b.n = 0; b.since = now; }
     b.n++; photoBuckets.set(ip, b);
-    if (b.n > Number(env('PHOTO_PER_HOUR', '15'))) return json(res, 429, { error: 'That is a lot of photos. Try again in an hour, or type the name.' });
+    if (b.n > Number(env('PHOTO_PER_HOUR', '25'))) return json(res, 429, { error: 'That is a lot of photos. Try again in an hour, or type the name.' });
     if (photoSpend.pence >= Number(env('PHOTO_DAILY_PENCE', '100'))) return json(res, 429, { error: 'Photo search is resting until tomorrow. Please type the name.' });
     if (!process.env.ANTHROPIC_API_KEY) return json(res, 400, { error: 'Photo search is not switched on. Please type the name.' });
-    const body = await readBody(req, 1_600_000).catch(() => null);
-    const pic = parsePhoto(body?.photo);
-    if (!pic) return json(res, 400, { error: 'We could not open that photo. Please try another.' });
+    const body = await readBody(req, 3_200_000).catch(() => null);
+    // One picture, or two of the same thing (the second a close-up of the label).
+    const pics = (Array.isArray(body?.photos) ? body.photos.slice(0, 2) : [body?.photo]).map(parsePhoto);
+    if (!pics.length || pics.some((p) => !p)) return json(res, 400, { error: 'We could not open that photo. Please try another.' });
     try {
-      const r = await identifyPhoto(pic);
+      const r = await identifyPhoto(pics);
       if (r.usage) photoSpend.pence += usageCost(r.model, r.usage).pence;
       return json(res, 200, { sure: r.sure, names: r.names });
     } catch (err) {
