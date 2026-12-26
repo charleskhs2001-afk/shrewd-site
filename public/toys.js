@@ -128,7 +128,7 @@
     if (!sc) return;
     var css = getComputedStyle(root), n = high.length, i;
     function edge() { sc.beginPath(); for (i = 0; i < n; i++) sc.lineTo(i * STEP, 30 - high[i] * Math.min(1, Math.min(i, n - 1 - i) / 5)); }
-    sc.clearRect(0, 0, wide, 34); edge(); sc.lineTo((n - 1) * STEP, 34); sc.lineTo(0, 34); sc.closePath();
+    sc.clearRect(0, 0, wide, 34); edge(); sc.quadraticCurveTo((n - 2) * STEP, 34, (n - 7) * STEP, 34); sc.lineTo(6 * STEP, 34); sc.quadraticCurveTo(STEP, 34, 0, 30); sc.closePath();
     sc.fillStyle = css.getPropertyValue('--snow').trim() || '#fff'; sc.fill(); edge();
     sc.strokeStyle = css.getPropertyValue('--snow-2').trim() || '#C4D2DF'; sc.lineWidth = 1; sc.stroke();
   }
