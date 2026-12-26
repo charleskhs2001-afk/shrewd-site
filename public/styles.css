@@ -897,6 +897,8 @@ main, footer.foot { position: relative; z-index: 1; }
 @media (max-width: 400px) { .bar { gap: 6px; } }
 
 /* ---------- shopper's own colour (chosen in the Customise panel) ---------- */
+[data-accent="black"] { --accent: #0A0A0B; --on-accent: #fff; }
+[data-theme="dark"][data-accent="black"] { --accent: #EDEDEF; --on-accent: #0A0A0B; }
 [data-accent="navy"] { --accent: #1E3A6E; --on-accent: #fff; }
 [data-theme="dark"][data-accent="navy"] { --accent: #3B5B9A; }
 [data-accent="blue"] { --accent: #2563EB; --on-accent: #fff; }
@@ -1367,43 +1369,222 @@ body.bot-open .install { display: none; }
 .refine-more summary { cursor: pointer; min-height: 32px; font-size: 14px; }
 .refine-more .refine-form { margin-top: 10px; }
 
+/* ---------- The steps: Shrewd's mark, drawn large. Prices step down to the green one,
+   the cheapest. It fills the space under the search and stands on the line at the foot. */
+.home .hero { padding-bottom: 0; }
+.home .hero h1 { color: var(--fg); }
+.home .hero h1 span { display: block; color: inherit; }
+.steps-art { display: flex; align-items: flex-end; gap: 1.4%; max-width: 760px; height: clamp(110px, 24vh, 230px); margin: 40px auto 0; padding: 0 14px; border-bottom: 1px solid var(--line-2); }
+.steps-art i { flex: 1; position: relative; border-radius: 12px 12px 0 0; background: var(--line-2); transform-origin: 50% 100%; transition: transform 0.5s var(--ease); }
+/* each step a shade stronger, so the eye runs down to the green one */
+.steps-art i:nth-child(1) { height: 100%; opacity: 0.4; }
+.steps-art i:nth-child(2) { height: 87%; opacity: 0.52; }
+.steps-art i:nth-child(3) { height: 74%; opacity: 0.64; }
+.steps-art i:nth-child(4) { height: 62%; opacity: 0.76; }
+.steps-art i:nth-child(5) { height: 51%; opacity: 0.88; }
+.steps-art i:nth-child(6) { height: 41%; }
+.steps-art i:nth-child(7) { height: 32%; background: var(--good); }
+.steps-art b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-style: normal; font-size: clamp(18px, 2.6vw, 26px); font-weight: 600; line-height: 1; color: var(--bg); }
+/* While someone is typing, the other prices settle lower. */
+.hero:focus-within .search:focus-within ~ .steps-art i:not(:last-child) { transform: scaleY(0.84); }
+@media (prefers-reduced-motion: no-preference) {
+  .steps-art i { animation: step-up 0.7s var(--ease) backwards; }
+  .steps-art i:nth-child(2) { animation-delay: 0.05s; }
+  .steps-art i:nth-child(3) { animation-delay: 0.1s; }
+  .steps-art i:nth-child(4) { animation-delay: 0.15s; }
+  .steps-art i:nth-child(5) { animation-delay: 0.2s; }
+  .steps-art i:nth-child(6) { animation-delay: 0.25s; }
+  .steps-art i:nth-child(7) { animation-delay: 0.42s; }
+  .btn:active, .tool-btn:active, .level-pill:active, .chip:active { transform: scale(0.97); }
+  .landed { animation: landed 0.45s var(--ease); }
+}
+@keyframes step-up { from { transform: scaleY(0); } }
+@keyframes landed { 40% { transform: scale(1.07); } }
+.landed { transform-origin: 100% 50%; }
+.best-price.landed { transform-origin: 0 50%; }
+.searched .steps-art, .all-open .steps-art { display: none; }
+
+/* Search depth, folded into one button */
+.home .search-tools { margin-top: 12px; gap: 2px; }
+.tool-btn small { font-size: 12.5px; color: var(--fg-3); }
+.level-box { max-width: 720px; margin: 8px auto 0; }
+.home .level-box .level-ask { margin-top: 0; }
+
+/* The small print, on one line */
+@media (max-width: 640px) {
+  .home .allowance:not([hidden]) { display: inline-block; margin: 10px 0 0; }
+  .home .member-mobile:not([hidden]) { margin: 0; }
+}
+html:not(.is-app) .home .add-home, .home .view-more { vertical-align: middle; }
+@media (max-width: 640px) {
+  html:not(.is-app) .home .add-home { display: inline-flex !important; }
+  .home .view-more { display: inline-flex; margin: 8px 0 0; }
+  .steps-art { margin-top: 28px; padding: 0 6px; height: clamp(96px, 21vh, 190px); }
+  .steps-art i { border-radius: 9px 9px 0 0; }
+}
+
+/* Two photos side by side */
+.photo-thumbs { display: flex; justify-content: center; gap: 8px; margin: 0 auto 14px; }
+.photo-thumbs .photo-thumb { margin: 0; }
+.photo-origin .photo-thumbs { margin: 0; flex: none; }
+.photo-origin p { margin: 0 0 4px; }
+.home .add-home { margin-top: 8px !important; }
+body:not(.searched):not(.all-open):not(:has(.ph-shown)) .foot { margin-top: 12px; }
+
+/* ---------- Looks ----------
+   Each look is three colours that sit together: a main colour (buttons), a soft panel (the
+   front page) and one for the cheapest price. "Calm" is the standard one; shoppers pick
+   another under Customise. "classic" is the original black and white. "gold" costs 99p. */
+:root { --main: var(--fg); --on-main: var(--bg); --panel: var(--bg); --field: var(--bg); --pop: var(--good); --on-pop: var(--bg); --best: var(--good-bg);
+  --s1: var(--bg-2); --s2: var(--bg-3); --s3: var(--bg-3); --s4: var(--line); --s5: var(--line); --s6: var(--line-2); }
+[data-look="calm"]:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --bg-2: #F6F9FB; --bg-3: #EBF1F5; --fg: #1D303E; --fg-2: #455662; --fg-3: #596974; --line: #E0E6EB; --line-2: #C1CDD6;
+  --good: #436E59; --good-bg: #EDF1EF; --good-line: #B5C8BF; --main: #3D6280; --on-main: #FFFFFF; --panel: #E6EEF3; --field: #FFFFFF; --pop: #436E59; --on-pop: #FFFFFF; --best: #E7EDEA;
+  --s1: #D5E0E8; --s2: #CDD9E2; --s3: #C4D2DC; --s4: #BACAD5; --s5: #AEC0CD; --s6: #A1B5C4;
+}
+[data-look="calm"][data-theme="dark"] {
+  --bg: #0E1419; --bg-2: #10181F; --bg-3: #131E27; --fg: #E6EEF3; --fg-2: #BCC5CB; --fg-3: #A7B0B7; --line: #222D36; --line-2: #374752;
+  --good: #8CC3A8; --good-bg: #1B2627; --good-line: #405A52; --main: #8DB2CC; --on-main: #0F171D; --panel: #14202A; --field: #0E161D; --pop: #8CC3A8; --on-pop: #0F171D; --best: #1E2B2C;
+  --s1: #202F3A; --s2: #263642; --s3: #2C3D4A; --s4: #334654; --s5: #3C505F; --s6: #465C6C;
+}
+[data-look="sage"]:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --bg-2: #F7F9F7; --bg-3: #EDF2ED; --fg: #22332A; --fg-2: #4A5950; --fg-3: #5D6B63; --line: #E2E7E4; --line-2: #C5CFC8;
+  --good: #3D6280; --good-bg: #ECEFF2; --good-line: #B1C0CC; --main: #4A6954; --on-main: #FFFFFF; --panel: #E8EFE8; --field: #FFFFFF; --pop: #3D6280; --on-pop: #FFFFFF; --best: #E6EBEE;
+  --s1: #D8E2D9; --s2: #D0DBD2; --s3: #C8D4CA; --s4: #BFCCC2; --s5: #B4C3B7; --s6: #A7B8AB;
+}
+[data-look="sage"][data-theme="dark"] {
+  --bg: #0F1412; --bg-2: #111815; --bg-3: #151E18; --fg: #E8EFE8; --fg-2: #BEC6BF; --fg-3: #A9B1AA; --line: #26302A; --line-2: #3C4B42;
+  --good: #93B9D3; --good-bg: #1C2425; --good-line: #44565F; --main: #9CC0A8; --on-main: #0F171D; --panel: #16201A; --field: #0F1612; --pop: #93B9D3; --on-pop: #0F171D; --best: #20292B;
+  --s1: #233028; --s2: #2A382F; --s3: #314036; --s4: #394A3F; --s5: #425549; --s6: #4D6254;
+}
+[data-look="lavender"]:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --bg-2: #F9F8FC; --bg-3: #F1EFF7; --fg: #2C2847; --fg-2: #534F6A; --fg-3: #66637B; --line: #E6E5ED; --line-2: #CDCADC;
+  --good: #436E59; --good-bg: #EDF1EF; --good-line: #B5C8BF; --main: #625A91; --on-main: #FFFFFF; --panel: #EDEBF5; --field: #FFFFFF; --pop: #436E59; --on-pop: #FFFFFF; --best: #E7EDEA;
+  --s1: #DFDCEB; --s2: #D8D5E6; --s3: #D1CEE1; --s4: #C9C5DB; --s5: #BFBBD4; --s6: #B4B0CC;
+}
+[data-look="lavender"][data-theme="dark"] {
+  --bg: #131119; --bg-2: #16141F; --bg-3: #1B1827; --fg: #EDEBF5; --fg-2: #C3C1CD; --fg-3: #AFACB8; --line: #2D2A39; --line-2: #474359;
+  --good: #8CC3A8; --good-bg: #1F2327; --good-line: #435852; --main: #B4ACE0; --on-main: #0F171D; --panel: #1D1A2B; --field: #14121E; --pop: #8CC3A8; --on-pop: #0F171D; --best: #23282C;
+  --s1: #2C293D; --s2: #343046; --s3: #3B374F; --s4: #44405A; --s5: #4F4A67; --s6: #5B5675;
+}
+[data-look="blush"]:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --bg-2: #FCF8F9; --bg-3: #F9F0F1; --fg: #40252D; --fg-2: #654D54; --fg-3: #776167; --line: #ECE3E6; --line-2: #DAC7CC;
+  --good: #436E59; --good-bg: #EDF1EF; --good-line: #B5C8BF; --main: #8A5061; --on-main: #FFFFFF; --panel: #F7ECEE; --field: #FFFFFF; --pop: #436E59; --on-pop: #FFFFFF; --best: #E7EDEA;
+  --s1: #ECDCE0; --s2: #E7D5D9; --s3: #E1CDD2; --s4: #DBC3C9; --s5: #D3B9BF; --s6: #CAACB4;
+}
+[data-look="blush"][data-theme="dark"] {
+  --bg: #171114; --bg-2: #1D1418; --bg-3: #24181C; --fg: #F7ECEE; --fg-2: #CDC2C4; --fg-3: #B9ADB0; --line: #37282D; --line-2: #564047;
+  --good: #8CC3A8; --good-bg: #232323; --good-line: #46584F; --main: #DDA3B3; --on-main: #0F171D; --panel: #271A1E; --field: #1B1215; --pop: #8CC3A8; --on-pop: #0F171D; --best: #262827;
+  --s1: #39282D; --s2: #422F34; --s3: #4B353C; --s4: #563E45; --s5: #63474F; --s6: #72525B;
+}
+[data-look="sand"]:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --bg-2: #FBF9F6; --bg-3: #F5F1E9; --fg: #352B1C; --fg-2: #5B5244; --fg-3: #6E6658; --line: #E8E5E0; --line-2: #D1CBC1;
+  --good: #436E59; --good-bg: #EDF1EF; --good-line: #B5C8BF; --main: #6F5B3C; --on-main: #FFFFFF; --panel: #F3EEE4; --field: #FFFFFF; --pop: #436E59; --on-pop: #FFFFFF; --best: #E7EDEA;
+  --s1: #E6DFD3; --s2: #DFD8CB; --s3: #D9D1C2; --s4: #D1C8B8; --s5: #C7BDAD; --s6: #BDB29F;
+}
+[data-look="sand"][data-theme="dark"] {
+  --bg: #15130F; --bg-2: #1A1611; --bg-3: #1F1B13; --fg: #F3EEE4; --fg-2: #C9C4BA; --fg-3: #B4AFA6; --line: #332E24; --line-2: #524939;
+  --good: #8CC3A8; --good-bg: #21251E; --good-line: #45594C; --main: #D3BC93; --on-main: #0F171D; --panel: #221D14; --field: #18140E; --pop: #8CC3A8; --on-pop: #0F171D; --best: #242A23;
+  --s1: #342D21; --s2: #3D3527; --s3: #453D2D; --s4: #504635; --s5: #5C513E; --s6: #6B5E48;
+}
+[data-look="gold"] {
+  color-scheme: dark;
+  --bg: #0D1220; --bg-2: #131A2B; --bg-3: #1C2438; --bg-a: rgba(13, 18, 32, 0.86); --fg: #F6F0E4; --fg-2: #CFC7B6; --fg-3: #ACA490; --line: #2A3146; --line-2: #57503F;
+  --good: #E3C789; --good-bg: rgba(227, 199, 137, 0.1); --good-line: rgba(227, 199, 137, 0.42); --main: #DDBF80; --on-main: #14100A; --panel: #0A0F1C; --field: #131A2B; --pop: #E3C789; --on-pop: #14100A; --best: #1B2030;
+  --s1: #171C2A; --s2: #1F2330; --s3: #2B2B34; --s4: #3D3937; --s5: #58503F; --s6: #7D6D4C;
+}
+
+/* Main buttons take the look's main colour, or the one picked under Button colour. */
+.btn:not(.btn-ghost):not(.btn-ghost-light):not(.member-mobile) { background: var(--accent, var(--main)); border-color: var(--accent, var(--main)); color: var(--on-accent, var(--on-main)); }
+.toast .btn:not(.btn-ghost):not(.btn-ghost-light), .consent .btn:not(.btn-ghost):not(.btn-ghost-light), .install .btn:not(.btn-ghost):not(.btn-ghost-light), .problem-limit .btn:not(.btn-ghost):not(.btn-ghost-light) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.cz-fab .dot { background: var(--accent, var(--main)); }
+
+/* The front page sits on the soft panel; the search box stays clear. */
+body:not(.searched) .home { --bg: var(--panel); background: var(--panel); border-bottom: 0; }
+body:not(.searched) .home .bar .list-btn, body:not(.searched) .home .menu-btn, body:not(.searched) .home .btn-ghost-light, body:not(.searched) .home .view-more { border-color: var(--line-2); background: transparent; }
+body:not(.searched) .home .levels { background: var(--field); }
+body:not(.searched) .home .search { --bg: var(--field); background: var(--field); border: 1px solid var(--line-2); box-shadow: 0 16px 36px -20px rgba(20, 35, 50, 0.45); }
+body:not(.searched) .home .search:focus-within { border-color: var(--accent, var(--main)); }
+.home .level-pill.is-on { background: var(--accent, var(--main)); color: var(--on-accent, var(--on-main)); }
+.home .hero h1 { font-size: clamp(36px, 5.4vw, 62px); line-height: 1.04; letter-spacing: -0.045em; }
+
+/* The steps deepen one by one, down to the cheapest. */
+.steps-art { max-width: 860px; padding: 0; border-bottom: 0; }
+.steps-art i { opacity: 1 !important; background: var(--s1); }
+.steps-art i:nth-child(2) { background: var(--s2); }
+.steps-art i:nth-child(3) { background: var(--s3); }
+.steps-art i:nth-child(4) { background: var(--s4); }
+.steps-art i:nth-child(5) { background: var(--s5); }
+.steps-art i:nth-child(6) { background: var(--s6); }
+.steps-art i:nth-child(7) { background: var(--pop); }
+.steps-art b { color: var(--on-pop); font-size: clamp(20px, 3vw, 30px); }
+
+/* Results: the cheapest shop on a soft tint of its colour. */
+html:root:not([data-look="classic"]) .shop.locked, html:root:not([data-look="classic"]) .plan-featured {
+  color-scheme: inherit; --bg: inherit; --bg-2: inherit; --bg-3: inherit; --fg: inherit; --fg-2: inherit; --fg-3: inherit; --line: inherit; --line-2: inherit; --good: inherit; --good-bg: inherit; --good-line: inherit;
+  background: var(--best); color: var(--fg);
+}
+html:root:not([data-look="classic"]) .plan-featured { background: var(--panel); }
+.rank-tag { border: 0; padding: 3px 8px; background: var(--pop); color: var(--on-pop); font-weight: 600; }
+
+/* Gold: a little richer than the rest. */
+[data-look="gold"] .home .hero h1 { background: linear-gradient(100deg, #F6F0E4 10%, #E3C789 48%, #F6F0E4 86%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-look="gold"] .home .hero h1 span { color: transparent; }
+[data-look="gold"] .steps-art i:nth-child(7), [data-look="gold"]:not([data-accent]) .home .search .btn { background: linear-gradient(160deg, #F1DDAE, #CFA960); border-color: transparent; }
+
+/* Customise stays in sight on phones too, as a small round button. */
+@media (max-width: 640px) {
+  body:not(.bot-open) .cz-fab { display: inline-flex; left: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); height: 46px; padding: 0 13px; border-radius: 23px; }
+}
+
+/* Choosing a look */
+.cz-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cz-look { position: relative; display: block; padding: 5px 5px 8px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; cursor: pointer; }
+.cz-look:hover { border-color: var(--line-2); }
+.cz-look[aria-checked="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); color: var(--fg); font-weight: 500; }
+.cz-pic { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 52px; margin-bottom: 6px; padding: 0 10px; border-radius: 8px; overflow: hidden; }
+.cz-pic i { flex: 1; border-radius: 4px 4px 0 0; }
+.cz-pic i:nth-child(1) { height: 78%; } .cz-pic i:nth-child(2) { height: 56%; } .cz-pic i:nth-child(3) { height: 36%; }
+.cz-cost { position: absolute; top: 10px; right: 10px; padding: 1px 6px; border-radius: 6px; background: #E3C789; color: #14100A; font-size: 11.5px; font-weight: 600; }
+.cz-buy { margin-top: 12px; padding: 14px; border: 1px solid var(--line-2); border-radius: 12px; }
+.cz-buy p { margin: 0 0 10px; font-size: 14px; color: var(--fg-2); }
+.cz-buy .btn { width: 100%; }
+@media (max-width: 640px) { .home .hero { padding-top: 7vh; } .home .hero h1 { font-size: clamp(28px, 9vw, 40px); } }
+
 /* ---------- Finishing touches ---------- */
-/* Snow and other seasonal effects fall behind the words, never over them. */
-.snow { z-index: -1; }
-.cover.home, .cover.foot { background: transparent; }
+/* Snow and other seasonal effects fall behind the words, never over them. (The barcode
+   scanner is left out: it must sit above the whole page.) */
+.home .hero > :not(.scanner):not(h1), #results { position: relative; z-index: 1; }
+body:not(.searched) .home .hero > h1 { position: relative; z-index: 1; }
+.home .hero > .search { z-index: 2; }
 
 /* After a search the results come straight after the search box: home page extras step aside. */
+.searched .home .recent, .searched .home .view-more { display: none; }
 html:not(.is-app) .searched .home .add-home { display: none !important; }
-.searched .home .recent, .searched .home .view-more, .searched .home .level-ask, .searched .home .level-hint { display: none; }
-.searched .home .levels { margin-top: 18px; }
-.searched .home .search { box-shadow: none; }
 .searched .home .hero { padding-bottom: 8px; }
 .searched .results-head { margin-top: 32px; }
 
 /* Levels that need an account stay readable. */
 .level-pill[aria-disabled="true"] { opacity: 0.75; }
 
-/* Buttons answer a press. */
-.btn, .chip, .pill-btn, .tool-btn, .view-more, .icon-btn { -webkit-tap-highlight-color: transparent; }
-@media (prefers-reduced-motion: no-preference) {
-  .btn { transition: opacity 0.15s, background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s; }
-  .btn:not([disabled]):active, .chip:active, .pill-btn:active, .view-more:active { transform: scale(0.98); }
-}
-
 /* "About these prices": the same arrow as everywhere else, not the browser's triangle. */
 .res-info summary, .foot-info summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; }
 .res-info summary::-webkit-details-marker, .foot-info summary::-webkit-details-marker { display: none; }
-.res-info summary::after, .foot-info summary::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform 0.15s; }
+.res-info summary::after, .foot-info summary::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .res-info[open] summary::after, .foot-info[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
 .res-info summary:hover, .foot-info summary:hover { color: var(--fg); }
+
+/* "Back to the top" and the helper no longer share a corner. */
+.to-top { bottom: calc(86px + env(safe-area-inset-bottom)); }
 
 @media (max-width: 640px) {
   /* Shop rows line up along the top, so names, photos and prices read straight across. */
   .shop { align-items: start; }
   .shop .rank-no { line-height: 48px; }
   .shop-price { padding-top: 2px; }
-  /* The helper sits on the left with results, clear of the prices. */
-  .searched .bot-fab { right: auto; left: 12px; width: 42px; height: 42px; padding: 5px; }
+  /* With results, the helper sits above Customise on the left, clear of the prices. */
+  .searched .bot-fab { right: auto; left: 14px; bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .searched .to-top { bottom: calc(16px + env(safe-area-inset-bottom)); }
   .searched main.wrap { padding-bottom: 72px; }
 }
 @media (max-width: 340px) {
@@ -1412,4 +1593,8 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
   .shop .photo { width: 40px; height: 40px; }
   .shop .rank-no { line-height: 40px; }
   .shop-price { grid-column: 3; padding-top: 0; text-align: left; }
+}
+@media (max-width: 340px) {
+  .searched .bot-fab { left: auto; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .searched .to-top { right: 13px; bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
