@@ -122,10 +122,10 @@
     var budgets = [];
     for (var b = 0; b < G.BUDGETS.length; b++) budgets.push({ id: String(G.BUDGETS[b]), label: 'Up to £' + G.BUDGETS[b] });
     root.innerHTML =
-      '<fieldset><legend>Who is it for?</legend><div class="gift-chips">' + chips(G.WHO, 'who', function (id) { return id === giftState.who; }) + '</div></fieldset>' +
-      '<fieldset><legend>How old are they?</legend><div class="gift-chips">' + chips(G.AGES, 'age', function (id) { return id === giftState.age; }) + '</div></fieldset>' +
+      '<fieldset><legend>Who for?</legend><div class="gift-chips">' + chips(G.WHO, 'who', function (id) { return id === giftState.who; }) + '</div></fieldset>' +
+      '<fieldset><legend>Age</legend><div class="gift-chips">' + chips(G.AGES, 'age', function (id) { return id === giftState.age; }) + '</div></fieldset>' +
       '<fieldset><legend>Budget</legend><div class="gift-chips">' + chips(budgets, 'budget', function (id) { return Number(id) === giftState.budget; }) + '</div></fieldset>' +
-      '<fieldset><legend>What are they into? <span class="muted-inline">Pick any</span></legend><div class="gift-chips">' + chips(G.INTERESTS, 'interest', function (id) { return giftState.interests.indexOf(id) >= 0; }) + '</div></fieldset>';
+      '<fieldset><legend>Likes <span class="muted-inline">Pick any</span></legend><div class="gift-chips">' + chips(G.INTERESTS, 'interest', function (id) { return giftState.interests.indexOf(id) >= 0; }) + '</div></fieldset>';
   }
   function renderGiftIdeas() {
     var out = document.getElementById('giftIdeas');
