@@ -550,6 +550,8 @@ await test('payments: plans and packs in test mode', async () => {
   const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(old.kind, 'plus', 'old membership button buys Plus');
   await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
+  const look = await P.getSession((await P.createCheckout({ kind: 'look', amountPence: 99, accountId: 'abc', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
+  assert.equal(look.kind, 'look'); assert.equal(look.subscription, null); assert.equal(look.metadata.uid, 'abc');
 });
 
 await test('enough shops counts different shops, not offers', async () => {
@@ -944,6 +946,8 @@ await test('photo search: only real pictures go through, and answers are cleaned
   setPhotoClientForTests({ messages: { create: async (b) => { sent = b; return { content: [{ type: 'text', text: '{"sure":false,"names":["kettle"]}' }], usage: {} }; } } });
   assert.deepEqual((await identifyPhoto(parsePhoto(jpg))).names, ['kettle']);
   assert.equal(sent.messages[0].content[0].source.media_type, 'image/jpeg');
+  await identifyPhoto([parsePhoto(jpg), parsePhoto(jpg)]);
+  assert.deepEqual(sent.messages[0].content.map((c) => c.type), ['image', 'image', 'text'], 'a close-up goes with the first picture');
 });
 
 await test('Shrewd Bot support: helps first, hands over to a person when needed', async () => {

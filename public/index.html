@@ -73,7 +73,7 @@
     </div>
 
     <div class="hero wrap">
-      <h1>The lowest price, <span>from shops you can trust.</span></h1>
+      <h1>The lowest price, <span>from shops you trust.</span></h1>
       <p class="lede">Compares established UK retailers, cheapest first.</p>
       <form id="searchForm" class="search" role="search" autocomplete="off">
         <label class="sr" for="q">What do you want to buy?</label>
@@ -85,11 +85,8 @@
         <input type="file" id="photoFile" accept="image/*" hidden tabindex="-1" aria-hidden="true">
         <button class="btn btn-light" type="submit" aria-label="Compare prices"><span class="go-text">Compare prices</span><svg class="go-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </form>
-      <p class="level-ask" id="levelAsk" hidden>Search depth <button type="button" class="text-link" id="levelGuideBtn" aria-expanded="false" aria-controls="levelGuide">Help</button></p>
-      <div id="levels" class="levels" role="radiogroup" aria-label="How hard to search" hidden></div>
-      <p id="levelHint" class="level-hint" aria-live="polite" hidden></p>
-      <div id="levelGuide" class="level-guide" hidden></div>
       <div class="search-tools">
+        <button type="button" class="tool-btn" id="levelBtn" title="How deep to search" aria-expanded="false" aria-controls="levelBox" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M12 10v9M19 15v4"/></svg><span id="levelText">Quick</span></button>
         <button type="button" class="tool-btn" id="optBtn" title="Change country" aria-expanded="false" aria-controls="searchOpts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></svg><span id="optText">Country</span></button>
         <button type="button" class="tool-btn" id="pasteBtn" title="Compare a product from a shop link">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>
@@ -99,6 +96,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>
           <span>Scan</span>
         </button>
+      </div>
+      <div id="levelBox" class="level-box" hidden>
+        <p class="level-ask" id="levelAsk" hidden>Search depth <button type="button" class="text-link" id="levelGuideBtn" aria-expanded="false" aria-controls="levelGuide">Help</button></p>
+        <div id="levels" class="levels" role="radiogroup" aria-label="How hard to search" hidden></div>
+        <p id="levelHint" class="level-hint" aria-live="polite" hidden></p>
+        <div id="levelGuide" class="level-guide" hidden></div>
       </div>
       <div id="searchOpts" class="search-opts" hidden>
       </div>
@@ -134,6 +137,7 @@
         <li><b>02</b><strong>Prices checked at the shop</strong><span>We confirm each price on the shop's own website wherever it lets us.</span></li>
         <li><b>03</b><strong>Only safe places to buy</strong><span id="reassure">Established UK retailers only. No marketplaces, no overseas drop-shippers.</span></li>
       </ul>
+      <div class="steps-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i><b>&pound;</b></i></div>
     </div>
   </header>
 

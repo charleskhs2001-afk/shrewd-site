@@ -1175,6 +1175,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     renderResults(data);
     if ('allowance' in data) renderAllowance(data.allowance);
     showNudges(data);
+    dropPrice(data);
   } catch (err) {
     if (state.query !== q) return;
     stopSearchingTimers();
@@ -1185,6 +1186,23 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
   setSearchBusy(false);
   // Bring the finished results to the top once the page has laid them out.
   requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
+// The lowest price counts down from the dearest shop's price, once, as the results arrive.
+function dropPrice(data) {
+  const g = data.groups && data.groups[0];
+  if (!g || !g.offers || g.offers.length < 2 || !window.requestAnimationFrame) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const low = g.offers[0].price, high = Math.max.apply(null, g.offers.map((o) => o.price || 0));
+  const els = [...document.querySelectorAll('#results .best-price, #groupList .group:first-child .shop:first-child .price')].filter((e) => e.textContent === money(low));
+  if (!(high > low) || !els.length) return;
+  const t0 = performance.now(), ms = 900;
+  (function step(now) {
+    const k = Math.min(1, Math.max(0, (now - t0) / ms)), left = Math.pow(1 - k, 3);
+    els.forEach((e) => { e.textContent = money(k < 1 ? low + (high - low) * left : low); });
+    if (k < 1) requestAnimationFrame(step);
+    else els.forEach((e) => e.classList.add('landed'));
+  })(t0);
 }
 
 // ---------- price history (dates and prices only; never which shop) ----------
@@ -1226,8 +1244,7 @@ function originHtml(data) {
       <p>From the link you pasted${o.price ? `: <a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a> sells it for <strong>${money(o.price)}</strong>.${cmp}` : ` (<a href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener">${esc(o.shop)}</a>). We could not read that shop's price.`}</p></div>`;
   }
   if (o.kind === 'photo') {
-    const more = o.names.filter((n) => n !== o.name);
-    return `<div class="origin photo-origin">${photoThumb()}<div><p class="searching-label">From your photo</p>${more.length ? `<p>Not right? Try:</p>${photoChoices(more)}` : ''}<button type="button" class="text-link" data-photo-again>Take another photo</button></div></div>`;
+    return `<div class="origin photo-origin">${photoThumb()}<div><p class="searching-label">From your photo</p><p>Not right? ${photos.length === 1 ? '<button type="button" class="text-link" data-photo-close>Add a close-up</button> or ' : ''}<button type="button" class="text-link" data-photo-again>${photos.length === 1 ? 'start again' : 'Try another photo'}</button></p></div></div>`;
   }
   if (o.kind === 'barcode') {
     return `<div class="origin"><p class="searching-label">Scanned barcode ${esc(o.code)}</p><p>${o.name ? `Comparing: <strong>${esc(o.name)}</strong>` : 'We could not find a name for this barcode, so we searched the number itself. If the results look wrong, type the product name instead.'}</p></div>`;
@@ -1235,10 +1252,9 @@ function originHtml(data) {
   return '';
 }
 // ---------- search with a photo ----------
-let photoUrl = '', photoRun = 0;
-const photoThumb = () => (photoUrl ? `<img class="photo-thumb" src="${esc(photoUrl)}" alt="Your photo">` : '');
-const photoChoices = (names) => `<div class="photo-picks">${names.map((n) => `<button type="button" class="btn btn-ghost" data-photo-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-let photoNames = [];
+let photos = [], photoRun = 0, photoClose = false; // photoClose: the next picture is a close-up of the same thing
+const photoThumb = () => (photos.length ? `<div class="photo-thumbs">${photos.map((p) => `<img class="photo-thumb" src="${esc(p)}" alt="Your photo">`).join('')}</div>` : '');
+let photoName = '';
 // Shrinks the picture on the device: quicker on mobile data, and it drops any location
 // details stored inside the original.
 function shrinkPhoto(file) {
@@ -1246,7 +1262,7 @@ function shrinkPhoto(file) {
     const src = URL.createObjectURL(file), img = new Image();
     const done = () => URL.revokeObjectURL(src);
     img.onload = () => {
-      const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+      const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(img.naturalWidth * k));
       c.height = Math.max(1, Math.round(img.naturalHeight * k));
@@ -1269,29 +1285,34 @@ function photoPanel(title, body) {
 }
 async function searchPhoto(file) {
   const run = ++photoRun;
-  const again = '<div class="problem-actions"><button type="button" class="btn" data-photo-again>Try another photo</button><button type="button" class="btn btn-ghost" data-focus-search>Type it instead</button></div>';
-  photoUrl = '';
+  const close = photoClose && photos.length === 1;
+  photoClose = false;
+  if (!close) photos = [];
   stopSearchingTimers();
   state.query = ''; // a search still running must not replace the photo screen
   setSearchBusy(false);
-  photoPanel('Looking at your photo', '<div class="track"><div class="runner"></div></div>');
+  const looking = () => photoPanel('Working it out', '<div class="track"><div class="runner"></div></div>');
+  looking();
   try {
     const small = await shrinkPhoto(file);
     if (run !== photoRun) return;
-    photoUrl = small;
-    photoPanel('Looking at your photo', '<div class="track"><div class="runner"></div></div>');
-    const r = await api('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo: small }) });
+    photos.push(small);
+    looking();
+    const r = await api('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photos: photos }) });
     if (run !== photoRun || state.query) return;
-    photoNames = r.names || [];
-    if (!photoNames.length) return photoPanel('We could not tell what that is', '<p>Get closer, with the label showing.</p>' + again);
-    if (r.sure) return pickPhoto(photoNames[0]);
-    photoPanel('Which one?', photoChoices(photoNames) + '<p><button type="button" class="text-link" data-photo-again>Take another photo</button></p>');
+    photoName = (r.names || [])[0] || '';
+    // Sure, or a close-up has already been given: straight to the prices.
+    if (photoName && (r.sure || close)) return pickPhoto();
+    if (close) return photoPanel('We could not work that out', photoAgain());
+    // One more picture settles it, which is easier than choosing from a list.
+    photoPanel('One more photo', `<p>Get close to the name or label.</p><div class="problem-actions"><button type="button" class="btn" data-photo-close>Take close-up</button>${photoName ? '<button type="button" class="btn btn-ghost" data-photo-pick>Skip</button>' : ''}</div>`);
   } catch (err) {
     if (run !== photoRun || state.query) return;
-    photoPanel(err && err.message ? err.message : 'We could not check that photo. Please try again.', again);
+    photoPanel(err && err.message ? err.message : 'We could not check that photo. Please try again.', photoAgain());
   }
 }
-function pickPhoto(name) { search(name, { origin: { kind: 'photo', name: name, names: photoNames } }); }
+const photoAgain = () => '<div class="problem-actions"><button type="button" class="btn" data-photo-again>Try another photo</button><button type="button" class="btn btn-ghost" data-focus-search>Type it instead</button></div>';
+function pickPhoto() { search(photoName, { origin: { kind: 'photo', name: photoName } }); }
 
 function linkProblem(msg) {
   $('#results').innerHTML = `<div class="searching" role="alert">${SPOTS.oops}<p class="searching-label">Paste a link</p><h2>We could not use that link</h2><p>${esc(msg)}</p><div class="problem-actions"><button type="button" class="btn" data-focus-search>Type the product name</button></div></div>`;
@@ -1363,6 +1384,7 @@ async function searchBarcode(code) {
 }
 
 // ---------- payments ----------
+const moneyShort = (n) => (n < 1 ? Math.round(n * 100) + 'p' : shortMoney(n));
 // Before a real payment, the shopper agrees to the terms and to seeing the deal straight
 // away, which the law requires before the 14-day right to cancel can end.
 function agreeThen(kind, offerId) {
@@ -1377,6 +1399,12 @@ function agreeThen(kind, offerId) {
     points = ['You see the shop and its link straight away.',
       'If the shop charges more than we showed, or has sold out, when you open the link within 24 hours, email us within 14 days for a full refund.'];
     tick = 'Show me the deal straight away. I understand that once it is shown, I cannot cancel it.';
+  } else if (kind === 'look') {
+    title = 'Gold look';
+    price = moneyShort(c.look.price) + ', one payment';
+    points = ['Changes the colours of Shrewd for you. It does not change prices or searches.',
+      c.account ? 'Saved to your account, so it works on any device you log in on.' : 'Works on this device. Log in first to have it on all your devices.'];
+    tick = 'Give me the look straight away. I understand that once I have it, I cannot cancel the purchase.';
   } else if (pack) {
     title = pack.credits + ' credits';
     price = shortMoney(pack.price) + ', one payment';
@@ -1782,6 +1810,11 @@ function closeBotChat() {
 })();
 function applyConfig() {
   const c = state.config;
+  // The Gold look: remembered here so the Customise panel works on every page.
+  if (c.look) {
+    try { if (c.look.owned) localStorage.setItem('goldLook', '1'); else localStorage.removeItem('goldLook'); } catch { /* private mode */ }
+    window.ShrewdLook = { price: c.look.price, off: c.payments === 'off', buy: () => agreeThen('look') };
+  }
   applyMarket(c.market);
   showPartners(c.market);
   document.title = `${c.siteName}: the lowest price from shops you can trust`;
@@ -1906,7 +1939,10 @@ function renderLevels() {
     return `<button type="button" class="level-pill${l.name === on ? ' is-on' : ''}" role="radio" aria-checked="${l.name === on}" data-level="${esc(l.name)}"${ok ? '' : ' aria-disabled="true"'} title="${esc(l.description)}">${esc(l.label)} <small>${l.credits} credit${l.credits === 1 ? '' : 's'}</small></button>`;
   }).join('');
   box.hidden = false;
+  const btn = $('#levelBtn');
+  if (btn) btn.hidden = false;
   const lv = c.levels.filter((l) => l.name === on)[0];
+  if (lv && $('#levelText')) $('#levelText').innerHTML = `${esc(lv.label)} <small>${lv.credits} credit${lv.credits === 1 ? '' : 's'}</small>`;
   const hint = $('#levelHint');
   if (hint && lv) {
     const left = creditsLeft();
@@ -1987,13 +2023,20 @@ document.addEventListener('click', (e) => {
     if (currentLevel() === t.dataset.deeper && state.query) search(state.query, { push: false });
     return;
   }
-  if (t.closest('#photoBtn') || t.closest('[data-photo-again]')) { $('#photoFile').click(); return; }
+  if (t.closest('#photoBtn') || t.closest('[data-photo-again]')) { photoClose = false; $('#photoFile').click(); return; }
+  if (t.closest('[data-photo-close]')) { photoClose = true; $('#photoFile').click(); return; }
   if (t.hasAttribute('data-open-help')) return openBotChat();
-  if (t.dataset.photoPick) return pickPhoto(t.dataset.photoPick);
+  if ('photoPick' in t.dataset) return pickPhoto();
   if (t.closest('#optBtn')) {
     const o = $('#searchOpts');
     o.hidden = !o.hidden;
     $('#optBtn').setAttribute('aria-expanded', String(!o.hidden));
+    return;
+  }
+  if (t.closest('#levelBtn')) {
+    const b = $('#levelBox');
+    b.hidden = !b.hidden;
+    $('#levelBtn').setAttribute('aria-expanded', String(!b.hidden));
     return;
   }
   if (t.id === 'levelGuideBtn') {
@@ -2173,6 +2216,7 @@ window.addEventListener('popstate', () => {
   const paid = params.get('paid');
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
+  else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
   else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and your monthly credits are ready.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
@@ -2182,6 +2226,7 @@ window.addEventListener('popstate', () => {
     history.replaceState({}, '', rest ? `/?${rest}` : '/');
   }
 
+  if (params.get('buy') === 'gold') { history.replaceState({}, '', '/'); if (state.config.look && !state.config.look.owned) agreeThen('look'); }
   renderRecent();
   loadPopular();
   // Shortcuts from holding down the home screen icon (Android).
