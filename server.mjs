@@ -10,7 +10,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
-import { aiSearch, setPlanStore } from './lib/ai-search.mjs';
+import { aiSearch, setPlanStore, planSearch } from './lib/ai-search.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
@@ -38,7 +38,7 @@ import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
-import { createCostLog } from './lib/costs.mjs';
+import { createCostLog, createTracker } from './lib/costs.mjs';
 import { unlockPence, unlockRule } from './lib/unlock-price.mjs';
 import { createMailer, verifyCodeEmail, priceDropEmail } from './lib/email.mjs';
 import { providerConfig, enabledProviders, pkcePair, authorizeUrl, exchangeCode, decodeJwt, emailFromClaims } from './lib/oauth.mjs';
@@ -315,7 +315,10 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           // Partner shops' product feeds (UK only, free): added before the price check, so
           // their prices are checked on the shop's own page like everyone else's.
           const withFeeds = (r) => { if (market.home) addFeedOffers(r, feeds.search(query), query); };
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage, market }).catch(() => {}); } });
+          // Prices are checked twice when extra shops turn up: each page is only visited once.
+          const pages = new Map();
+          const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
@@ -534,6 +537,18 @@ function allowLookup(ip) {
   buckets.set(ip, b);
   if (buckets.size > 20000) buckets.clear();
   return b.count <= 30;
+}
+
+// The same limit, counted apart, for asking what a vague search could mean.
+const optionBuckets = new Map();
+function allowOptions(ip) {
+  const now = Date.now();
+  let b = optionBuckets.get(ip);
+  if (!b || now - b.since > 5 * 60 * 1000) b = { count: 0, since: now };
+  b.count += 1;
+  if (optionBuckets.size > 20000) optionBuckets.clear();
+  optionBuckets.set(ip, b);
+  return b.count <= 40;
 }
 
 // Credits. Every search costs its level's credits (lib/levels.mjs), including ones
@@ -1159,6 +1174,28 @@ async function handleApi(req, res, url) {
         slots: { top: env('ADSENSE_SLOT_TOP'), results: env('ADSENSE_SLOT_RESULTS'), footer: env('ADSENSE_SLOT_FOOTER') },
       },
     });
+  }
+
+  // A vague search ("iphone") is answered with buttons to tap (which one, storage, colour)
+  // before any credit is used. The plan made here is the one the search then uses, so a
+  // search that needs no choices loses no time.
+  if (route === 'GET /api/options') {
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+    const none = { ask: false };
+    const market = marketOf(req, url);
+    if (q.length < 2 || !market.home || !process.env.ANTHROPIC_API_KEY) return json(res, 200, none);
+    const view = (x) => (x && x.vague && (x.suggestions || []).length > 1 ? { ask: true, options: x.suggestions.slice(0, 6), choices: x.choices || [] } : none);
+    const kept = await freshAtOrAbove(marketKey(q, market), 'quick');
+    if (kept) return json(res, 200, view(kept.result));
+    const access = await getAccess(req);
+    if (!isOwner(access.cookie) && allowanceState(req, access).left < 1) return json(res, 200, none); // the search says why
+    if (!allowOptions(clientIp(req))) return json(res, 200, none);
+    const tracker = createTracker();
+    const job = planSearch(q, tracker);
+    job.then(() => { const cost = tracker.totals(); if (cost.pence > 0) costLog.record({ level: 'plan', query: q, cost }); }).catch(() => {});
+    // Short answers, like the search itself: the page asks again while it is being worked out.
+    const plan = await Promise.race([job.catch(() => null), new Promise((r) => setTimeout(() => r('wait'), 6000))]);
+    return json(res, 200, plan === 'wait' ? { pending: true } : view(plan));
   }
 
   if (route === 'GET /api/search') {

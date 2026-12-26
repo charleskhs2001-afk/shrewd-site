@@ -6,6 +6,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - Not technical and often on a phone. Use short, plain answers with simple numbered steps, and do as much as possible for them.
 - For jobs on other websites (Render, AdSense, Awin, Cloudflare, IONOS), write a prompt they can paste into Claude in their browser. It must stop at logins, payments and secret keys. "You know the drill" means this.
 - British English, no exclamation marks, no emoji. Never invent figures or claims, and never say something is done unless it is.
+- They want questions kept very short, and buttons to tap rather than boxes to type in, both on the site and from Claude.
 - Never ask for secret keys in chat. They live only in Render's environment settings.
 
 ## Fixed rules
@@ -20,6 +21,8 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - Node 20, no framework. `server.mjs` has the routes, `lib/` the logic, `public/` the site.
 - `public/app.js` is the main browser code (ES module, avoids `?.`, `??`, `||=`, `??=`). `nav.js`, `extras.js`, `auth.js`, `theme.js`, `seasons.js`, `gifts.js` and `share.js` are ES5 for old Chromebooks.
 - Search is `lib/ai-search.mjs` (Claude web search), then `verify.mjs`, then `paywall.mjs`. Levels and credits are in `levels.mjs` and `credits.mjs`.
+- Speed: the planner looks a product up on the web only when it is unsure or the search is vague (`PLAN_RESEARCH=auto`), Quick and Standard run all their lookups together, and the bargain hunt runs while prices are checked. Keep new steps side by side, not one after another.
+- Vague searches ("iphone"): `GET /api/options` returns choices and the page shows buttons (which one, storage, colour) before any credit is used. The search then reuses the same plan. See `startSearch` in `app.js` and `planSearch` in `ai-search.mjs`.
 - Photo search: `lib/photo.mjs`, `POST /api/photo`. Photos are never saved.
 - Shrewd Bot: `lib/bot-chat.mjs`. It answers support questions first, then offers the `CONTACT_EMAIL` address.
 - Partner shops: `lib/affiliate.mjs`, `awin.mjs`, `partner-tips.mjs`. Payments: Stripe, `payments.mjs`.
@@ -27,7 +30,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 
 ## Testing and publishing
 - More than one Claude account works on this. Get the latest `main` and read its recent changes before starting.
-- `node test/search-offline.mjs` must pass (63 tests when this was written).
+- `node test/search-offline.mjs` must pass (64 tests when this was written).
 - To look at it: `PORT=4123 node server.mjs`, then check iPhone, flip phone (260px), iPad and computer sizes for sideways overflow.
 - Render service "shrewd-uk" publishes whatever is on `main`, usually within a few minutes. It is on the free plan, so it can sleep and be slow to wake.
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.
@@ -38,5 +41,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
    - The ad script loads only after Accept, only on the home page. **Do not change how the ad script or the cookie banner works without asking the owner first.**
    - Ideas not agreed: the ad script in the head of home, deals, terms and privacy with `pauseAdRequests = 1`, unpaused only on Accept, published only if a real test shows no ad cookies before Accept, with the privacy page updated to match; and a Google-certified banner, which Google requires for personalised ads in the UK.
 2. **Address change.** The owner reports it is finished in Google sign-in, AdSense, Search Console, Awin, Stripe and Cloudflare. Only the TikTok bio link has not been checked.
-3. **Awin:** ask whether `AWIN_API_TOKEN` (new partners added daily) and `AWIN_FEED_KEY` (product feeds) are set in Render. A real affiliate link has not been tested.
-4. **Photo search** has only been tested with mocked answers. Ask how it did with a real product.
+3. **Awin:** `AWIN_API_TOKEN` (new partners added daily) and `AWIN_FEED_KEY` (product feeds) were not in Render on 25 December 2026. The owner needs to add them. A real affiliate link has not been tested.
+4. **Google cookie message.** The owner agreed to swap the banner for Google's certified one, and to see it before it goes live. "Shrewd cookie message" is published in AdSense (Privacy & messaging). The site change is ready on the `cookie-banner` branch: only Google's small message script loads first, and the advert script loads only after Consent. Before merging: check on the real site that the message appears and that no advert cookies are set before Consent, then ask the owner for a yes.
+5. **Check real search times** after the speed work of 26 December 2026. It was measured only with stand-in answers.
+6. **Photo search** has only been tested with mocked answers. Ask how it did with a real product.
