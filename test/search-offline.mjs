@@ -508,7 +508,7 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   assert.deepEqual(splitCharge(8, 3, 2), { ok: false, need: 8, have: 5 });
   assert.deepEqual(splitCharge(2, 0, 2), { ok: true, monthly: 0, pack: 2 });
   const cat = buildCatalogue({});
-  assert.deepEqual(cat.monthly, { visitor: 1, free: 5, plus: 80, pro: 200 });
+  assert.deepEqual(cat.monthly, { visitor: 1, free: 5, lite: 30, plus: 120, pro: 200 });
   assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
   assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
@@ -550,6 +550,10 @@ await test('payments: plans and packs in test mode', async () => {
   assert.ok(pro.subscription);
   const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(old.kind, 'plus', 'old membership button buys Plus');
+  const lite = await P.getSession((await P.createCheckout({ kind: 'lite', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
+  assert.equal(lite.kind, 'lite'); assert.ok(lite.subscription);
+  const { planOf } = await import('../lib/credits.mjs');
+  assert.equal(planOf('lite'), 'lite'); assert.equal(planOf('pro'), 'pro'); assert.equal(planOf(undefined), 'plus');
   await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
   const look = await P.getSession((await P.createCheckout({ kind: 'look', amountPence: 99, accountId: 'abc', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(look.kind, 'look'); assert.equal(look.subscription, null); assert.equal(look.metadata.uid, 'abc');

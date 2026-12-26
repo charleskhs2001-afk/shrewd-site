@@ -378,7 +378,7 @@
     if (!a) return '';
     if (a.unlimited) return 'Pro \u00b7 unlimited searches';
     var n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
-    var label = a.plan === 'pro' ? 'Pro' : a.plan === 'plus' || a.member ? 'Plus' : '';
+    var label = a.plan === 'pro' ? 'Pro' : a.plan === 'lite' ? 'Lite' : a.plan === 'plus' || a.member ? 'Plus' : '';
     return (label ? label + ' \u00b7 ' : '') + n + ' credit' + (n === 1 ? '' : 's') + ' left';
   }
 
