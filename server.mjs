@@ -73,6 +73,7 @@ if (process.env.NODE_ENV === 'production' || env('RENDER')) {
 }
 const SITE_NAME = env('SITE_NAME', 'Shrewd');
 const UNLOCK_PENCE = Number(env('UNLOCK_PENCE', '200'));
+const LOOK_PENCE = Math.max(30, Math.round(Number(env('LOOK_PENCE', '99')) || 99)); // the Gold look, one payment (Stripe's minimum is 30p)
 const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '599'));
 // Each fresh search costs money, so a result is reused for a day; the price check on
 // the shops' own pages still runs when it is first found.
@@ -378,7 +379,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}) };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}), ...(v.lk ? { lk: 1 } : {}) };
   } catch {
     return { s: [] };
   }
@@ -438,7 +439,8 @@ async function getAccess(req) {
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
   // Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
   const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : cookie.pk === 'pro' ? 'pro' : 'plus';
-  return { cookie, account, sub, cust, planKind, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
+  const look = isOwner(cookie) || Boolean(cookie.lk || account?.look); // has the Gold look
+  return { cookie, account, sub, cust, planKind, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
 
 // Rate limits for account log in and sign up, per 15 minutes: 30 tries per internet
@@ -1146,6 +1148,7 @@ async function handleApi(req, res, url) {
       unlockRule: unlockRule(process.env),
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: CATALOGUE.plans.plus.pricePence / 100,
+      look: { owned: access.look, price: LOOK_PENCE / 100 },
       freePerMonth: FREE_PER_MONTH,
       guestPerMonth: GUEST_PER_MONTH,
       memberPerMonth: MEMBER_PER_MONTH,
@@ -1325,7 +1328,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req).catch(() => null);
     if (!body) return json(res, 400, { error: 'Bad request.' });
     const k0 = String(body.kind || 'unlock');
-    const kind = k0 === 'subscription' ? 'plus' : PLAN_KINDS.includes(k0) || PACK_KINDS.includes(k0) ? k0 : 'unlock';
+    const kind = k0 === 'subscription' ? 'plus' : PLAN_KINDS.includes(k0) || PACK_KINDS.includes(k0) || k0 === 'look' ? k0 : 'unlock';
     const q = String(body.q || '').slice(0, 120);
     const buyer = kind === 'unlock' ? null : await getAccess(req);
     // Packs are kept on an account, so they need one.
@@ -1335,6 +1338,7 @@ async function handleApi(req, res, url) {
       // Two subscriptions at once would charge twice, so a change of plan goes through cancelling first.
       return json(res, 409, { error: buyer.planKind === kind ? `You are already on ${CATALOGUE.plans[kind].name}.` : `You already have ${CATALOGUE.plans[buyer.planKind || 'plus'].name}. To change plan, cancel it under Manage membership first, then join ${CATALOGUE.plans[kind].name}.` });
     }
+    if (kind === 'look' && buyer.look) return json(res, 409, { error: 'You already have the Gold look. Pick it under Customise.' });
     let offer = null;
     if (kind === 'unlock') {
       const id = String(body.offerId || '');
@@ -1371,7 +1375,7 @@ async function handleApi(req, res, url) {
         offer,
         query: q,
         accountId: buyer && buyer.account ? buyer.account.id : null,
-        amountPence: kind === 'unlock' ? unlockAmount : null,
+        amountPence: kind === 'unlock' ? unlockAmount : kind === 'look' ? LOOK_PENCE : null,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -1409,6 +1413,12 @@ async function handleApi(req, res, url) {
       const added = await accounts.addPack(acct, credits, session.id).then(() => true, (err) => { console.error('pack credit failed:', id, err.message); return false; });
       if (!added) return redirect(res, '/account.html?paid=pack-missing');
       return redirect(res, `/account.html?paid=pack&credits=${credits}`);
+    } else if (session.kind === 'look') {
+      // Kept in this browser, and on the account (if they were logged in) for any device.
+      cookie.lk = 1;
+      const uid = session.metadata?.uid || (liveUid(cookie) ? cookie.uid : null);
+      const acct = uid ? await accounts.get(uid).catch(() => null) : null;
+      if (acct && !acct.look) { acct.look = session.id; await accounts.save(acct).catch((err) => console.error('keep look failed:', id, err.message)); }
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
     }
