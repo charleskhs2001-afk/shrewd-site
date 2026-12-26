@@ -604,7 +604,8 @@ function allowanceState(req, access, now = new Date()) {
   const monthlyLeft = Math.max(0, perMonth - m);
   const pack = acct ? accounts.packCredits(acct) : 0;
   const unlimited = member && plan === 'pro' && Boolean(CATALOGUE.plans.pro.unlimited);
-  return { member, plan, unlimited, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
+  const openLevels = (member && CATALOGUE.plans[plan] && CATALOGUE.plans[plan].openLevels) || [];
+  return { member, plan, unlimited, openLevels, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
 function allowanceView(req, access) {
@@ -612,7 +613,7 @@ function allowanceView(req, access) {
   const a = allowanceState(req, access);
   if (a.unlimited) return { plan: a.plan, member: true, guest: false, unlimited: true, left: null, packCredits: a.pack, levels: LEVELS.map((l) => l.name) };
   return {
-    plan: a.plan, member: a.member, guest: a.guest, ...(a.unverified ? { unverified: true } : {}),
+    plan: a.plan, member: a.member, guest: a.guest, ...(a.unverified ? { unverified: true } : {}), ...(a.openLevels.length ? { openLevels: a.openLevels } : {}),
     left: a.left, monthlyLeft: a.monthlyLeft, packCredits: a.pack, perMonth: a.perMonth,
     leftThisMonth: a.left, // older pages
     levels: a.guest || a.unverified ? [VISITOR_LEVEL] : LEVELS.map((l) => l.name),
@@ -620,7 +621,7 @@ function allowanceView(req, access) {
 }
 
 const upgradeOptions = () => ({
-  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}) })),
+  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}), ...(CATALOGUE.plans[k].openLevels ? { openLevels: CATALOGUE.plans[k].openLevels } : {}) })),
   packs: PACK_KINDS.map((k) => ({ id: k, name: CATALOGUE.packs[k].name, price: CATALOGUE.packs[k].pricePence / 100, credits: CATALOGUE.packs[k].credits })),
 });
 
@@ -635,8 +636,8 @@ async function useAllowance(req, access, searchKey, level) {
   const ck = (w) => `${w}|${searchKey}|${level.name}`;
   const seen = counted.get(ck(first));
   if (seen && Date.now() - seen.at < 30 * 60 * 1000) return { ok: true };
-  const split = splitCharge(a.unlimited ? 0 : level.credits, a.monthlyLeft, a.pack); // Pro: nothing is taken
-  if (!split.ok) return { ok: false, member: a.member, guest: a.guest, unverified: a.unverified, plan: a.plan, why: 'credits', need: split.need, have: split.have };
+  const split = splitCharge(a.unlimited || a.openLevels.includes(level.name) ? 0 : level.credits, a.monthlyLeft, a.pack); // unlimited: nothing is taken
+  if (!split.ok) return { ok: false, member: a.member, guest: a.guest, unverified: a.unverified, plan: a.plan, open: a.openLevels.length > 0, why: 'credits', need: split.need, have: split.have };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
   const charge = { at: Date.now(), month: a.month, whos: a.whos, acct: access.account ? access.account.id : null, useAcct: Boolean(a.useAcct), monthly: split.monthly, pack: split.pack, refunded: false };
@@ -644,7 +645,7 @@ async function useAllowance(req, access, searchKey, level) {
     usage.set(a.monthOf(w), (usage.get(a.monthOf(w)) || 0) + split.monthly);
     counted.set(ck(w), charge);
   }
-  if (access.account && !a.unlimited) {
+  if (access.account && (split.monthly || split.pack)) {
     counted.set(ck(`a:${access.account.id}`), charge);
     // If the store is unreachable, still allow the search; the device count still applies.
     // If the store is unreachable, monthly credits still count on the device; bought pack
@@ -697,6 +698,7 @@ function limitMessage(allowed, level) {
   const pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
   const money = (p) => `£${(p / 100).toFixed(2)}`;
   const proOn = sale.plans.includes('pro');
+  if (allowed.open) return `${have} Quick and Standard searches are still unlimited for you. For more ${level.label} searches, buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
   if (allowed.plan === 'pro' || (allowed.member && !proOn)) return `${have} Try a lighter level, or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}). Monthly credits reset on the 1st.`;
   if (allowed.plan === 'plus' || allowed.plan === 'lite') return `${have} Try a lighter level, move to Pro (${pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
   return `${have} Try a lighter level, join a plan (from ${money(CATALOGUE.plans[sale.plans[0]].pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
@@ -1362,7 +1364,7 @@ async function handleApi(req, res, url) {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     const catalogue = [
-      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : ''})` })),
+      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : CATALOGUE.plans[k].openLevels ? ', deeper searches only' : ''})` })),
       ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
     ];
     const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')), categorise });
