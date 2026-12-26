@@ -233,13 +233,13 @@
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
           $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : plans[j].credits + ' credits') + ', ' + pounds(plans[j].price) + ' a month</button> ';
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<button type="button" class="btn" data-buy="' + esc(plans[j].id) + '"' + (off ? ' disabled' : '') + '>Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month</button> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           var plus = plans[0] || { credits: 80, price: 4.99 }, pro = plans[1] || { credits: 200, price: 9.99 };
           $('#memText').textContent = c.subscriber
             ? (c.owner ? 'Owner access: everything is unlocked.' : 'You are on ' + planName + ': every cheapest shop is unlocked. To change plan, cancel here first, then join the other plan.')
-            : 'Plus (' + plus.credits + ' credits, ' + pounds(plus.price) + ' a month) and Pro (' + (pro.unlimited ? 'unlimited searches' : pro.credits + ' credits') + ', ' + pounds(pro.price) + ' a month) unlock every cheapest shop. Cancel at any time.';
+            : 'Plus (' + Math.floor(plus.credits / 2) + ' Standard searches, ' + pounds(plus.price) + ' a month) and Pro (' + (pro.unlimited ? 'unlimited searches' : pro.credits + ' credits') + ', ' + pounds(pro.price) + ' a month) unlock every cheapest shop. Cancel at any time.';
           $('#manageBtn').hidden = !canManage;
           loadWatch();
           loadInvite();
