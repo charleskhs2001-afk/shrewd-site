@@ -377,6 +377,7 @@
     var a = c.allowance;
     if (!a) return '';
     if (a.unlimited) return 'Pro \u00b7 unlimited searches';
+    if (a.openLevels) return 'Lite \u00b7 unlimited searches';
     var n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
     var label = a.plan === 'pro' ? 'Pro' : a.plan === 'lite' ? 'Lite' : a.plan === 'plus' || a.member ? 'Plus' : '';
     return (label ? label + ' \u00b7 ' : '') + n + ' credit' + (n === 1 ? '' : 's') + ' left';
@@ -389,9 +390,13 @@
       slot.innerHTML = '<a class="btn btn-ghost-light auth-btn" href="/owner.html"><span>Owner</span></a>';
       return;
     }
+    if (c.account) { try { localStorage.setItem('shrewdMember', '1'); } catch (err) { /* private mode */ } }
     if (!c.account) {
-      slot.innerHTML = '<a id="accountLink" class="btn btn-ghost-light auth-btn" href="/account.html" data-auth="login">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.8 4.2-5.6 7.5-5.6s6.2 1.8 7.5 5.6"/></svg><span>Log in</span></a>';
+      // Someone who has never logged in here needs the new-account form; others the log-in one.
+      var before = false;
+      try { before = localStorage.getItem('shrewdMember') === '1'; } catch (err) { /* private mode */ }
+      slot.innerHTML = '<a id="accountLink" class="btn btn-ghost-light auth-btn" href="/account.html" data-auth="' + (before ? 'login' : 'signup') + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.8 4.2-5.6 7.5-5.6s6.2 1.8 7.5 5.6"/></svg><span>Log in for free</span></a>';
       return;
     }
     var initial = esc((c.account.email || '?').charAt(0).toUpperCase());
