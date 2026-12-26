@@ -376,6 +376,7 @@
     if (c.owner) return 'No credit limit';
     var a = c.allowance;
     if (!a) return '';
+    if (a.unlimited) return 'Pro \u00b7 unlimited searches';
     var n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
     var label = a.plan === 'pro' ? 'Pro' : a.plan === 'plus' || a.member ? 'Plus' : '';
     return (label ? label + ' \u00b7 ' : '') + n + ' credit' + (n === 1 ? '' : 's') + ' left';
