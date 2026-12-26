@@ -1688,16 +1688,14 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .steps-art.is-live i { transition: none; will-change: transform; }
 .steps-art.has-moved i { animation: none; } /* so they do not grow in again afterwards */
 
-/* Touch (feel.js): buttons spring back, coins stack on the green pound bar, and the other
-   steps each lift out a small thing. Kept gentle: the owner asked for nice, not crazy. */
+/* Touch (feel.js): buttons spring back, coins stack on the green pound bar, and the
+   steps glow when pressed. Kept plain and gentle: the owner found little pictures childish. */
 @media (prefers-reduced-motion: no-preference) { .boing { animation: boing 0.42s var(--ease); } }
 @keyframes boing { 0% { scale: 0.95; } 38% { scale: 1.045; } 68% { scale: 0.99; } 100% { scale: 1; } }
 .steps-art i:last-child { cursor: pointer; }
 .home .hero > .over-steps { height: 0; max-width: 860px; margin: 0 auto; z-index: 2; pointer-events: none; }
-.stack, .lifted { position: absolute; }
-.stack { width: 0; height: 0; }
+.stack { position: absolute; width: 0; height: 0; }
 .flat-coin { position: absolute; left: 0; height: 11px; border-radius: 50% / 46%; background: linear-gradient(90deg, #C99A45, #F6E2AE 38%, #E3BE72 70%, #B98A3A); box-shadow: inset 0 -3px 0 rgba(122, 82, 20, 0.38), inset 0 1px 0 rgba(255, 250, 230, 0.8); }
-.lifted svg { display: block; width: 100%; height: 100%; }
 .searched .over-steps, .all-open .over-steps { display: none; }
 
 /* Holiday toys (toys.js): snow and a toy on the search bar, people behind the steps. */
