@@ -510,6 +510,7 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   const cat = buildCatalogue({});
   assert.deepEqual(cat.monthly, { visitor: 1, free: 5, lite: 30, plus: 120, pro: 200 });
   assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
+  assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal(buildCatalogue({ LITE_UNLIMITED: '0' }).plans.lite.openLevels, undefined);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
   assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
   const A = createAccounts(memoryStore());
@@ -1033,7 +1034,8 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   const { buildCatalogue } = await import('../lib/credits.mjs');
   const { plansLine } = await import('../lib/bot-chat.mjs');
   const { freeMonthEmail } = await import('../lib/email.mjs');
-  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: false });
+  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: true });
+  assert.equal(cleanSale(null, { FREE_MONTH: '0' }).freeMonth, false);
   assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro'], freeMonth: true });
   assert.deepEqual(cleanSale({ plans: [] }, {}).plans, ['lite'], 'never nothing on sale');
   assert.equal(new Date(nextMonth(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T09:00:00.000Z');
