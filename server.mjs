@@ -600,12 +600,14 @@ function allowanceState(req, access, now = new Date()) {
   const perMonth = unverified ? MONTHLY.visitor : (MONTHLY[plan] || 0) + bonus;
   const monthlyLeft = Math.max(0, perMonth - m);
   const pack = acct ? accounts.packCredits(acct) : 0;
-  return { member, plan, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
+  const unlimited = member && plan === 'pro' && Boolean(CATALOGUE.plans.pro.unlimited);
+  return { member, plan, unlimited, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
 function allowanceView(req, access) {
   if (isOwner(access.cookie)) return null;
   const a = allowanceState(req, access);
+  if (a.unlimited) return { plan: a.plan, member: true, guest: false, unlimited: true, left: null, packCredits: a.pack, levels: LEVELS.map((l) => l.name) };
   return {
     plan: a.plan, member: a.member, guest: a.guest, ...(a.unverified ? { unverified: true } : {}),
     left: a.left, monthlyLeft: a.monthlyLeft, packCredits: a.pack, perMonth: a.perMonth,
@@ -615,7 +617,7 @@ function allowanceView(req, access) {
 }
 
 const upgradeOptions = () => ({
-  plans: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits })),
+  plans: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}) })),
   packs: PACK_KINDS.map((k) => ({ id: k, name: CATALOGUE.packs[k].name, price: CATALOGUE.packs[k].pricePence / 100, credits: CATALOGUE.packs[k].credits })),
 });
 
@@ -630,7 +632,7 @@ async function useAllowance(req, access, searchKey, level) {
   const ck = (w) => `${w}|${searchKey}|${level.name}`;
   const seen = counted.get(ck(first));
   if (seen && Date.now() - seen.at < 30 * 60 * 1000) return { ok: true };
-  const split = splitCharge(level.credits, a.monthlyLeft, a.pack);
+  const split = splitCharge(a.unlimited ? 0 : level.credits, a.monthlyLeft, a.pack); // Pro: nothing is taken
   if (!split.ok) return { ok: false, member: a.member, guest: a.guest, unverified: a.unverified, plan: a.plan, why: 'credits', need: split.need, have: split.have };
   if (usage.size > 50000) usage.clear();
   if (counted.size > 50000) counted.clear();
@@ -639,7 +641,7 @@ async function useAllowance(req, access, searchKey, level) {
     usage.set(a.monthOf(w), (usage.get(a.monthOf(w)) || 0) + split.monthly);
     counted.set(ck(w), charge);
   }
-  if (access.account) {
+  if (access.account && !a.unlimited) {
     counted.set(ck(`a:${access.account.id}`), charge);
     // If the store is unreachable, still allow the search; the device count still applies.
     // If the store is unreachable, monthly credits still count on the device; bought pack
@@ -684,7 +686,7 @@ function limitMessage(allowed, level) {
   const plus = CATALOGUE.plans.plus, pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
   const money = (p) => `£${(p / 100).toFixed(2)}`;
   if (allowed.plan === 'pro') return `${have} Try a lighter level, or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}). Monthly credits reset on the 1st.`;
-  if (allowed.plan === 'plus') return `${have} Try a lighter level, move to Pro (${pro.credits} credits for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
+  if (allowed.plan === 'plus') return `${have} Try a lighter level, move to Pro (${pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
   return `${have} Try a lighter level, join Plus (${plus.credits} credits for ${money(plus.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
 }
 
@@ -1298,7 +1300,7 @@ async function handleApi(req, res, url) {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     const catalogue = [
-      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month)` })),
+      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : ''})` })),
       ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
     ];
     const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')), categorise });
