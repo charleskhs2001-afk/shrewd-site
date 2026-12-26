@@ -816,9 +816,9 @@ function showNudges(data) {
     const left = `You have ${a.left} credit${a.left === 1 ? '' : 's'} left.`;
     if (a.guest) cards.push(nudgeHtml(`${left} Sign up free for ${c.freePerMonth || 5} credits a month.`, '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
     else if (a.unverified) cards.push(nudgeHtml(`${left} Confirm your email address to get ${c.freePerMonth || 5} credits a month. Check your email for a 6-digit code.`, '<a class="btn" href="/account.html">Enter my code</a>'));
-    else if (paying && a.plan === 'free') cards.push(nudgeHtml(`${left} ${pack ? `Get ${pack.credits} credits for ${shortMoney(pack.price)}` : 'Buy a credit pack'}${plus ? `, or join Plus for ${plus.credits} credits a month` : ''}.`,
+    else if (paying && a.plan === 'free') cards.push(nudgeHtml(`${left} ${pack ? `Get ${pack.credits} credits for ${shortMoney(pack.price)}` : 'Buy a credit pack'}${plus ? `, or join Plus for ${planSearches(plus)} a month` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${plus ? '<button type="button" class="btn btn-ghost" data-buy="plus">Join Plus</button>' : ''}`));
-    else if (paying && a.plan === 'plus') cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${planSearches(pro)}${pro.unlimited ? '' : ' a month'}` : ''}.`,
+    else if (paying && (a.plan === 'plus' || a.plan === 'lite')) cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${planSearches(pro)}${pro.unlimited ? '' : ' a month'}` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${pro ? '<a class="btn btn-ghost" href="/account.html#membership">About Pro</a>' : ''}`));
     else if (paying && a.plan === 'pro' && pack) cards.push(nudgeHtml(`${left} Top up with a credit pack. Monthly credits start again on the 1st.`,
       `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>`));
@@ -1830,6 +1830,7 @@ function applyConfig() {
   for (const p of c.plans || []) {
     for (const el of document.querySelectorAll(`[data-plan-price="${p.id}"]`)) el.textContent = shortMoney(p.price);
     for (const el of document.querySelectorAll(`[data-plan-credits="${p.id}"]`)) el.textContent = p.credits;
+    for (const el of document.querySelectorAll(`[data-plan-searches="${p.id}"]`)) el.textContent = planSearches(p);
   }
   for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerMonth;
   if (c.packs && $('#packButtons')) {
@@ -2225,7 +2226,7 @@ window.addEventListener('popstate', () => {
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
   else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
-  else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and ${paid === 'pro' && state.config.allowance && state.config.allowance.unlimited ? 'you can search as much as you like' : 'your monthly credits are ready'}.`);
+  else if (paid === 'subscription' || paid === 'lite' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : paid === 'lite' ? 'Lite' : 'Plus'} is active. Every lowest price is now unlocked for you, and ${paid === 'pro' && state.config.allowance && state.config.allowance.unlimited ? 'you can search as much as you like' : 'your monthly credits are ready'}.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
   if (paid) {
