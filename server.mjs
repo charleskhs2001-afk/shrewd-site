@@ -37,7 +37,7 @@ import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
-import { buildCatalogue, splitCharge, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
+import { buildCatalogue, splitCharge, planOf, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
 import { createCostLog, createTracker } from './lib/costs.mjs';
 import { unlockPence, unlockRule } from './lib/unlock-price.mjs';
 import { createMailer, verifyCodeEmail, priceDropEmail } from './lib/email.mjs';
@@ -438,8 +438,8 @@ async function getAccess(req) {
   else if (await payments.subscriptionActive(cookie.sub)) sub = cookie.sub;
   const subscriber = isOwner(cookie) || Boolean(sub);
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
-  // Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
-  const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : cookie.pk === 'pro' ? 'pro' : 'plus';
+  // Lite, Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
+  const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : planOf(cookie.pk);
   const look = isOwner(cookie) || Boolean(cookie.lk || account?.look); // has the Gold look
   return { cookie, account, sub, cust, planKind, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
@@ -683,11 +683,11 @@ function limitMessage(allowed, level) {
   const have = `You need ${allowed.need} credit${allowed.need === 1 ? '' : 's'} for a ${lv} and have ${allowed.have}.`;
   if (allowed.why === 'verify' || allowed.unverified) return `${allowed.why === 'verify' ? `${level.label} searches need a verified email address.` : have} Check your email for a 6-digit code to confirm your address and get ${MONTHLY.free} credits a month.`;
   if (allowed.guest) return `${have} Sign up free for ${MONTHLY.free} credits a month.`;
-  const plus = CATALOGUE.plans.plus, pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
+  const pro = CATALOGUE.plans.pro, p30 = CATALOGUE.packs.pack30;
   const money = (p) => `£${(p / 100).toFixed(2)}`;
   if (allowed.plan === 'pro') return `${have} Try a lighter level, or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}). Monthly credits reset on the 1st.`;
-  if (allowed.plan === 'plus') return `${have} Try a lighter level, move to Pro (${pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
-  return `${have} Try a lighter level, join Plus (${plus.credits} credits for ${money(plus.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
+  if (allowed.plan === 'plus' || allowed.plan === 'lite') return `${have} Try a lighter level, move to Pro (${pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
+  return `${have} Try a lighter level, join a plan (from ${money(CATALOGUE.plans.lite.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
 }
 
 // ---------- deal pages and invites ----------
@@ -1090,7 +1090,7 @@ async function handleApi(req, res, url) {
     const r = await readCache(marketKey(q, wMarket));
     const g = r?.groups?.find((x) => x.key === gkey);
     if (!g || typeof g.from !== 'number') return json(res, 404, { error: 'That price has expired. Please search again.' });
-    // Free accounts may watch 3 items, Plus 20, Pro 50 (WATCH_LIMIT_FREE/PLUS/PRO).
+    // Free accounts may watch 3 items, Lite 10, Plus 20, Pro 50 (WATCH_LIMIT_FREE/LITE/PLUS/PRO).
     const wAccess = await getAccess(req);
     const limit = watchLimit(isOwner(wAccess.cookie) ? 'pro' : wAccess.planKind || 'free');
     const others = accounts.watching(acct).filter((w) => !(w.q === (r.query || q) && w.key === gkey)).length;
@@ -1397,7 +1397,7 @@ async function handleApi(req, res, url) {
     if (!session?.paid) return redirect(res, '/?paid=failed');
     const cookie = readAccessCookie(req);
     if (session.kind === 'subscription' || PLAN_KINDS.includes(session.kind)) {
-      const planKind = session.kind === 'pro' ? 'pro' : 'plus';
+      const planKind = planOf(session.kind);
       cookie.sub = session.subscription;
       cookie.cust = session.customer;
       cookie.pk = planKind;
@@ -1490,7 +1490,7 @@ async function handleApi(req, res, url) {
     const cookie = readAccessCookie(req);
     // Membership bought on this device before logging in moves onto the account.
     if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
-      await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, cookie.pk === 'pro' ? 'pro' : 'plus').catch(() => {});
+      await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, planOf(cookie.pk)).catch(() => {});
     }
     cookie.uid = r.account.id;
     // "Stay logged in" (the default) keeps the login for as long as the cookie lasts (400 days).
@@ -1671,7 +1671,7 @@ async function handleOAuth(req, res, url) {
   await bindDevice(req, r.account.id);
   const cookie = readAccessCookie(req);
   if (cookie.sub && !(r.account.sub && await payments.subscriptionActive(r.account.sub)) && await payments.subscriptionActive(cookie.sub)) {
-    await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, cookie.pk === 'pro' ? 'pro' : 'plus').catch(() => {});
+    await accounts.linkSubscription(r.account, cookie.sub, cookie.cust, planOf(cookie.pk)).catch(() => {});
   }
   cookie.uid = r.account.id;
   delete cookie.ux;
