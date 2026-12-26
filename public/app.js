@@ -1384,6 +1384,7 @@ async function searchBarcode(code) {
 }
 
 // ---------- payments ----------
+const moneyShort = (n) => (n < 1 ? Math.round(n * 100) + 'p' : shortMoney(n));
 // Before a real payment, the shopper agrees to the terms and to seeing the deal straight
 // away, which the law requires before the 14-day right to cancel can end.
 function agreeThen(kind, offerId) {
@@ -1398,6 +1399,12 @@ function agreeThen(kind, offerId) {
     points = ['You see the shop and its link straight away.',
       'If the shop charges more than we showed, or has sold out, when you open the link within 24 hours, email us within 14 days for a full refund.'];
     tick = 'Show me the deal straight away. I understand that once it is shown, I cannot cancel it.';
+  } else if (kind === 'look') {
+    title = 'Gold look';
+    price = moneyShort(c.look.price) + ', one payment';
+    points = ['Changes the colours of Shrewd for you. It does not change prices or searches.',
+      c.account ? 'Saved to your account, so it works on any device you log in on.' : 'Works on this device. Log in first to have it on all your devices.'];
+    tick = 'Give me the look straight away. I understand that once I have it, I cannot cancel the purchase.';
   } else if (pack) {
     title = pack.credits + ' credits';
     price = shortMoney(pack.price) + ', one payment';
@@ -1803,6 +1810,11 @@ function closeBotChat() {
 })();
 function applyConfig() {
   const c = state.config;
+  // The Gold look: remembered here so the Customise panel works on every page.
+  if (c.look) {
+    try { if (c.look.owned) localStorage.setItem('goldLook', '1'); else localStorage.removeItem('goldLook'); } catch { /* private mode */ }
+    window.ShrewdLook = { price: c.look.price, off: c.payments === 'off', buy: () => agreeThen('look') };
+  }
   applyMarket(c.market);
   showPartners(c.market);
   document.title = `${c.siteName}: the lowest price from shops you can trust`;
@@ -2204,6 +2216,7 @@ window.addEventListener('popstate', () => {
   const paid = params.get('paid');
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
+  else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
   else if (paid === 'subscription' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : 'Plus'} is active. Every lowest price is now unlocked for you, and your monthly credits are ready.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
@@ -2213,6 +2226,7 @@ window.addEventListener('popstate', () => {
     history.replaceState({}, '', rest ? `/?${rest}` : '/');
   }
 
+  if (params.get('buy') === 'gold') { history.replaceState({}, '', '/'); if (state.config.look && !state.config.look.owned) agreeThen('look'); }
   renderRecent();
   loadPopular();
   // Shortcuts from holding down the home screen icon (Android).
