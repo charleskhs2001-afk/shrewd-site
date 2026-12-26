@@ -2,18 +2,26 @@
    Loaded in <head> so the page never flashes the wrong colours. Plain ES5 on purpose. */
 (function () {
   var KEY = 'theme';
+  // The browser's own bar matches the top of the page: light, dark.
+  var PANEL = { calm: ['#E6EEF3', '#14202A'], sage: ['#E8EFE8', '#16201A'], lavender: ['#EDEBF5', '#1D1A2B'], blush: ['#F7ECEE', '#271A1E'], sand: ['#F3EEE4', '#221D14'], classic: ['#FFFFFF', '#0A0A0B'], gold: ['#0A0F1C', '#0A0F1C'] };
   var root = document.documentElement;
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var trying = null; // a look being tried on in the Customise panel, not saved
   function chosen() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function apply() {
     var ac = null;
     try { ac = localStorage.getItem('accent'); } catch (e) { ac = null; }
     if (ac && ac !== 'default') root.setAttribute('data-accent', ac); else root.removeAttribute('data-accent');
+    var look = trying;
+    if (!look) { try { look = localStorage.getItem('look'); } catch (e) { look = null; } }
+    if (!/^(calm|sage|lavender|blush|sand|classic|gold)$/.test(look || '')) look = 'calm';
+    root.setAttribute('data-look', look);
     var c = chosen();
-    var dark = c ? c === 'dark' : !!(mq && mq.matches);
+    // Gold is a dark look, whichever the device prefers.
+    var dark = look === 'gold' || (c ? c === 'dark' : !!(mq && mq.matches));
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0A0A0B' : '#FFFFFF');
+    if (meta) meta.setAttribute('content', PANEL[look][dark ? 1 : 0]);
     var btns = document.querySelectorAll('[data-theme-toggle]');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-pressed', dark ? 'true' : 'false');
@@ -41,6 +49,10 @@
     apply: apply, toggle: toggle,
     // 'light', 'dark' or null to follow the device
     set: function (v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* this visit only */ } apply(); },
-    chosen: chosen
+    chosen: chosen,
+    look: function () { return root.getAttribute('data-look'); },
+    // Try a look on without keeping it; null goes back to the kept one.
+    tryLook: function (v) { trying = v; apply(); },
+    keepLook: function (v) { trying = null; try { if (v && v !== 'calm') localStorage.setItem('look', v); else localStorage.removeItem('look'); } catch (e) { trying = v; } apply(); }
   };
 })();
