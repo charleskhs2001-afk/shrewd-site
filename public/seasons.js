@@ -1,4 +1,4 @@
-/* The Customise panel (button at the bottom left): the shopper's own button colour,
+/* The Customise panel (button at the bottom left): the shopper's own look and button colour,
    light or dark, and a holiday theme that turns itself on when each holiday comes round.
    Plain older JavaScript on purpose so it runs on old phones and Chromebooks. */
 (function () {
@@ -147,8 +147,17 @@
   }
 
   // ---------- the panel ----------
+  // Each look: its name, then the panel, main and cheapest-price colours for its little picture.
+  var LOOKS = [
+    ['calm', 'Calm', '#E6EEF3', '#3D6280', '#436E59'], ['sage', 'Sage', '#E8EFE8', '#4A6954', '#3D6280'], ['lavender', 'Lavender', '#EDEBF5', '#625A91', '#436E59'],
+    ['blush', 'Blush', '#F7ECEE', '#8A5061', '#436E59'], ['sand', 'Sand', '#F3EEE4', '#6F5B3C', '#436E59'], ['classic', 'Classic', '#FFFFFF', '#0A0A0B', '#05673F'],
+    ['gold', 'Gold', '#0A0F1C', '#8A7444', '#E3C789']
+  ];
+  var trying = null; // the paid look, being tried on
+  function ownGold() { return get('goldLook') === '1'; }
+  function goldPrice() { var p = window.ShrewdLook && window.ShrewdLook.price; return typeof p === 'number' && p >= 1 ? '£' + p.toFixed(2) : Math.round((p || 0.99) * 100) + 'p'; }
   var COLOURS = [
-    ['default', 'Classic', '#0A0A0B'], ['navy', 'Navy', '#1E3A6E'], ['blue', 'Blue', '#2563EB'], ['purple', 'Purple', '#7C3AED'],
+    ['default', 'Match look', 'var(--main)'], ['black', 'Black', '#0A0A0B'], ['navy', 'Navy', '#1E3A6E'], ['blue', 'Blue', '#2563EB'], ['purple', 'Purple', '#7C3AED'],
     ['pink', 'Pink', '#DB2777'], ['red', 'Red', '#DC2626'], ['green', 'Green', '#067A4B'], ['festive', 'Festive', '#B3122E']
   ];
   var fab = document.createElement('button');
@@ -165,6 +174,12 @@
   }
   function render() {
     var acc = get('accent') || 'default', mode = window.ShrewdTheme && window.ShrewdTheme.chosen ? window.ShrewdTheme.chosen() || 'auto' : 'auto';
+    var now = trying || (window.ShrewdTheme && window.ShrewdTheme.look ? window.ShrewdTheme.look() : 'calm'), lk = '';
+    LOOKS.forEach(function (l) {
+      if (l[0] === 'gold' && window.ShrewdLook && window.ShrewdLook.off && !ownGold()) return; // payments not connected
+      lk += '<button type="button" class="cz-look" role="radio" data-look-pick="' + l[0] + '" aria-checked="' + (now === l[0]) + '"><span class="cz-pic" style="background:' + l[2] + '" aria-hidden="true"><i style="background:' + l[3] + ';opacity:.45"></i><i style="background:' + l[3] + '"></i><i style="background:' + l[4] + '"></i></span>' + l[1] + (l[0] === 'gold' && !ownGold() ? '<span class="cz-cost">' + goldPrice() + '</span>' : '') + '</button>';
+    });
+    var buy = trying === 'gold' ? '<div class="cz-buy"><p>You are trying Gold. One payment, no subscription.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button></div>' : '';
     var sw = '';
     COLOURS.forEach(function (c) { sw += '<button type="button" class="cz-sw" role="radio" data-acc="' + c[0] + '" aria-checked="' + (acc === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
     var seg = '';
@@ -173,6 +188,7 @@
     hols += '<h3>Coming up</h3>';
     upcoming.slice(0, 3).forEach(function (h) { hols += holRow(h, false); });
     layer.querySelector('.cz-body').innerHTML =
+      '<h3>Look</h3><div class="cz-looks" role="radiogroup" aria-label="Look">' + lk + '</div>' + buy +
       '<h3>Button colour</h3><div class="cz-swatches" role="radiogroup" aria-label="Button colour">' + sw + '</div>' +
       '<h3>Light or dark</h3><div class="cz-seg" role="radiogroup" aria-label="Light or dark">' + seg + '</div>' +
       '<h3>Holiday theme</h3>' + hols +
@@ -181,7 +197,7 @@
   function open() {
     if (!layer) {
       layer = document.createElement('div');
-      layer.innerHTML = '<div class="cz-back" data-close></div><div class="cz-panel" role="dialog" aria-modal="true" aria-labelledby="czH"><button type="button" class="cz-x" data-close aria-label="Close">×</button><h2 id="czH">Make it yours</h2><p class="muted">Saved on this device. Holiday themes switch on by themselves when each one comes round.</p><div class="cz-body"></div></div>';
+      layer.innerHTML = '<div class="cz-back" data-close></div><div class="cz-panel" role="dialog" aria-modal="true" aria-labelledby="czH"><button type="button" class="cz-x" data-close aria-label="Close">×</button><h2 id="czH">Make it yours</h2><p class="muted">Saved on this device.</p><div class="cz-body"></div></div>';
       layer.hidden = true;
       document.body.appendChild(layer);
       layer.addEventListener('click', onPanelClick);
@@ -195,6 +211,7 @@
   }
   function close() {
     if (!layer || layer.hidden) return;
+    if (trying) { trying = null; window.ShrewdTheme.tryLook(null); } // not bought: back to their own look
     root.className = root.className.replace(/\s*cz-open/g, '');
     setTimeout(function () { layer.hidden = true; }, 380);
     fab.focus();
@@ -203,6 +220,17 @@
     var t = e.target.closest ? e.target.closest('button, [data-close]') : null;
     if (!t) return;
     if (t.hasAttribute('data-close')) { close(); return; }
+    if (t.getAttribute('data-look-pick') && window.ShrewdTheme && window.ShrewdTheme.keepLook) {
+      var pick = t.getAttribute('data-look-pick');
+      if (pick === 'gold' && !ownGold()) { trying = 'gold'; window.ShrewdTheme.tryLook('gold'); click('on'); }
+      else { trying = null; window.ShrewdTheme.keepLook(pick); click('tap'); }
+      render(); var lp = layer.querySelector('[data-look-pick="' + pick + '"]'); if (lp) lp.focus();
+      return;
+    }
+    if (t.hasAttribute('data-buy-look')) {
+      if (window.ShrewdLook && window.ShrewdLook.buy) { close(); window.ShrewdLook.buy(); } else location.href = '/?buy=gold';
+      return;
+    }
     if (t.getAttribute('data-acc')) {
       var v = t.getAttribute('data-acc');
       put('accent', v === 'default' ? null : v);
@@ -225,7 +253,8 @@
       return;
     }
     if (t.hasAttribute('data-reset')) {
-      put('accent', null);
+      put('accent', null); trying = null;
+      if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook(null);
       if (window.ShrewdTheme && window.ShrewdTheme.set) window.ShrewdTheme.set(null);
       if (current) put('holiday:' + current.id, null);
       click('off'); applyHoliday(true); render();
