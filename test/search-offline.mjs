@@ -854,6 +854,32 @@ await test('bargain hunt: one extra look finds a cheaper shop', async () => {
   assert.ok(res.cost.pence < 10);
 });
 
+await test('no prices at all: one more look finds some', async () => {
+  const { aiSearch, setClientForTests, hasPrice } = await import('../lib/ai-search.mjs');
+  const t = 'Ninja Air Fryer 4.7L AF110UK';
+  let rescues = 0;
+  const reply = (offers) => ({ stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: { web_search_requests: 1 } },
+    content: [{ type: 'web_search_tool_result', content: offers.map((o) => ({ url: o.url })) }, { type: 'text', text: JSON.stringify({ products: offers.length ? [{ name: t, offers }] : [] }) }] });
+  const run = (good) => {
+    setClientForTests({ messages: {
+      create: async () => ({ usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'text', text: JSON.stringify({ category: 'Appliances', product: t, known: true }) }] }),
+      stream: (req) => {
+        const again = /did not show a price/.test(req.messages[0].content);
+        if (again) rescues++;
+        const r = reply(again && good ? [{ retailer: 'Argos', price: 99.99, url: 'https://www.argos.co.uk/product/1234567', title: t }] : [{ retailer: 'SharkNinja', price: 109.99, url: 'https://ninjakitchen.co.uk/product/af110uk', title: t }]);
+        return { finalMessage: async () => r, abort() {}, currentMessage: r };
+      },
+    } });
+    // The maker's page shows no price we can read, so that offer moves to "also sold at".
+    return aiSearch(t, { level: 'quick', verify: async (r) => { r.alsoAt = [{ retailer: 'SharkNinja' }]; for (const g of r.groups) g.offers = g.offers.filter((o) => o.retailer !== 'SharkNinja'); r.groups = r.groups.filter((g) => g.offers.length); } });
+  };
+  const ok = await run(true);
+  assert.equal(rescues, 1); assert.ok(hasPrice(ok)); assert.equal(ok.groups[0].offers[0].retailer, 'Argos'); assert.deepEqual(ok.sourceStats.rescue, { found: true });
+  const none = await run(false);
+  assert.equal(rescues, 2); assert.equal(hasPrice(none), false); assert.equal(none.alsoAt.length, 1);
+  setClientForTests(null);
+});
+
 await test('shop pages start loading while lookups are still running', async () => {
   const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
   const t = 'Wilson US Open Tennis Balls 4 Ball Tube';
