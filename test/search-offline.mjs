@@ -1027,4 +1027,29 @@ await test('Shrewd Bot support: helps first, hands over to a person when needed'
   if (had === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = had;
 });
 
+await test('Plans on sale: only Lite unless turned on, and the free month is charged on the date shown', async () => {
+  const { cleanSale, nextMonth } = await import('../lib/credits.mjs');
+  const { createPayments } = await import('../lib/payments.mjs');
+  const { buildCatalogue } = await import('../lib/credits.mjs');
+  const { plansLine } = await import('../lib/bot-chat.mjs');
+  const { freeMonthEmail } = await import('../lib/email.mjs');
+  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: false });
+  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro'], freeMonth: true });
+  assert.deepEqual(cleanSale({ plans: [] }, {}).plans, ['lite'], 'never nothing on sale');
+  assert.equal(new Date(nextMonth(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T09:00:00.000Z');
+  assert.equal(new Date(nextMonth(Date.UTC(2026, 11, 26, 9))).toISOString(), '2027-01-26T09:00:00.000Z');
+  const real = globalThis.fetch; let sent = null;
+  globalThis.fetch = async (u, o) => { sent = new URLSearchParams(o.body); return { ok: true, json: async () => ({ id: 'cs_test_1', url: 'https://x' }) }; };
+  const P = createPayments({ secretKey: 'sk_test', siteName: 'Shrewd', catalogue: buildCatalogue({}) });
+  const until = Date.UTC(2027, 0, 26, 9);
+  await P.createCheckout({ kind: 'lite', successUrl: 'a', cancelUrl: 'b', freeUntil: until });
+  assert.equal(sent.get('subscription_data[trial_end]'), String(until / 1000)); assert.equal(sent.get('payment_method_collection'), 'always');
+  assert.match(sent.get('custom_text[submit][message]'), /Free until 26 January 2027\. Then £2\.99 a month until you cancel/);
+  await P.createCheckout({ kind: 'lite', successUrl: 'a', cancelUrl: 'b' });
+  assert.equal(sent.get('subscription_data[trial_end]'), null, 'no free month unless given');
+  globalThis.fetch = real;
+  assert.match(plansLine([{ name: 'Lite', price: 2.99, credits: 30 }], true), /one paid plan: Lite £2\.99 a month \(30 credits, 15 Standard searches\).*first month free/);
+  assert.match(freeMonthEmail({ when: 'before', day: '26 January 2027', price: '£2.99', accountUrl: 'u' }).text, /costs £2\.99 a month until you cancel/);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
