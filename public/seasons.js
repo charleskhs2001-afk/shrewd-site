@@ -71,7 +71,8 @@
       tone(a, 'sine', 784, 784, t + 0.07, 0.35, 0.07);
       tone(a, 'sine', 1047, 1047, t + 0.15, 0.5, 0.06);
     }
-    if (navigator.vibrate) { try { navigator.vibrate(on ? [8, 40, 8] : soft ? 6 : 12); } catch (e) { /* ignore */ } }
+    if (window.ShrewdFeel) window.ShrewdFeel.buzz(on ? 'on' : soft ? 'tick' : 'tap');
+    else if (navigator.vibrate) { try { navigator.vibrate(on ? [8, 40, 8] : soft ? 6 : 12); } catch (e) { /* ignore */ } }
   }
 
   // ---------- falling (or rising) things ----------
@@ -97,8 +98,10 @@
   }
   function frame() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (hand && !sweep) near(hand, 0.7, 110);
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
+      if (p.px || p.py) { p.x += p.px; p.y += p.py; p.px *= 0.93; p.py *= 0.93; if (Math.abs(p.px) + Math.abs(p.py) < 0.02) p.px = p.py = 0; }
       p.w += 0.012; p.rot += 0.01; p.y += p.v * (1 + sweep * 9); p.x += Math.sin(p.w) * 0.35;
       if (fx === 'sparks') p.a = Math.max(0.05, p.a - 0.0008);
       if (p.y > innerHeight + 14 || p.y < -14) { if (sweep) continue; parts[i] = make(true); }
@@ -106,12 +109,23 @@
     }
     raf = requestAnimationFrame(frame);
   }
+  // Flakes drift out of the way of a finger or pointer, and scatter from a tap.
+  var hand = null, handTimer = 0;
+  function near(e, force, reach) {
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i], dx = p.x - e.clientX, dy = p.y - e.clientY, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (d < reach) { var k = force * (1 - d / reach) / d; p.px = (p.px || 0) + dx * k; p.py = (p.py || 0) + dy * k; }
+    }
+  }
+  function follow(e) { hand = e; clearTimeout(handTimer); handTimer = setTimeout(function () { hand = null; }, 120); }
   function startFx(kind) {
     if (still) return;
     if (!canvas) {
       canvas = document.createElement('canvas'); canvas.className = 'snow'; canvas.setAttribute('aria-hidden', 'true');
       document.body.appendChild(canvas); ctx = canvas.getContext('2d');
       window.addEventListener('resize', size);
+      window.addEventListener('pointermove', follow, { passive: true });
+      window.addEventListener('pointerdown', function (e) { near(e, 9, 190); }, { passive: true });
     }
     fx = kind; size(); sweep = 0; canvas.className = 'snow';
     var n = Math.min(kind === 'snow' ? 70 : 34, Math.round(innerWidth / (kind === 'snow' ? 18 : 34)));
@@ -206,6 +220,7 @@
       '<h3>Button colour</h3><div class="cz-swatches" role="radiogroup" aria-label="Button colour">' + sw + '</div>' +
       '<h3>Light or dark</h3><div class="cz-seg" role="radiogroup" aria-label="Light or dark">' + seg + '</div>' +
       '<h3>Holiday theme</h3>' + hols +
+      (window.ShrewdFeel && window.ShrewdFeel.can() ? '<h3>Touch</h3><div class="cz-dust"><span>Small buzz when you tap</span><button type="button" class="cz-switch" role="switch" data-buzz aria-checked="' + (get('buzz') !== 'off') + '" aria-label="Small buzz when you tap"><i></i></button></div>' : '') +
       '<button type="button" class="btn btn-ghost btn-small cz-reset" data-reset>Back to the standard look</button>';
   }
   function open() {
@@ -267,6 +282,11 @@
       var md = t.getAttribute('data-mode');
       if (window.ShrewdTheme && window.ShrewdTheme.set) window.ShrewdTheme.set(md === 'auto' ? null : md);
       click('tap'); render(); var mm = layer.querySelector('[data-mode="' + md + '"]'); if (mm) mm.focus();
+      return;
+    }
+    if (t.hasAttribute('data-buzz')) {
+      var bz = get('buzz') === 'off';
+      put('buzz', bz ? null : 'off'); t.setAttribute('aria-checked', bz ? 'true' : 'false'); click(bz ? 'on' : 'off');
       return;
     }
     if (t.getAttribute('data-hol')) {
