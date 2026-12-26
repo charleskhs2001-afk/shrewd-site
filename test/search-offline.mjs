@@ -479,6 +479,7 @@ await test('levels: config, env overrides, wave plan and search cap', async () =
   }
   assert.equal(wavePlan(levelByName('quick'), { shops }).length, 1, 'quick is one wave');
   assert.equal(wavePlan(levelByName('quick'), { shops })[0].length, 2, 'quick: whole web and big shops together');
+  assert.equal(wavePlan(levelByName('standard'), { shops }).length, 1, 'standard is one wave too');
   const b = searchBudget(5);
   assert.equal(b.take(3), 3); assert.equal(b.take(3), 2); assert.equal(b.take(1), 0);
   b.giveBack(1); assert.equal(b.left, 1);
@@ -726,6 +727,29 @@ await test('planner plans are reused from the store without calling Claude', asy
   const p = await planSearch('Test Widget XYZ');
   assert.equal(p.product, 'Test Widget');
   setPlanStore(null);
+});
+
+await test('planner: one call for a known product, shared by the page and the search, with choices', async () => {
+  const { planSearch, cleanChoices, setClientForTests } = await import('../lib/ai-search.mjs');
+  delete process.env.PLAN_RESEARCH;
+  const calls = [];
+  const answer = (o) => ({ usage: {}, content: [{ type: 'text', text: JSON.stringify(o) }] });
+  setClientForTests({ messages: { create: async (r) => {
+    calls.push(r.tools ? 'web' : 'plain');
+    return r.tools
+      ? answer({ category: 'Phones', product: 'Apple iPhone', known: true, vague: true, suggestions: ['A1', 'A2'], choices: [] })
+      : answer({ category: 'Home and kitchen', product: 'Zed 500', known: true, vague: false, suggestions: [], choices: [{ ask: 'Colour?', options: ['Black', 'Red'] }] });
+  } } });
+  const [a, b] = await Promise.all([planSearch('zed 500 blender qq'), planSearch('zed 500 blender qq')]);
+  assert.equal(a, b);
+  assert.deepEqual(calls, ['plain'], 'known product: no web look-up, one shared call');
+  const v = await planSearch('iphone');
+  assert.deepEqual(calls, ['plain', 'web'], 'plainly vague: straight to the web look-up');
+  assert.equal(v.vague, true);
+  setClientForTests(null);
+  assert.deepEqual(cleanChoices([{ ask: 'Colour?', options: ['Black', 'Black', 'Red'] }]), [{ ask: 'Colour', options: ['Black', 'Red'] }]);
+  assert.deepEqual(cleanChoices([{ ask: 'Colour', options: ['Black', 'Red'] }], 'iphone 16 black'), [], 'already typed');
+  assert.deepEqual(cleanChoices('nonsense'), []);
 });
 
 await test('email: off without a key, Resend request shape with one, no shop in price email', async () => {
