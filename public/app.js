@@ -2429,7 +2429,7 @@ document.addEventListener('keydown', (e) => {
   art.addEventListener('pointerdown', (e) => {
     follow(e);
     const from = at;
-    if (window.ShrewdFeel) { if (on === bars.length - 1) window.ShrewdFeel.coin(); else window.ShrewdFeel.lift(on); }
+    if (window.ShrewdFeel) { if (on === bars.length - 1) window.ShrewdFeel.coin(); else window.ShrewdFeel.glow(on); }
     for (const b of bars) { const d = Math.abs(b.mid - from) / w; setTimeout(() => { b.vy += (e.pointerType === 'mouse' ? 260 : 420) / (1 + d * 0.35); wake(); }, d * 55); }
     if (e.pointerType !== 'mouse') setTimeout(leave, 380);
   });
