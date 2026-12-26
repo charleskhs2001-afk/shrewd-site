@@ -1637,3 +1637,11 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
   .searched .bot-fab { left: auto; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); }
   .searched .to-top { right: 13px; bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
+
+/* Labels on two search levels: the one we recommend, and the best one. */
+.lv-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--pop); color: var(--on-pop); font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: 0; white-space: nowrap; }
+.home .level-pill { position: relative; }
+.level-pill .lv-tag { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); }
+.level-pill[data-level="ultimate"] .lv-tag { background: var(--fg); color: var(--bg); }
+.level-ask + .levels { margin-top: 16px; }
+@media (max-width: 640px) { .home .levels { row-gap: 22px; padding-top: 22px; } .level-pill .lv-tag { top: -17px; } }
