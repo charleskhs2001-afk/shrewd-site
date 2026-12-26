@@ -1,4 +1,4 @@
-/* The Customise panel (button at the bottom left): the shopper's own look and button colour,
+/* The Customise panel (button at the bottom left): the shopper's own look and a colour to go with it,
    light or dark, and a holiday theme that turns itself on when each holiday comes round.
    Plain older JavaScript on purpose so it runs on old phones and Chromebooks. */
 (function () {
@@ -38,8 +38,11 @@
     h.from = r[0]; h.to = r[1];
     if (today >= r[0] && today <= r[1]) current = h; else upcoming.push(h);
   });
+  // /?holiday=easter shows that holiday now, to see what it will look like. Nothing is saved.
+  var peek = (/[?&]holiday=([a-z]+)/.exec(location.search) || [])[1];
+  HOLIDAYS.forEach(function (h) { if (h.id === peek) { current = h; upcoming = HOLIDAYS.filter(function (x) { return x !== h; }); } });
   upcoming.sort(function (a, b) { return a.from - b.from; });
-  function holOn(h) { return get('holiday:' + h.id) !== 'off'; }
+  function holOn(h) { return h.id === peek || get('holiday:' + h.id) !== 'off'; }
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function when(d) { return d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 
@@ -104,6 +107,7 @@
       if (p.px || p.py) { p.x += p.px; p.y += p.py; p.px *= 0.93; p.py *= 0.93; if (Math.abs(p.px) + Math.abs(p.py) < 0.02) p.px = p.py = 0; }
       p.w += 0.012; p.rot += 0.01; p.y += p.v * (1 + sweep * 9); p.x += Math.sin(p.w) * 0.35;
       if (fx === 'sparks') p.a = Math.max(0.05, p.a - 0.0008);
+      if (fx === 'snow' && !sweep && window.ShrewdToys && window.ShrewdToys.land(p)) { parts[i] = make(true); continue; }
       if (p.y > innerHeight + 14 || p.y < -14) { if (sweep) continue; parts[i] = make(true); }
       draw(p);
     }
@@ -158,6 +162,7 @@
 
   function applyHoliday(animate) {
     var on = current && holOn(current), dust = !on && gold() && get('goldDust') !== 'off';
+    if (window.ShrewdToys) { if (on && !still) window.ShrewdToys.start(current.id); else window.ShrewdToys.stop(); }
     if (dust) { startFx('dust'); showHat(null); }
     else if (on) { startFx(current.fx); showHat(current.hat || null); }
     else { if (animate) stopFx(); showHat(null); }
@@ -174,10 +179,8 @@
   var trying = null; // the paid look, being tried on
   function ownGold() { return get('goldLook') === '1'; }
   function goldPrice() { var p = window.ShrewdLook && window.ShrewdLook.price; return typeof p === 'number' && p >= 1 ? '£' + p.toFixed(2) : Math.round((p || 0.99) * 100) + 'p'; }
-  var COLOURS = [
-    ['default', 'Match look', 'var(--main)'], ['black', 'Black', '#0A0A0B'], ['navy', 'Navy', '#1E3A6E'], ['blue', 'Blue', '#2563EB'], ['purple', 'Purple', '#7C3AED'],
-    ['pink', 'Pink', '#DB2777'], ['red', 'Red', '#DC2626'], ['green', 'Green', '#067A4B'], ['festive', 'Festive', '#B3122E']
-  ];
+  // The colours that go with each look, shown under it. The first is its own; the rest are in styles.css.
+  var TONES = { calm: ['Slate', 'Sea', 'Dusk', 'Plum'], sage: ['Sage', 'Olive', 'Pine', 'Clay'], lavender: ['Violet', 'Plum', 'Slate', 'Rose'], blush: ['Rose', 'Coral', 'Mauve', 'Cocoa'], sand: ['Sand', 'Clay', 'Moss', 'Slate'], classic: ['Black', 'Navy', 'Forest', 'Wine'] };
   var fab = document.createElement('button');
   fab.type = 'button'; fab.className = 'cz-fab'; fab.setAttribute('aria-haspopup', 'dialog');
   fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 004-4C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="lbl">Customise</span><span class="dot" aria-hidden="true"></span>';
@@ -191,15 +194,16 @@
       (live ? '<button type="button" class="cz-switch" role="switch" data-hol="' + h.id + '" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + h.name + ' theme"><i></i></button>' : '') + '</div>';
   }
   function render() {
-    var acc = get('accent') || 'default', mode = window.ShrewdTheme && window.ShrewdTheme.chosen ? window.ShrewdTheme.chosen() || 'auto' : 'auto';
-    var now = trying || (window.ShrewdTheme && window.ShrewdTheme.look ? window.ShrewdTheme.look() : 'calm'), lk = '';
+    var acc = root.getAttribute('data-accent') || '', mode = window.ShrewdTheme && window.ShrewdTheme.chosen ? window.ShrewdTheme.chosen() || 'auto' : 'auto';
+    var now = trying || (window.ShrewdTheme && window.ShrewdTheme.look ? window.ShrewdTheme.look() : 'calm'), lk = '', gd = '', tones = '', nm = '';
     LOOKS.forEach(function (l) {
+      if (l[0] === now) nm = l[1];
       if (l[0] === 'gold') return; // has its own card, below
       lk += '<button type="button" class="cz-look" role="radio" data-look-pick="' + l[0] + '" aria-checked="' + (now === l[0]) + '"><span class="cz-pic" style="background:' + l[2] + '" aria-hidden="true"><i style="background:' + l[3] + ';opacity:.45"></i><i style="background:' + l[3] + '"></i><i style="background:' + l[4] + '"></i></span>' + l[1] + '</button>';
     });
     var goldOn = now === 'gold', own = ownGold(), buy = '';
     if (own || !(window.ShrewdLook && window.ShrewdLook.off)) { // hidden while payments are not connected
-      lk += '<button type="button" class="cz-look cz-gold" role="radio" data-look-pick="gold" aria-checked="' + goldOn + '"><span class="cz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="cz-gold-t"><b>Shrewd Gold</b><small>' + (own ? 'Yours to keep' : goldOn ? 'You are trying it now' : 'Tap to try it free') + '</small></span>' + (own ? '' : '<span class="cz-cost">' + goldPrice() + '</span>') + '</button>';
+      gd = '<button type="button" class="cz-look cz-gold" role="radio" data-look-pick="gold" aria-checked="' + goldOn + '"><span class="cz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="cz-gold-t"><b>Shrewd Gold</b><small>' + (own ? 'Yours to keep' : goldOn ? 'You are trying it now' : 'Tap to try it free') + '</small></span>' + (own ? '' : '<span class="cz-cost">' + goldPrice() + '</span>') + '</button>';
       if (goldOn) {
         var sd = window.ShrewdTheme.shade ? window.ShrewdTheme.shade() : 'midnight', sh = '';
         SHADES.forEach(function (c) { sh += '<button type="button" class="cz-sw" role="radio" data-shade-pick="' + c[0] + '" aria-checked="' + (sd === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
@@ -208,16 +212,17 @@
           (own ? '' : '<p>All four colours. Pay once, keep it.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button>') + '</div>';
       }
     }
-    var sw = '';
-    COLOURS.forEach(function (c) { sw += '<button type="button" class="cz-sw" role="radio" data-acc="' + c[0] + '" aria-checked="' + (acc === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
+    if (TONES[now]) {
+      TONES[now].forEach(function (t, i) { var id = i ? now + '-' + i : ''; tones += '<button type="button" class="cz-sw" role="radio" data-acc="' + id + '" aria-checked="' + (acc === id) + '"><i' + (i ? ' data-accent="' + id + '"' : ' style="background:var(--main)"') + '></i>' + t + '</button>'; });
+      tones = '<div class="cz-tones"><p>Colours for ' + nm + '</p><div class="cz-swatches" role="radiogroup" aria-label="Colours for ' + nm + '">' + tones + '</div></div>';
+    }
     var seg = '';
     [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].forEach(function (m) { seg += '<button type="button" role="radio" data-mode="' + m[0] + '" aria-checked="' + (mode === m[0]) + '">' + m[1] + '</button>'; });
     var hols = current ? holRow(current, true) : '<p class="muted">No holiday theme right now.</p>';
     hols += '<h3>Coming up</h3>';
     upcoming.slice(0, 3).forEach(function (h) { hols += holRow(h, false); });
     layer.querySelector('.cz-body').innerHTML =
-      '<h3>Look</h3><div class="cz-looks" role="radiogroup" aria-label="Look">' + lk + '</div>' + buy +
-      '<h3>Button colour</h3><div class="cz-swatches" role="radiogroup" aria-label="Button colour">' + sw + '</div>' +
+      '<h3>Look</h3><div class="cz-looks" role="radiogroup" aria-label="Look">' + lk + '</div>' + tones + (gd ? '<div class="cz-looks" role="radiogroup" aria-label="Paid look">' + gd + '</div>' : '') + buy +
       '<h3>Light or dark</h3><div class="cz-seg" role="radiogroup" aria-label="Light or dark">' + seg + '</div>' +
       '<h3>Holiday theme</h3>' + hols +
       (window.ShrewdFeel && window.ShrewdFeel.can() ? '<h3>Touch</h3><div class="cz-dust"><span>Small buzz when you tap</span><button type="button" class="cz-switch" role="switch" data-buzz aria-checked="' + (get('buzz') !== 'off') + '" aria-label="Small buzz when you tap"><i></i></button></div>' : '') +
@@ -236,7 +241,7 @@
     layer.hidden = false;
     layer.getBoundingClientRect();
     root.className += ' cz-open';
-    setTimeout(function () { var f = layer.querySelector('.cz-sw[aria-checked="true"]') || layer.querySelector('.cz-x'); if (f) f.focus(); }, 60);
+    setTimeout(function () { var f = layer.querySelector('.cz-look[aria-checked="true"]') || layer.querySelector('.cz-x'); if (f) f.focus(); }, 60);
   }
   function close() {
     if (!layer || layer.hidden) return;
@@ -271,9 +276,9 @@
       if (window.ShrewdLook && window.ShrewdLook.buy) { close(); window.ShrewdLook.buy(); } else location.href = '/?buy=gold';
       return;
     }
-    if (t.getAttribute('data-acc')) {
+    if (t.hasAttribute('data-acc')) {
       var v = t.getAttribute('data-acc');
-      put('accent', v === 'default' ? null : v);
+      put('accent', v || null);
       if (window.ShrewdTheme) window.ShrewdTheme.apply();
       click('tap'); render(); var n = layer.querySelector('[data-acc="' + v + '"]'); if (n) n.focus();
       return;
@@ -290,7 +295,7 @@
       return;
     }
     if (t.getAttribute('data-hol')) {
-      var id = t.getAttribute('data-hol'), now = !holOn(current);
+      var id = t.getAttribute('data-hol'), now = !holOn(current); peek = null;
       put('holiday:' + id, now ? 'on' : 'off');
       t.setAttribute('aria-checked', now ? 'true' : 'false');
       click(now ? 'on' : 'off');

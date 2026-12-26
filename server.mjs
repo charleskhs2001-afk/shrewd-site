@@ -1014,7 +1014,7 @@ async function handleApi(req, res, url) {
   // BOT_DAILY_PENCE spent across everyone per day (default 100p); over either, fixed answers.
   if (route === 'POST /api/bot/chat') {
     const body = await readBody(req).catch(() => null);
-    const history = Array.isArray(body?.messages) ? body.messages.slice(-8) : [];
+    const history = Array.isArray(body?.messages) ? body.messages.slice(-10) : [];
     const last = history.filter((m) => m && m.role === 'user').map((m) => String(m.text || '')).slice(-3).join(' ').slice(0, 400);
     if (!last.trim()) return json(res, 400, { error: 'Say something first.' });
     const ip = clientIp(req), now = Date.now();
@@ -1040,7 +1040,7 @@ async function handleApi(req, res, url) {
       return json(res, 200, { text: fallbackReply(asked) + ' (I am taking a short break from chatting, so this is a quick answer.)', searches: [], partner: null, human: true });
     }
     try {
-      const r = await botReply(history, { partner });
+      const r = await botReply(history, { partner, page: body.page });
       if (r.usage) { botSpend.pence += usageCost(r.model, r.usage).pence; botSpend.messages++; }
       return json(res, 200, { ...(r.noKey ? { fallback: 'nokey' } : {}), text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null, human: human || Boolean(r.human) });
     } catch (err) {
