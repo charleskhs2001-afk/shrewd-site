@@ -1645,3 +1645,8 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .level-pill[data-level="ultimate"] .lv-tag { background: var(--fg); color: var(--bg); }
 .level-ask + .levels { margin-top: 16px; }
 @media (max-width: 640px) { .home .levels { row-gap: 22px; padding-top: 22px; } .level-pill .lv-tag { top: -17px; } }
+
+/* The steps move with a finger or pointer (app.js); dragging down still scrolls the page. */
+.steps-art { touch-action: pan-y; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.steps-art.is-live i { transition: none; will-change: transform; }
+.steps-art.has-moved i { animation: none; } /* so they do not grow in again afterwards */
