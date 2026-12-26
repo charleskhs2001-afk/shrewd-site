@@ -1,5 +1,5 @@
 /* How the site feels to touch: small buzzes on phones that allow them, buttons that spring
-   back, and the coins and glow on the steps under the search. Nothing here is needed for the site to work.
+   back, and a soft light on the steps under the search. Nothing here is needed for the site to work.
    Plain older JavaScript on purpose so it runs on old phones and Chromebooks. */
 (function () {
   var root = document.documentElement;
@@ -40,41 +40,13 @@
     setTimeout(function () { b.classList.remove('boing'); }, 450);
   }, true);
 
-  // The steps under the search. The green pound one drops a coin onto a stack; a full stack
-  // floats away and starts again. Pressing any other sends a soft glow along them all.
-  var art = document.querySelector('.steps-art'), over = null, stack = null, pile = [], FULL = 10, leaving = false;
-  if (art && document.body.animate) {
-    over = document.createElement('div'); over.className = 'over-steps'; over.setAttribute('aria-hidden', 'true');
-    stack = document.createElement('div'); stack.className = 'stack'; over.appendChild(stack); art.parentNode.insertBefore(over, art);
-  }
-  function place(el, bar) { // middle of the top of a step
-    var o = over.getBoundingClientRect(), a = art.getBoundingClientRect(), r = bar.offsetWidth;
-    el.style.left = (a.left - o.left + bar.offsetLeft + r / 2) + 'px';
-    el.style.top = (a.bottom - o.top - bar.offsetHeight) + 'px';
-    return r;
-  }
-  function coin() {
-    if (!over || leaving) return;
-    var bar = art.children[art.children.length - 1], w = Math.max(24, Math.min(46, place(stack, bar) * 0.78)), c = document.createElement('span');
-    c.className = 'flat-coin'; c.style.width = w + 'px'; c.style.marginLeft = (-w / 2 + (pile.length % 3 - 1) * 1.5) + 'px'; c.style.bottom = pile.length * 7 + 'px'; c.style.zIndex = pile.length;
-    stack.appendChild(c); pile.push(c);
-    if (!still) c.animate([{ transform: 'translateY(-70px) scaleY(2.600)', opacity: 0 }, { transform: 'translateY(-46px) scaleY(1.600)', opacity: 1, offset: 0.35 }, { transform: 'none', offset: 0.8, easing: 'ease-out' }, { transform: 'translateY(-3px)', offset: 0.9 }, { transform: 'none' }], { duration: 380, easing: 'ease-in' });
-    if (pile.length < FULL) { buzz('tap'); return; }
-    leaving = true; buzz('on');
-    setTimeout(function () { // full: the coins float off one after another
-      for (var i = 0; i < pile.length; i++) pile[i].animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-34px)', opacity: 0 }], { duration: still ? 1 : 420, delay: still ? 0 : (pile.length - 1 - i) * 55, easing: 'ease-out', fill: 'forwards' });
-      setTimeout(function () { stack.innerHTML = ''; pile = []; leaving = false; }, 480 + FULL * 55);
-    }, 650);
-  }
-  // A soft glow that starts at the step pressed and spreads along the others.
-  function glow(n) {
-    buzz('tap'); if (!art || still || !art.animate) return;
-    var lit = document.documentElement.getAttribute('data-theme') === 'dark' ? 'brightness(1.45)' : 'brightness(.9) saturate(1.7)';
-    for (var i = 0; i < art.children.length; i++) {
-      var far = Math.abs(i - n);
-      if (far < 4) art.children[i].animate([{ filter: 'none' }, { filter: lit, offset: 0.3 }, { filter: 'none' }], { duration: 620, delay: far * 70, easing: 'ease-out' });
-    }
-  }
-  function ride(y) { if (stack) stack.style.transform = y ? 'translateY(' + (-y).toFixed(1) + 'px)' : ''; } // the stack moves with its step
-  window.ShrewdFeel = { buzz: buzz, coin: coin, glow: glow, ride: ride, can: can };
+  // The steps under the search stay still. The one touched lights up softly, nothing more.
+  var art = document.querySelector('.steps-art');
+  if (art && art.animate && !still) art.addEventListener('pointerdown', function (e) {
+    var step = e.target.closest ? e.target.closest('.steps-art > i') : null;
+    if (!step) return;
+    var lit = root.getAttribute('data-theme') === 'dark' ? 'brightness(1.3)' : 'brightness(.93) saturate(1.4)';
+    buzz('tap'); step.animate([{ filter: 'none' }, { filter: lit, offset: 0.25 }, { filter: 'none' }], { duration: 700, easing: 'ease-out' });
+  });
+  window.ShrewdFeel = { buzz: buzz, can: can };
 })();
