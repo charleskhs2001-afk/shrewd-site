@@ -73,7 +73,6 @@ if (process.env.NODE_ENV === 'production' || env('RENDER')) {
 }
 const SITE_NAME = env('SITE_NAME', 'Shrewd');
 const UNLOCK_PENCE = Number(env('UNLOCK_PENCE', '200'));
-const LOOK_PENCE = Math.max(30, Math.round(Number(env('LOOK_PENCE', '99')) || 99)); // the Gold look, one payment (Stripe's minimum is 30p)
 const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '599'));
 // Each fresh search costs money, so a result is reused for a day; the price check on
 // the shops' own pages still runs when it is first found.
@@ -319,7 +318,8 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           // Prices are checked twice when extra shops turn up: each page is only visited once.
           const pages = new Map();
           const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
+          const warm = (r) => { for (const g of r.groups) for (const o of g.offers) fetchOnce(o.url).catch(() => {}); };
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
@@ -379,7 +379,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}), ...(v.lk ? { lk: 1 } : {}) };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}) };
   } catch {
     return { s: [] };
   }
@@ -439,8 +439,7 @@ async function getAccess(req) {
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
   // Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
   const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : cookie.pk === 'pro' ? 'pro' : 'plus';
-  const look = isOwner(cookie) || Boolean(cookie.lk || account?.look); // has the Gold look
-  return { cookie, account, sub, cust, planKind, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
+  return { cookie, account, sub, cust, planKind, subscriber, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
 
 // Rate limits for account log in and sign up, per 15 minutes: 30 tries per internet
@@ -974,7 +973,7 @@ async function handleApi(req, res, url) {
     return json(res, 200, { match }, { 'Cache-Control': 'public, max-age=300' });
   }
   // Take a photo: names the product so the browser can search for it. Free to use (the search
-  // that follows costs credits as normal). Limits: PHOTO_PER_HOUR per connection (default 25)
+  // that follows costs credits as normal). Limits: PHOTO_PER_HOUR per connection (default 15)
   // and PHOTO_DAILY_PENCE across everyone per day (default 100p).
   if (route === 'POST /api/photo') {
     const ip = clientIp(req), now = Date.now(), today = new Date().toISOString().slice(0, 10);
@@ -983,15 +982,14 @@ async function handleApi(req, res, url) {
     const b = photoBuckets.get(ip) || { n: 0, since: now };
     if (now - b.since > 3600 * 1000) { b.n = 0; b.since = now; }
     b.n++; photoBuckets.set(ip, b);
-    if (b.n > Number(env('PHOTO_PER_HOUR', '25'))) return json(res, 429, { error: 'That is a lot of photos. Try again in an hour, or type the name.' });
+    if (b.n > Number(env('PHOTO_PER_HOUR', '15'))) return json(res, 429, { error: 'That is a lot of photos. Try again in an hour, or type the name.' });
     if (photoSpend.pence >= Number(env('PHOTO_DAILY_PENCE', '100'))) return json(res, 429, { error: 'Photo search is resting until tomorrow. Please type the name.' });
     if (!process.env.ANTHROPIC_API_KEY) return json(res, 400, { error: 'Photo search is not switched on. Please type the name.' });
-    const body = await readBody(req, 3_200_000).catch(() => null);
-    // One picture, or two of the same thing (the second a close-up of the label).
-    const pics = (Array.isArray(body?.photos) ? body.photos.slice(0, 2) : [body?.photo]).map(parsePhoto);
-    if (!pics.length || pics.some((p) => !p)) return json(res, 400, { error: 'We could not open that photo. Please try another.' });
+    const body = await readBody(req, 1_600_000).catch(() => null);
+    const pic = parsePhoto(body?.photo);
+    if (!pic) return json(res, 400, { error: 'We could not open that photo. Please try another.' });
     try {
-      const r = await identifyPhoto(pics);
+      const r = await identifyPhoto(pic);
       if (r.usage) photoSpend.pence += usageCost(r.model, r.usage).pence;
       return json(res, 200, { sure: r.sure, names: r.names });
     } catch (err) {
@@ -1148,7 +1146,6 @@ async function handleApi(req, res, url) {
       unlockRule: unlockRule(process.env),
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: CATALOGUE.plans.plus.pricePence / 100,
-      look: { owned: access.look, price: LOOK_PENCE / 100 },
       freePerMonth: FREE_PER_MONTH,
       guestPerMonth: GUEST_PER_MONTH,
       memberPerMonth: MEMBER_PER_MONTH,
@@ -1328,7 +1325,7 @@ async function handleApi(req, res, url) {
     const body = await readBody(req).catch(() => null);
     if (!body) return json(res, 400, { error: 'Bad request.' });
     const k0 = String(body.kind || 'unlock');
-    const kind = k0 === 'subscription' ? 'plus' : PLAN_KINDS.includes(k0) || PACK_KINDS.includes(k0) || k0 === 'look' ? k0 : 'unlock';
+    const kind = k0 === 'subscription' ? 'plus' : PLAN_KINDS.includes(k0) || PACK_KINDS.includes(k0) ? k0 : 'unlock';
     const q = String(body.q || '').slice(0, 120);
     const buyer = kind === 'unlock' ? null : await getAccess(req);
     // Packs are kept on an account, so they need one.
@@ -1338,7 +1335,6 @@ async function handleApi(req, res, url) {
       // Two subscriptions at once would charge twice, so a change of plan goes through cancelling first.
       return json(res, 409, { error: buyer.planKind === kind ? `You are already on ${CATALOGUE.plans[kind].name}.` : `You already have ${CATALOGUE.plans[buyer.planKind || 'plus'].name}. To change plan, cancel it under Manage membership first, then join ${CATALOGUE.plans[kind].name}.` });
     }
-    if (kind === 'look' && buyer.look) return json(res, 409, { error: 'You already have the Gold look. Pick it under Customise.' });
     let offer = null;
     if (kind === 'unlock') {
       const id = String(body.offerId || '');
@@ -1375,7 +1371,7 @@ async function handleApi(req, res, url) {
         offer,
         query: q,
         accountId: buyer && buyer.account ? buyer.account.id : null,
-        amountPence: kind === 'unlock' ? unlockAmount : kind === 'look' ? LOOK_PENCE : null,
+        amountPence: kind === 'unlock' ? unlockAmount : null,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -1413,12 +1409,6 @@ async function handleApi(req, res, url) {
       const added = await accounts.addPack(acct, credits, session.id).then(() => true, (err) => { console.error('pack credit failed:', id, err.message); return false; });
       if (!added) return redirect(res, '/account.html?paid=pack-missing');
       return redirect(res, `/account.html?paid=pack&credits=${credits}`);
-    } else if (session.kind === 'look') {
-      // Kept in this browser, and on the account (if they were logged in) for any device.
-      cookie.lk = 1;
-      const uid = session.metadata?.uid || (liveUid(cookie) ? cookie.uid : null);
-      const acct = uid ? await accounts.get(uid).catch(() => null) : null;
-      if (acct && !acct.look) { acct.look = session.id; await accounts.save(acct).catch((err) => console.error('keep look failed:', id, err.message)); }
     } else if (!cookie.s.includes(id)) {
       cookie.s.push(id);
     }
