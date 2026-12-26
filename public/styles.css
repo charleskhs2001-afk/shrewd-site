@@ -1415,8 +1415,6 @@ body.bot-open .install { display: none; }
 .steps-art i:nth-child(6) { height: 41%; }
 .steps-art i:nth-child(7) { height: 32%; background: var(--good); }
 .steps-art b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-style: normal; font-size: clamp(18px, 2.6vw, 26px); font-weight: 600; line-height: 1; color: var(--bg); }
-/* While someone is typing, the other prices settle lower. */
-.hero:focus-within .search:focus-within ~ .steps-art i:not(:last-child) { transform: scaleY(0.84); }
 @media (prefers-reduced-motion: no-preference) {
   .steps-art i { animation: step-up 0.7s var(--ease) backwards; }
   .steps-art i:nth-child(2) { animation-delay: 0.05s; }
@@ -1683,22 +1681,15 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .level-ask + .levels { margin-top: 16px; }
 @media (max-width: 640px) { .home .levels { row-gap: 22px; padding-top: 22px; } .level-pill .lv-tag { top: -17px; } }
 
-/* The steps move with a finger or pointer (app.js); dragging down still scrolls the page. */
-.steps-art { touch-action: pan-y; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-.steps-art.is-live i { transition: none; will-change: transform; }
-.steps-art.has-moved i { animation: none; } /* so they do not grow in again afterwards */
+/* The steps stay still. The one touched lights up softly (feel.js). The owner found bouncing,
+   coins, little pictures and cartoon people here childish. */
+.steps-art { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 
-/* Touch (feel.js): buttons spring back, coins stack on the green pound bar, and the
-   steps glow when pressed. Kept plain and gentle: the owner found little pictures childish. */
+/* Touch (feel.js): buttons spring back a little. */
 @media (prefers-reduced-motion: no-preference) { .boing { animation: boing 0.42s var(--ease); } }
 @keyframes boing { 0% { scale: 0.95; } 38% { scale: 1.045; } 68% { scale: 0.99; } 100% { scale: 1; } }
-.steps-art i:last-child { cursor: pointer; }
-.home .hero > .over-steps { height: 0; max-width: 860px; margin: 0 auto; z-index: 2; pointer-events: none; }
-.stack { position: absolute; width: 0; height: 0; }
-.flat-coin { position: absolute; left: 0; height: 11px; border-radius: 50% / 46%; background: linear-gradient(90deg, #C99A45, #F6E2AE 38%, #E3BE72 70%, #B98A3A); box-shadow: inset 0 -3px 0 rgba(122, 82, 20, 0.38), inset 0 1px 0 rgba(255, 250, 230, 0.8); }
-.searched .over-steps, .all-open .over-steps { display: none; }
 
-/* Holiday toys (toys.js): snow and a toy on the search bar, people behind the steps. */
+/* Holiday toys (toys.js): snow and a toy on the search bar. */
 :root { --snow: #FFFFFF; --snow-2: #BFD0DE; }
 [data-theme="dark"] { --snow: #EAF1F7; --snow-2: #9FB4C6; }
 [data-look="gold"] { --snow: #F0DDB0; --snow-2: #B08A48; }
@@ -1707,9 +1698,6 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .toy svg { width: 100%; height: auto; overflow: visible; transform-origin: 50% 100%; pointer-events: none; }
 .toy .toy-hat { transform-box: fill-box; transform-origin: 50% 100%; }
 .searched .toy, .searched .drift { display: none; }
-.home .hero > .peeks { height: 0; max-width: 860px; margin: 0 auto; z-index: 0; pointer-events: none; }
-.peek { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 50% 60%; stroke-linecap: butt !important; }
-.searched .peeks, .all-open .peeks { display: none; }
 .bit, .tossed { position: fixed; left: 0; top: 0; z-index: 240; pointer-events: none; }
 .bit { border-radius: 50%; }
 .tossed svg { display: block; width: 100%; height: 100%; overflow: visible; }
