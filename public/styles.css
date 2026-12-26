@@ -896,17 +896,44 @@ dialog.agree::backdrop { background: rgba(0, 0, 0, 0.5); }
 main, footer.foot { position: relative; z-index: 1; }
 @media (max-width: 400px) { .bar { gap: 6px; } }
 
-/* ---------- shopper's own colour (chosen in the Customise panel) ---------- */
-[data-accent="black"] { --accent: #0A0A0B; --on-accent: #fff; }
-[data-theme="dark"][data-accent="black"] { --accent: #EDEDEF; --on-accent: #0A0A0B; }
-[data-accent="navy"] { --accent: #1E3A6E; --on-accent: #fff; }
-[data-theme="dark"][data-accent="navy"] { --accent: #3B5B9A; }
-[data-accent="blue"] { --accent: #2563EB; --on-accent: #fff; }
-[data-accent="pink"] { --accent: #DB2777; --on-accent: #fff; }
-[data-accent="red"] { --accent: #DC2626; --on-accent: #fff; }
-[data-accent="purple"] { --accent: #7C3AED; --on-accent: #fff; }
-[data-accent="green"] { --accent: #067A4B; --on-accent: #fff; }
-[data-accent="festive"] { --accent: #B3122E; --on-accent: #fff; }
+/* ---------- shopper's own colour (chosen in the Customise panel) ----------
+   Each look has three more colours that go with it: light screens, then dark ones. */
+[data-accent="calm-1"] { --accent: #2E6B70; --on-accent: #fff; }
+[data-theme="dark"][data-accent="calm-1"], [data-theme="dark"] [data-accent="calm-1"] { --accent: #90AFB2; --on-accent: #0F171D; }
+[data-accent="calm-2"] { --accent: #555A90; --on-accent: #fff; }
+[data-theme="dark"][data-accent="calm-2"], [data-theme="dark"] [data-accent="calm-2"] { --accent: #A4A6C2; --on-accent: #0F171D; }
+[data-accent="calm-3"] { --accent: #7B5270; --on-accent: #fff; }
+[data-theme="dark"][data-accent="calm-3"], [data-theme="dark"] [data-accent="calm-3"] { --accent: #B7A2B2; --on-accent: #0F171D; }
+[data-accent="sage-1"] { --accent: #66683A; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sage-1"], [data-theme="dark"] [data-accent="sage-1"] { --accent: #ACAE96; --on-accent: #0F171D; }
+[data-accent="sage-2"] { --accent: #2F5D50; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sage-2"], [data-theme="dark"] [data-accent="sage-2"] { --accent: #91A8A2; --on-accent: #0F171D; }
+[data-accent="sage-3"] { --accent: #8A5A44; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sage-3"], [data-theme="dark"] [data-accent="sage-3"] { --accent: #BEA69C; --on-accent: #0F171D; }
+[data-accent="lavender-1"] { --accent: #7A4F7E; --on-accent: #fff; }
+[data-theme="dark"][data-accent="lavender-1"], [data-theme="dark"] [data-accent="lavender-1"] { --accent: #B6A1B8; --on-accent: #0F171D; }
+[data-accent="lavender-2"] { --accent: #3D6280; --on-accent: #fff; }
+[data-theme="dark"][data-accent="lavender-2"], [data-theme="dark"] [data-accent="lavender-2"] { --accent: #98AABA; --on-accent: #0F171D; }
+[data-accent="lavender-3"] { --accent: #8A5061; --on-accent: #fff; }
+[data-theme="dark"][data-accent="lavender-3"], [data-theme="dark"] [data-accent="lavender-3"] { --accent: #BEA2AA; --on-accent: #0F171D; }
+[data-accent="blush-1"] { --accent: #A2503F; --on-accent: #fff; }
+[data-theme="dark"][data-accent="blush-1"], [data-theme="dark"] [data-accent="blush-1"] { --accent: #CAA299; --on-accent: #0F171D; }
+[data-accent="blush-2"] { --accent: #755A86; --on-accent: #fff; }
+[data-theme="dark"][data-accent="blush-2"], [data-theme="dark"] [data-accent="blush-2"] { --accent: #B4A6BC; --on-accent: #0F171D; }
+[data-accent="blush-3"] { --accent: #6B4A41; --on-accent: #fff; }
+[data-theme="dark"][data-accent="blush-3"], [data-theme="dark"] [data-accent="blush-3"] { --accent: #AF9E9A; --on-accent: #0F171D; }
+[data-accent="sand-1"] { --accent: #8F5537; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sand-1"], [data-theme="dark"] [data-accent="sand-1"] { --accent: #C1A495; --on-accent: #0F171D; }
+[data-accent="sand-2"] { --accent: #5C6537; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sand-2"], [data-theme="dark"] [data-accent="sand-2"] { --accent: #A8AC95; --on-accent: #0F171D; }
+[data-accent="sand-3"] { --accent: #4A6175; --on-accent: #fff; }
+[data-theme="dark"][data-accent="sand-3"], [data-theme="dark"] [data-accent="sand-3"] { --accent: #9EAAB4; --on-accent: #0F171D; }
+[data-accent="classic-1"] { --accent: #1E3A6E; --on-accent: #fff; }
+[data-theme="dark"][data-accent="classic-1"], [data-theme="dark"] [data-accent="classic-1"] { --accent: #8896B0; --on-accent: #0F171D; }
+[data-accent="classic-2"] { --accent: #05673F; --on-accent: #fff; }
+[data-theme="dark"][data-accent="classic-2"], [data-theme="dark"] [data-accent="classic-2"] { --accent: #7CAD99; --on-accent: #0F171D; }
+[data-accent="classic-3"] { --accent: #7A1F35; --on-accent: #fff; }
+[data-theme="dark"][data-accent="classic-3"], [data-theme="dark"] [data-accent="classic-3"] { --accent: #B68994; --on-accent: #0F171D; }
 [data-accent] .level-pill.is-on { box-shadow: 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0, 0, 0, 0.06); }
 
 /* ---------- Customise panel ---------- */
@@ -1163,11 +1190,14 @@ html, body { max-width: 100%; overflow-x: clip; }
 .shrewd-bot { position: fixed; right: 16px; bottom: 16px; z-index: 41; display: flex; align-items: flex-end; gap: 8px; max-width: min(360px, calc(100vw - 32px)); opacity: 0; transform: translateY(10px); transition: opacity 0.25s, transform 0.25s; }
 .shrewd-bot.show { opacity: 1; transform: none; }
 .bot-face { flex: none; width: 46px; height: 46px; }
-.bot-face rect { fill: var(--accent, var(--fg)); }
-.bot-face .bot-eye { fill: var(--bg); }
-.bot-face .bot-mouth, .bot-face .bot-ant { fill: none; stroke: var(--accent, var(--fg)); stroke-width: 2.2; stroke-linecap: round; }
-.bot-face .bot-mouth { stroke: var(--bg); }
-.bot-face .bot-ant + .bot-eye { fill: var(--accent, var(--fg)); }
+/* Shrewd Bot's face: rounded and lit from the top left, in the look's own colour. */
+.bot-face { overflow: visible; --b: var(--accent, var(--main)); }
+.bot-face .b1 { stop-color: #fff; stop-color: color-mix(in srgb, var(--b) 38%, #fff); }
+.bot-face .b2 { stop-color: var(--b); stop-color: color-mix(in srgb, var(--b) 88%, #fff); }
+.bot-face .b3 { stop-color: var(--b); stop-color: color-mix(in srgb, var(--b) 66%, #0B1218); }
+.bot-face .p1 { stop-color: #fff; stop-color: color-mix(in srgb, var(--pop) 35%, #fff); }
+.bot-face .p2 { stop-color: var(--pop); }
+.bot-face .bot-mouth { fill: none; stroke: #E9F7FF; stroke-width: 2.4; stroke-linecap: round; }
 .bot-bubble { position: relative; padding: 12px 40px 12px 14px; border: 1px solid var(--line-2); border-radius: 14px 14px 4px 14px; background: var(--bg); color: var(--fg); box-shadow: 0 8px 28px rgba(0,0,0,0.12); font-size: 14px; line-height: 1.45; }
 [data-accent] .bot-bubble { border-color: var(--accent); }
 .bot-bubble p { margin: 0 0 8px; }
@@ -1180,7 +1210,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .bot-fab { position: fixed; right: 16px; bottom: 16px; z-index: 42; width: 58px; height: 58px; padding: 6px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--bg); box-shadow: 0 6px 20px rgba(0,0,0,0.14); cursor: pointer; transition: transform 0.15s; }
 .bot-fab:hover { transform: translateY(-2px); }
 .bot-fab .bot-face { width: 100%; height: 100%; }
-@media (prefers-reduced-motion: no-preference) { .bot-fab .bot-eye { animation: bot-blink 5s infinite; transform-origin: center; transform-box: fill-box; } }
+@media (prefers-reduced-motion: no-preference) { .bot-fab .bot-eyes { animation: bot-blink 5s infinite; transform-origin: center; transform-box: fill-box; } }
 @keyframes bot-blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
 .shrewd-bot { right: 16px; bottom: 86px; }
 .shrewd-bot .bot-talk { display: inline-block; margin-top: 8px; }
@@ -1494,7 +1524,7 @@ body:not(.searched):not(.all-open):not(:has(.ph-shown)) .foot { margin-top: 12px
   --s1: #171C2A; --s2: #1F2330; --s3: #2B2B34; --s4: #3D3937; --s5: #58503F; --s6: #7D6D4C;
 }
 
-/* Main buttons take the look's main colour, or the one picked under Button colour. */
+/* Main buttons take the look's main colour, or the one picked under it in Customise. */
 .btn:not(.btn-ghost):not(.btn-ghost-light):not(.member-mobile) { background: var(--accent, var(--main)); border-color: var(--accent, var(--main)); color: var(--on-accent, var(--on-main)); }
 .toast .btn:not(.btn-ghost):not(.btn-ghost-light), .consent .btn:not(.btn-ghost):not(.btn-ghost-light), .install .btn:not(.btn-ghost):not(.btn-ghost-light), .problem-limit .btn:not(.btn-ghost):not(.btn-ghost-light) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .cz-fab .dot { background: var(--accent, var(--main)); }
@@ -1566,6 +1596,13 @@ html:root:not([data-look="classic"]) .plan-featured { background: var(--panel); 
 }
 
 /* Choosing a look */
+.cz-tones { margin: 10px 0; padding: 10px 6px 4px; border-radius: 12px; background: var(--panel); }
+.cz-tones p { margin: 0 8px 4px; font-size: 13px; color: var(--fg-2); }
+.cz-tones .cz-swatches { gap: 4px; }
+.cz-tones .cz-sw i { width: 34px; height: 34px; background: var(--accent, var(--main)); }
+.cz-tones .cz-sw:hover { background: transparent; }
+.cz-tones .cz-sw[aria-checked="true"] { border-color: transparent; font-weight: 500; }
+.cz-tones .cz-sw[aria-checked="true"] i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px currentColor; }
 .cz-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .cz-look { position: relative; display: block; padding: 5px 5px 8px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; cursor: pointer; }
 .cz-look:hover { border-color: var(--line-2); }
@@ -1651,8 +1688,35 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .steps-art.is-live i { transition: none; will-change: transform; }
 .steps-art.has-moved i { animation: none; } /* so they do not grow in again afterwards */
 
-/* Touch (feel.js): buttons spring back, and coins jump from the green pound bar. */
+/* Touch (feel.js): buttons spring back, coins stack on the green pound bar, and the other
+   steps each lift out a small thing. Kept gentle: the owner asked for nice, not crazy. */
 @media (prefers-reduced-motion: no-preference) { .boing { animation: boing 0.42s var(--ease); } }
 @keyframes boing { 0% { scale: 0.95; } 38% { scale: 1.045; } 68% { scale: 0.99; } 100% { scale: 1; } }
 .steps-art i:last-child { cursor: pointer; }
-.coin { position: fixed; z-index: 250; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(160deg, #F6E6BC, #CFA960); box-shadow: inset 0 0 0 1.5px rgba(122, 88, 30, 0.45); color: #4A3512; font-weight: 700; line-height: 1; pointer-events: none; }
+.home .hero > .over-steps { height: 0; max-width: 860px; margin: 0 auto; z-index: 2; pointer-events: none; }
+.stack, .lifted { position: absolute; }
+.stack { width: 0; height: 0; }
+.flat-coin { position: absolute; left: 0; height: 11px; border-radius: 50% / 46%; background: linear-gradient(90deg, #C99A45, #F6E2AE 38%, #E3BE72 70%, #B98A3A); box-shadow: inset 0 -3px 0 rgba(122, 82, 20, 0.38), inset 0 1px 0 rgba(255, 250, 230, 0.8); }
+.lifted svg { display: block; width: 100%; height: 100%; }
+.searched .over-steps, .all-open .over-steps { display: none; }
+
+/* Holiday toys (toys.js): snow and a toy on the search bar, people behind the steps. */
+:root { --snow: #FFFFFF; --snow-2: #BFD0DE; }
+[data-theme="dark"] { --snow: #EAF1F7; --snow-2: #9FB4C6; }
+[data-look="gold"] { --snow: #F0DDB0; --snow-2: #B08A48; }
+.drift { position: absolute; left: 10px; bottom: calc(100% - 5px); width: calc(100% - 20px); height: 34px; z-index: 2; touch-action: pan-y; cursor: pointer; }
+.toy { position: absolute; right: 16px; bottom: calc(100% - 3px); z-index: 3; width: 58px; line-height: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.toy svg { width: 100%; height: auto; overflow: visible; transform-origin: 50% 100%; pointer-events: none; }
+.toy .toy-hat { transform-box: fill-box; transform-origin: 50% 100%; }
+.searched .toy, .searched .drift { display: none; }
+.home .hero > .peeks { height: 0; max-width: 860px; margin: 0 auto; z-index: 0; pointer-events: none; }
+.peek { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 50% 60%; stroke-linecap: butt !important; }
+.searched .peeks, .all-open .peeks { display: none; }
+.bit, .tossed { position: fixed; left: 0; top: 0; z-index: 240; pointer-events: none; }
+.bit { border-radius: 50%; }
+.tossed svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@media (max-width: 640px) {
+  .toy { width: 44px; right: 12px; }
+  .home .search { transition: margin-top 0.35s var(--ease), border-color 0.15s, box-shadow 0.15s; }
+  body:not(.searched) .home .search.toy-up { margin-top: 50px; }
+}
