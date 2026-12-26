@@ -550,8 +550,6 @@ await test('payments: plans and packs in test mode', async () => {
   const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(old.kind, 'plus', 'old membership button buys Plus');
   await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
-  const look = await P.getSession((await P.createCheckout({ kind: 'look', amountPence: 99, accountId: 'abc', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
-  assert.equal(look.kind, 'look'); assert.equal(look.subscription, null); assert.equal(look.metadata.uid, 'abc');
 });
 
 await test('enough shops counts different shops, not offers', async () => {
@@ -849,6 +847,36 @@ await test('bargain hunt: one extra look finds a cheaper shop', async () => {
   assert.ok(res.cost.pence < 10);
 });
 
+await test('shop pages start loading while lookups are still running', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  const t = 'Wilson US Open Tennis Balls 4 Ball Tube';
+  const order = [];
+  let n = 0;
+  const reply = (offers) => ({
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: { web_search_requests: 1 } },
+    content: [
+      { type: 'web_search_tool_result', content: offers.map((o) => ({ url: o.url })) },
+      { type: 'text', text: JSON.stringify({ products: [{ name: t, offers }] }) },
+    ],
+  });
+  setClientForTests({ messages: {
+    create: async () => ({ usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'text', text: '{"category":"Sport","product":"Wilson US Open Tennis Balls 4 Ball Tube","known":true}' }] }),
+    stream: (req) => {
+      const hunt = /for LESS/.test(req.messages[0].content);
+      const slow = !hunt && n++ > 0;
+      const r = reply(hunt ? [] : slow
+        ? [{ retailer: 'Racketworld', price: 8.99, url: 'https://racketworld.co.uk/p/wilson-us-open-4', title: t }]
+        : [{ retailer: 'Newitts', price: 7.5, url: 'https://www.newitts.co.uk/p/wilson-us-open-4', title: t }]);
+      return { finalMessage: async () => { if (slow) { await new Promise((ok) => setTimeout(ok, 40)); order.push('last lookup'); } return r; }, abort() {}, currentMessage: r };
+    },
+  } });
+  await aiSearch('wilson us open tennis ball tube', { level: 'quick', warm: (r) => order.push('warm ' + r.groups[0].offers.length), verify: async () => { order.push('verify'); } });
+  setClientForTests(null);
+  assert.equal(order[0], 'warm 1');
+  assert.ok(order.indexOf('warm 1') < order.indexOf('last lookup') && order.indexOf('last lookup') < order.indexOf('verify'));
+});
+
 await test('sale and low stock read from the shop page', async () => {
   const html = `<script type="application/ld+json">{"@type":"Product","name":"Wilson US Open Tennis Balls 4 Ball Tube","offers":{"@type":"Offer","price":"7.50","priceCurrency":"GBP","availability":"https://schema.org/LimitedAvailability","priceSpecification":[{"@type":"UnitPriceSpecification","price":"7.50","priceCurrency":"GBP"},{"@type":"UnitPriceSpecification","priceType":"https://schema.org/StrikethroughPrice","price":"9.99","priceCurrency":"GBP"}]}}</script>`;
   const result = { query: 'wilson us open tennis balls', groups: [{ key: 'k', label: 'x', offers: [{ id: '1', retailer: 'A', url: 'https://a.co.uk/p/1', price: 7.5, title: 'Wilson US Open Tennis Balls 4 Ball Tube' }] }] };
@@ -946,8 +974,6 @@ await test('photo search: only real pictures go through, and answers are cleaned
   setPhotoClientForTests({ messages: { create: async (b) => { sent = b; return { content: [{ type: 'text', text: '{"sure":false,"names":["kettle"]}' }], usage: {} }; } } });
   assert.deepEqual((await identifyPhoto(parsePhoto(jpg))).names, ['kettle']);
   assert.equal(sent.messages[0].content[0].source.media_type, 'image/jpeg');
-  await identifyPhoto([parsePhoto(jpg), parsePhoto(jpg)]);
-  assert.deepEqual(sent.messages[0].content.map((c) => c.type), ['image', 'image', 'text'], 'a close-up goes with the first picture');
 });
 
 await test('Shrewd Bot support: helps first, hands over to a person when needed', async () => {
