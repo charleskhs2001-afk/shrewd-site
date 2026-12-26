@@ -1687,7 +1687,25 @@ function scheduleNudge() {
 scheduleNudge();
 // ---------- Shrewd Bot: a little helper in the corner after a search ----------
 // Says which partner shop specialises in what was searched. An advert, so it says so.
-const BOT_FACE = '<svg viewBox="0 0 40 40" aria-hidden="true" class="bot-face"><rect x="6" y="11" width="28" height="22" rx="8"/><circle cx="15" cy="22" r="3" class="bot-eye"/><circle cx="25" cy="22" r="3" class="bot-eye"/><path d="M15 28.5c3 2 7 2 10 0" class="bot-mouth"/><path d="M20 11V6" class="bot-ant"/><circle cx="20" cy="5" r="2.2" class="bot-eye"/></svg>';
+let botFaces = 0;
+// Drawn afresh each time, as every copy needs its own colour names.
+function botFace() {
+  const n = 'bf' + (++botFaces);
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" class="bot-face"><defs>
+    <radialGradient id="${n}a" cx=".34" cy=".16" r="1"><stop offset="0" class="b1"/><stop offset=".48" class="b2"/><stop offset="1" class="b3"/></radialGradient>
+    <linearGradient id="${n}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111C26"/><stop offset="1" stop-color="#2B3E4E"/></linearGradient>
+    <radialGradient id="${n}c" cx=".34" cy=".28" r=".8"><stop offset="0" class="p1"/><stop offset="1" class="p2"/></radialGradient>
+    <linearGradient id="${n}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <ellipse cx="32" cy="59" rx="15" ry="2.2" fill="#0B1218" opacity=".16"/>
+    <path d="M32 18v-8" class="bot-stem" stroke="#8FA3B2" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="7.500" r="4.600" fill="url(#${n}c)"/><circle cx="30.400" cy="5.900" r="1.200" fill="#fff" opacity=".85"/>
+    <rect x="3.500" y="28" width="10" height="16" rx="5" fill="url(#${n}a)"/><rect x="50.500" y="28" width="10" height="16" rx="5" fill="url(#${n}a)"/>
+    <rect x="8" y="16" width="48" height="40" rx="17" fill="url(#${n}a)"/>
+    <path d="M15 27c1.500-5 6-8 11.500-8H38c4 0 8 1.700 10 4.800-4-1.600-8-1.800-13-1.800-8 0-14 .6-20 5z" fill="url(#${n}d)"/>
+    <rect x="14" y="25" width="36" height="25" rx="12" fill="url(#${n}b)"/><path d="M19 29.500c2-2 5-2.700 8-2.700h4L22 41c-4-2-6-7-3-11.500z" fill="#fff" opacity=".09"/>
+    <g class="bot-eyes"><ellipse cx="24.500" cy="35" rx="4" ry="4.800" fill="#E9F7FF"/><ellipse cx="39.500" cy="35" rx="4" ry="4.800" fill="#E9F7FF"/><circle cx="25.300" cy="35.700" r="2.300" fill="#16242F"/><circle cx="38.700" cy="35.700" r="2.300" fill="#16242F"/><circle cx="24.300" cy="34.200" r="1" fill="#fff"/><circle cx="37.700" cy="34.200" r="1" fill="#fff"/></g>
+    <ellipse cx="19.600" cy="42" rx="2.700" ry="1.700" fill="#F29CA8" opacity=".75"/><ellipse cx="44.400" cy="42" rx="2.700" ry="1.700" fill="#F29CA8" opacity=".75"/>
+    <path d="M28 42.500c2.300 2.300 5.700 2.300 8 0" class="bot-mouth"/></svg>`;
+}
 let botFor = '';
 function shrewdBot(q) {
   if (!q || q === botFor) return;
@@ -1739,10 +1757,16 @@ function humanHtml() {
   return `<div class="bot-human"><a class="btn" href="mailto:${esc(to)}?subject=${encodeURIComponent('Help with Shrewd')}&body=${encodeURIComponent(body)}">Email a person</a>
     <p><strong>${esc(to)}</strong> <button type="button" class="text-link" data-copy-email="${esc(to)}">Copy</button></p><small>We aim to reply within 3 working days. Never send card details or passwords.</small></div>`;
 }
+// What is on the screen, so the bot can answer "which of these?". A locked shop is never named.
+function botPage() {
+  const d = state.data;
+  if (!d || !d.groups || !d.groups.length || !document.body.classList.contains('searched')) return null;
+  return { q: String(d.query || '').slice(0, 100), items: d.groups.slice(0, 6).map((g) => ({ name: String(g.label || '').slice(0, 90), price: money(totalPrice(g.offers[0])), shop: g.offers[0].locked ? '' : g.offers[0].retailer, shops: g.retailers })) };
+}
 function drawBot() {
   const list = $('#botLog');
   if (!list) return;
-  const hello = { role: 'assistant', text: "Hello, I'm Shrewd Bot. Tell me what you're shopping for, or ask me about your account, credits or a problem." };
+  const hello = { role: 'assistant', text: "Hello, I'm Shrewd Bot. Ask me which one to buy, for a present idea, or for help with Shrewd." };
   list.innerHTML = [hello].concat(botMsgs).map(botLine).join('') + (list.dataset.busy ? '<div class="bm bm-bot bm-typing"><span></span><span></span><span></span></div>' + (list.dataset.busy === 'slow' ? '<p class="bot-slow">Still connecting. One moment.</p>' : '') : '');
   list.scrollTop = list.scrollHeight;
 }
@@ -1756,7 +1780,7 @@ function openBotChat() {
     panel.className = 'bot-chat';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Chat with Shrewd Bot');
-    panel.innerHTML = `<header class="bot-chat-head">${BOT_FACE}<div><strong>Shrewd Bot</strong><small>Shopping help and support</small></div><button type="button" class="nudge-close" aria-label="Close chat">×</button></header>
+    panel.innerHTML = `<header class="bot-chat-head">${botFace()}<div><strong>Shrewd Bot</strong><small>Shopping help and support</small></div><button type="button" class="nudge-close" aria-label="Close chat">×</button></header>
       <div id="botLog" class="bot-log" aria-live="polite"></div>
       <form id="botForm" class="bot-form"><input id="botIn" type="text" maxlength="300" placeholder="Ask me anything" aria-label="Message Shrewd Bot" autocomplete="off"><button type="submit" class="btn">Send</button></form>
       <p class="bot-fine"><button type="button" class="text-link" data-bot-human>Talk to a person</button> · I can make mistakes. Partner suggestions are adverts.</p>`;
@@ -1778,7 +1802,7 @@ function openBotChat() {
         const slow = setTimeout(() => { log.dataset.busy = 'slow'; drawBot(); }, 6000);
         try {
           reply = await api(`/api/bot/chat?x=1${countryParam()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messages: botMsgs.filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, text: m.text })) }) });
+            body: JSON.stringify({ page: botPage(), messages: botMsgs.filter((m) => !m.failed).slice(-10).map((m) => ({ role: m.role, text: m.text })) }) });
         } finally { clearTimeout(slow); }
       } catch { reply = null; }
       delete log.dataset.busy;
@@ -1824,7 +1848,7 @@ function closeBotChat() {
   fab.id = 'botFab';
   fab.className = 'bot-fab';
   fab.setAttribute('aria-label', 'Chat with Shrewd Bot');
-  fab.innerHTML = BOT_FACE;
+  fab.innerHTML = botFace();
   fab.addEventListener('click', () => { const p = $('#botChat'); if (p && !p.hidden) closeBotChat(); else openBotChat(); });
   document.body.appendChild(fab);
 })();
@@ -2358,7 +2382,7 @@ document.addEventListener('keydown', (e) => {
 (() => {
   const art = document.querySelector('.steps-art');
   if (!art || !window.requestAnimationFrame || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-  const LIFT = 34; // how far the nearest step rises, in pixels
+  const LIFT = 26; // how far the nearest step rises, in pixels
   const bars = Array.from(art.children).map((el) => ({ el, sign: el.querySelector('b'), y: 0, vy: 0, lean: 0, vl: 0, mid: 0, h: 1 }));
   let at = null, frame = 0, last = 0, w = 1;
   const measure = () => {
@@ -2385,6 +2409,7 @@ document.addEventListener('keydown', (e) => {
       b.el.style.transform = `skewX(${(-b.lean).toFixed(2)}deg) scaleY(${k.toFixed(4)})`;
       if (b.sign) b.sign.style.transform = `translateY(-50%) scaleY(${(1 / k).toFixed(4)})`; // the pound sign keeps its shape
     }
+    if (window.ShrewdFeel) window.ShrewdFeel.ride(moving ? bars[bars.length - 1].y : 0);
     if (moving) { frame = requestAnimationFrame(move); return; }
     frame = 0; art.classList.remove('is-live');
     for (const b of bars) { b.y = b.vy = b.lean = b.vl = 0; b.el.style.transform = ''; if (b.sign) b.sign.style.transform = ''; }
@@ -2404,8 +2429,8 @@ document.addEventListener('keydown', (e) => {
   art.addEventListener('pointerdown', (e) => {
     follow(e);
     const from = at;
-    if (on === bars.length - 1 && window.ShrewdFeel) { window.ShrewdFeel.coins(e.clientX, bars[on].el.getBoundingClientRect().top + 8); feel('coins'); } else feel('tap');
-    for (const b of bars) { const d = Math.abs(b.mid - from) / w; setTimeout(() => { b.vy += (e.pointerType === 'mouse' ? 520 : 780) / (1 + d * 0.35); wake(); }, d * 55); }
+    if (window.ShrewdFeel) { if (on === bars.length - 1) window.ShrewdFeel.coin(); else window.ShrewdFeel.lift(on); }
+    for (const b of bars) { const d = Math.abs(b.mid - from) / w; setTimeout(() => { b.vy += (e.pointerType === 'mouse' ? 260 : 420) / (1 + d * 0.35); wake(); }, d * 55); }
     if (e.pointerType !== 'mouse') setTimeout(leave, 380);
   });
   for (const n of ['pointerleave', 'pointerup', 'pointercancel']) art.addEventListener(n, (e) => { if (n !== 'pointerup' || e.pointerType !== 'mouse') leave(); });
