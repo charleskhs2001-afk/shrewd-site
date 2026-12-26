@@ -36,6 +36,12 @@
       </form>
       <p class="owner-msg" id="msg" role="status" hidden></p>
     </div>
+    <section class="owner-box owner-wide" id="sale" hidden aria-labelledby="saleH">
+      <h2 id="saleH">What is on sale</h2>
+      <p class="muted">Changes show on the site straight away. Members keep the plan they have.</p>
+      <div id="saleRows"></div>
+      <p class="owner-msg" id="saleMsg" role="status" hidden></p>
+    </section>
     <section class="owner-box owner-wide" id="costs" hidden aria-labelledby="costsH">
       <h2 id="interestsH">What people are looking for</h2>
       <p class="muted" id="interestNote"></p>
@@ -59,11 +65,28 @@
       $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner;
       $('#ownerH').textContent = owner ? 'Owner mode is on' : 'Owner login';
       $('#ownerSub').textContent = owner ? 'Every lowest price is unlocked and searches are unlimited in this browser. Running costs are below.' : 'For the site owner only. Customers log in from the Log in button on the main site.';
-      if (owner) loadCosts();
+      $('#sale').hidden = !owner;
+      if (owner) { loadSale(); loadCosts(); }
     };
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function p(x) { return x == null ? '\u2013' : x < 100 ? Number(x).toFixed(x < 1 ? 3 : 2) + 'p' : '\u00a3' + (x / 100).toFixed(2); }
     function gbp(x) { return '\u00a3' + (x / 100).toFixed(2); }
+    var saleNow = null;
+    function drawSale() {
+      var row = function (id, label, on) { return '<div class="cz-dust"><span>' + esc(label) + '</span><button type="button" class="cz-switch" role="switch" data-sale="' + id + '" aria-checked="' + on + '" aria-label="' + esc(label) + '"><i></i></button></div>'; };
+      $('#saleRows').innerHTML = saleNow.all.map(function (p) { return row(p.id, p.name + ', \u00a3' + p.price.toFixed(2) + ' a month', saleNow.plans.indexOf(p.id) !== -1); }).join('') + row('freeMonth', 'First month free', saleNow.freeMonth);
+    }
+    function loadSale() { fetch('/api/owner/sale').then(function (r) { return r.json(); }).then(function (d) { if (d.all) { saleNow = d; drawSale(); } }); }
+    $('#saleRows').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sale]'); if (!b) return;
+      var id = b.getAttribute('data-sale'), plans = saleNow.plans.slice(), free = saleNow.freeMonth, m = $('#saleMsg');
+      if (id === 'freeMonth') free = !free; else if (plans.indexOf(id) === -1) plans.push(id); else plans.splice(plans.indexOf(id), 1);
+      m.hidden = true;
+      if (!plans.length) { m.textContent = 'Keep at least one plan on.'; m.hidden = false; return; }
+      fetch('/api/owner/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: plans, freeMonth: free }) }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.all) { saleNow = d; drawSale(); } else { m.textContent = d.error || 'That did not save.'; m.hidden = false; }
+      }).catch(function () { m.textContent = 'That did not save. Please try again.'; m.hidden = false; });
+    });
     function loadCosts() {
       fetch('/api/owner/costs').then(function (r) { return r.json(); }).then(function (d) {
         if (!d.levels) { $('#costNote').textContent = d.error || 'Could not load costs.'; return; }
