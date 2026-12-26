@@ -550,6 +550,8 @@ await test('payments: plans and packs in test mode', async () => {
   const old = await P.getSession((await P.createCheckout({ kind: 'subscription', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
   assert.equal(old.kind, 'plus', 'old membership button buys Plus');
   await assert.rejects(P.createCheckout({ kind: 'bogus', successUrl: '', cancelUrl: '' }));
+  const look = await P.getSession((await P.createCheckout({ kind: 'look', amountPence: 99, accountId: 'abc', successUrl: '{CHECKOUT_SESSION_ID}', cancelUrl: '' })).id);
+  assert.equal(look.kind, 'look'); assert.equal(look.subscription, null); assert.equal(look.metadata.uid, 'abc');
 });
 
 await test('enough shops counts different shops, not offers', async () => {
