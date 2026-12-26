@@ -1384,7 +1384,11 @@ async function searchBarcode(code) {
 }
 
 // ---------- payments ----------
-const planSearches = (p) => (p.unlimited ? 'unlimited searches' : p.credits + ' credits');
+// A plan in searches, not credits: how many Standard ones its credits are enough for.
+const planSearches = (p) => {
+  const std = ((state.config && state.config.levels) || []).filter((l) => l.name === 'standard')[0];
+  return p.unlimited ? 'unlimited searches' : std && std.credits ? Math.floor(p.credits / std.credits) + ' Standard searches' : p.credits + ' credits';
+};
 const moneyShort = (n) => (n < 1 ? Math.round(n * 100) + 'p' : shortMoney(n));
 // Before a real payment, the shopper agrees to the terms and to seeing the deal straight
 // away, which the law requires before the 14-day right to cancel can end.
@@ -1415,7 +1419,7 @@ function agreeThen(kind, offerId) {
     const name = plan ? plan.name : 'Membership';
     title = 'Join ' + name;
     price = (plan ? shortMoney(plan.price) : '') + ' a month';
-    points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : plan.credits + ' credits a month, ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
+    points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : planSearches(plan) + ' a month (' + plan.credits + ' credits), ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
       'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
     tick = 'Start my plan straight away.';
   }
