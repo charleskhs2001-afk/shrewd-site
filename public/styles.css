@@ -1366,3 +1366,65 @@ body.bot-open .install { display: none; }
 .refine-more { flex: 1 1 340px; }
 .refine-more summary { cursor: pointer; min-height: 32px; font-size: 14px; }
 .refine-more .refine-form { margin-top: 10px; }
+
+/* ---------- The steps: Shrewd's mark, drawn large. Prices step down to the green one,
+   the cheapest. It fills the space under the search and stands on the line at the foot. */
+.home .hero { padding-bottom: 0; }
+.home .hero h1 { color: var(--fg); }
+.home .hero h1 span { display: block; color: inherit; }
+.steps-art { display: flex; align-items: flex-end; gap: 1.4%; max-width: 760px; height: clamp(110px, 24vh, 230px); margin: 40px auto 0; padding: 0 14px; border-bottom: 1px solid var(--line-2); }
+.steps-art i { flex: 1; position: relative; border-radius: 12px 12px 0 0; background: var(--line-2); transform-origin: 50% 100%; transition: transform 0.5s var(--ease); }
+/* each step a shade stronger, so the eye runs down to the green one */
+.steps-art i:nth-child(1) { height: 100%; opacity: 0.4; }
+.steps-art i:nth-child(2) { height: 87%; opacity: 0.52; }
+.steps-art i:nth-child(3) { height: 74%; opacity: 0.64; }
+.steps-art i:nth-child(4) { height: 62%; opacity: 0.76; }
+.steps-art i:nth-child(5) { height: 51%; opacity: 0.88; }
+.steps-art i:nth-child(6) { height: 41%; }
+.steps-art i:nth-child(7) { height: 32%; background: var(--good); }
+.steps-art b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-style: normal; font-size: clamp(18px, 2.6vw, 26px); font-weight: 600; line-height: 1; color: var(--bg); }
+/* While someone is typing, the other prices settle lower. */
+.hero:focus-within .search:focus-within ~ .steps-art i:not(:last-child) { transform: scaleY(0.84); }
+@media (prefers-reduced-motion: no-preference) {
+  .steps-art i { animation: step-up 0.7s var(--ease) backwards; }
+  .steps-art i:nth-child(2) { animation-delay: 0.05s; }
+  .steps-art i:nth-child(3) { animation-delay: 0.1s; }
+  .steps-art i:nth-child(4) { animation-delay: 0.15s; }
+  .steps-art i:nth-child(5) { animation-delay: 0.2s; }
+  .steps-art i:nth-child(6) { animation-delay: 0.25s; }
+  .steps-art i:nth-child(7) { animation-delay: 0.42s; }
+  .btn:active, .tool-btn:active, .level-pill:active, .chip:active { transform: scale(0.97); }
+  .landed { animation: landed 0.45s var(--ease); }
+}
+@keyframes step-up { from { transform: scaleY(0); } }
+@keyframes landed { 40% { transform: scale(1.07); } }
+.landed { transform-origin: 100% 50%; }
+.best-price.landed { transform-origin: 0 50%; }
+.searched .steps-art, .all-open .steps-art { display: none; }
+
+/* Search depth, folded into one button */
+.home .search-tools { margin-top: 12px; gap: 2px; }
+.tool-btn small { font-size: 12.5px; color: var(--fg-3); }
+.level-box { max-width: 720px; margin: 8px auto 0; }
+.home .level-box .level-ask { margin-top: 0; }
+
+/* The small print, on one line */
+@media (max-width: 640px) {
+  .home .allowance:not([hidden]) { display: inline-block; margin: 10px 0 0; }
+  .home .member-mobile:not([hidden]) { margin: 0; }
+}
+html:not(.is-app) .home .add-home, .home .view-more { vertical-align: middle; }
+@media (max-width: 640px) {
+  html:not(.is-app) .home .add-home { display: inline-flex !important; }
+  .home .view-more { display: inline-flex; margin: 8px 0 0; }
+  .steps-art { margin-top: 28px; padding: 0 6px; height: clamp(96px, 21vh, 190px); }
+  .steps-art i { border-radius: 9px 9px 0 0; }
+}
+
+/* Two photos side by side */
+.photo-thumbs { display: flex; justify-content: center; gap: 8px; margin: 0 auto 14px; }
+.photo-thumbs .photo-thumb { margin: 0; }
+.photo-origin .photo-thumbs { margin: 0; flex: none; }
+.photo-origin p { margin: 0 0 4px; }
+.home .add-home { margin-top: 8px !important; }
+body:not(.searched):not(.all-open):not(:has(.ph-shown)) .foot { margin-top: 12px; }
