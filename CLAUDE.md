@@ -23,7 +23,8 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - Search is `lib/ai-search.mjs` (Claude web search), then `verify.mjs`, then `paywall.mjs`. Levels and credits are in `levels.mjs` and `credits.mjs`.
 - Speed: the planner looks a product up on the web only when it is unsure or the search is vague (`PLAN_RESEARCH=auto`), Quick and Standard run all their lookups together, and the bargain hunt runs while prices are checked. Keep new steps side by side, not one after another.
 - Vague searches ("iphone"): `GET /api/options` returns choices and the page shows buttons (which one, storage, colour) before any credit is used. The search then reuses the same plan. See `startSearch` in `app.js` and `planSearch` in `ai-search.mjs`.
-- Photo search: `lib/photo.mjs`, `POST /api/photo`. Photos are never saved.
+- Look: plain black and white, with green only ever meaning "cheapest". The one feature is the row of steps under the search (`.steps-art`), Shrewd's logo drawn large. Search depth is folded into one small button (`#levelBtn`).
+- Photo search: `lib/photo.mjs`, `POST /api/photo` (one picture, or two of the same thing). Never show a list to choose from: if the photo is clear it goes straight to prices, otherwise it asks for one close-up of the label, then searches its best guess. Photos are never saved.
 - Shrewd Bot: `lib/bot-chat.mjs`. It answers support questions first, then offers the `CONTACT_EMAIL` address.
 - Partner shops: `lib/affiliate.mjs`, `awin.mjs`, `partner-tips.mjs`. Payments: Stripe, `payments.mjs`.
 - Homepage extras are folded (`.ph-fold`) and opened by the menu, footer links or "View more".
