@@ -944,6 +944,8 @@ await test('photo search: only real pictures go through, and answers are cleaned
   setPhotoClientForTests({ messages: { create: async (b) => { sent = b; return { content: [{ type: 'text', text: '{"sure":false,"names":["kettle"]}' }], usage: {} }; } } });
   assert.deepEqual((await identifyPhoto(parsePhoto(jpg))).names, ['kettle']);
   assert.equal(sent.messages[0].content[0].source.media_type, 'image/jpeg');
+  await identifyPhoto([parsePhoto(jpg), parsePhoto(jpg)]);
+  assert.deepEqual(sent.messages[0].content.map((c) => c.type), ['image', 'image', 'text'], 'a close-up goes with the first picture');
 });
 
 await test('Shrewd Bot support: helps first, hands over to a person when needed', async () => {
