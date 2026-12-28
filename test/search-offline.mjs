@@ -1080,6 +1080,13 @@ await test('sizes: read from the search, only for things that are worn', async (
   assert.ok(W.wearClash("men's trainers", "Nike Court Women's Trainers") && !W.wearClash("men's trainers", 'Nike Court Trainers') && !W.wearClash("men's trainers", "Nike Court Men's and Women's Trainers"));
   const nine = W.readSize('shoes size 9');
   assert.ok(W.wearClash('', 'Nike Court UK 8', nine) && !W.wearClash('', 'Nike Court Sizes 6-11', nine) && !W.wearClash('', 'Nike Air Max 90', nine));
+  const units = W.wearChoices('mens trainers').find((c) => c.key === 'size').units;
+  assert.deepEqual(units.map((u) => u.name), ['UK', 'EU', 'US']); assert.ok(units[1].options.includes('43') && units[2].options.includes('10'));
+  assert.equal(label("nike air force 1 men's EU 42.5"), "EU 42.5|nike air force 1 men's"); assert.equal(label('new balance 530 US 10'), 'US 10|new balance 530');
+  assert.equal(W.aboutUk(W.readSize('x shoes EU 43'), ''), 'UK 9'); assert.equal(W.aboutUk(W.readSize('mens x shoes US 10'), 'mens'), 'UK 9'); assert.equal(W.aboutUk(W.readSize('x shoes US 10'), ''), null, "US sizes mean nothing without men's or women's");
+  const eu = W.readSize('shoes EU 43'), us = W.readSize('shoes US 10');
+  assert.equal(W.sizeIs('UK 9 / EU 43', eu), true); assert.equal(W.sizeIs('43 1/3', eu), false); assert.equal(W.sizeIs('EU 43 1/3', eu), false); assert.equal(W.sizeIs('UK 9', eu), null, 'never converted'); assert.equal(W.sizeIs('US M 10', us), true); assert.equal(W.sizeIs('10', us), null);
+  const { queryKey: qk } = await import('../lib/query-key.mjs'); assert.notEqual(qk('trainers EU 40'), qk('trainers US 40'));
   const { queryKey, closestKey } = await import('../lib/query-key.mjs');
   assert.notEqual(queryKey('jordan 1 size 11'), queryKey('jordan 11 size 1'));
   assert.equal(queryKey('trainers size 9'), queryKey('size 9 trainers'));
