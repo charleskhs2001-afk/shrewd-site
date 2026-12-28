@@ -37,6 +37,7 @@ import { categorise } from './lib/categories.mjs';
 import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
+import { wearKind, wornSize, readSize, wearChoices, kindsOf, moreKinds, saidAbout, withoutSize } from './lib/wear.mjs';
 import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, PACK_KINDS } from './lib/credits.mjs';
 import { createCostLog, createTracker } from './lib/costs.mjs';
 import { unlockPence, unlockRule } from './lib/unlock-price.mjs';
@@ -318,7 +319,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
         try {
           // Partner shops' product feeds (UK only, free): added before the price check, so
           // their prices are checked on the shop's own page like everyone else's.
-          const withFeeds = (r) => { if (market.home) addFeedOffers(r, feeds.search(query), query); };
+          const withFeeds = (r) => { if (market.home) addFeedOffers(r, feeds.search(withoutSize(query)), withoutSize(query)); };
           // Prices are checked twice when extra shops turn up: each page is only visited once.
           const pages = new Map();
           const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
@@ -383,7 +384,7 @@ function readAccessCookie(req) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return { s: [] };
   try {
     const v = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}), ...(v.lk ? { lk: 1 } : {}) };
+    return { s: Array.isArray(v.s) ? v.s.slice(-40) : [], sub: v.sub || null, cust: v.cust || null, own: v.own || null, uid: typeof v.uid === 'string' ? v.uid : null, ux: typeof v.ux === 'number' ? v.ux : null, ...(v.pk ? { pk: v.pk } : {}), ...(v.cap ? { cap: 1 } : {}), ...(v.lk ? { lk: 1 } : {}) };
   } catch {
     return { s: [] };
   }
@@ -443,8 +444,9 @@ async function getAccess(req) {
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
   // Lite, Plus or Pro. Memberships bought before plans existed (£5.99) count as Plus.
   const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : planOf(cookie.pk);
+  const capped = Boolean(sub && (sub === account?.sub ? account.capped : cookie.cap)); // joined Lite without unlimited searches
   const look = isOwner(cookie) || Boolean(cookie.lk || account?.look); // has the Gold look
-  return { cookie, account, sub, cust, planKind, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
+  return { cookie, account, sub, cust, planKind, capped, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
 
 // Rate limits for account log in and sign up, per 15 minutes: 30 tries per internet
@@ -604,7 +606,8 @@ function allowanceState(req, access, now = new Date()) {
   const monthlyLeft = Math.max(0, perMonth - m);
   const pack = acct ? accounts.packCredits(acct) : 0;
   const unlimited = member && plan === 'pro' && Boolean(CATALOGUE.plans.pro.unlimited);
-  const openLevels = (member && CATALOGUE.plans[plan] && CATALOGUE.plans[plan].openLevels) || [];
+  // Lite members who joined while unlimited searches were off have "capped"; everyone else keeps them.
+  const openLevels = (member && CATALOGUE.plans[plan] && !(plan === 'lite' && access.capped && !sale.liteUnlimited) && CATALOGUE.plans[plan].openLevels) || [];
   return { member, plan, unlimited, openLevels, unverified, guest: plan === 'visitor', whos, month, monthOf, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
@@ -620,8 +623,10 @@ function allowanceView(req, access) {
   };
 }
 
+// A plan as it is sold today: Lite without unlimited searches while that switch is off.
+const openNow = (k) => (k === 'lite' && !sale.liteUnlimited ? null : CATALOGUE.plans[k].openLevels || null);
 const upgradeOptions = () => ({
-  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}), ...(CATALOGUE.plans[k].openLevels ? { openLevels: CATALOGUE.plans[k].openLevels } : {}) })),
+  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}), ...(openNow(k) ? { openLevels: openNow(k) } : {}) })),
   packs: PACK_KINDS.map((k) => ({ id: k, name: CATALOGUE.packs[k].name, price: CATALOGUE.packs[k].pricePence / 100, credits: CATALOGUE.packs[k].credits })),
 });
 
@@ -683,6 +688,7 @@ function mayRefund(who) {
   emptyRefunds.set(k, n + 1);
   return true;
 }
+const canSearch = (a) => a.unlimited || a.openLevels.length > 0 || a.left >= 1;
 const chargeFor = (req, access, searchKey, level) => {
   const a = allowanceState(req, access);
   const first = a.useAcct ? `a:${access.account.id}` : a.whos[0];
@@ -863,10 +869,10 @@ async function freeMonthFor(access) {
   if (access.account.sub) return false; // has been a member before
   return !(await store.get(freeUsedKey(access.account.email)).catch(() => true));
 }
-async function noteFreeMonth(acct, sub, ends, kind) {
+async function noteFreeMonth(acct, sub, ends, kind, months = 1) {
   await store.set(freeUsedKey(acct.email), 1);
   const list = (await store.get(FREE_LIST)) || [];
-  if (!list.some((x) => x.sub === sub)) { list.push({ uid: acct.id, sub, ends, kind }); await store.set(FREE_LIST, list); }
+  if (!list.some((x) => x.sub === sub)) { list.push({ uid: acct.id, sub, ends, kind, months }); await store.set(FREE_LIST, list); }
 }
 let freeRunning = false, freeLast = 0;
 function maybeFreeEmails() {
@@ -884,7 +890,7 @@ async function sendFreeEmails(now = Date.now()) {
     const acct = await accounts.get(x.uid).catch(() => null);
     if (!acct || !(await payments.subscriptionActive(x.sub))) continue; // cancelled or gone: nothing to say
     const day = new Date(x.ends).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
-    const mail = freeMonthEmail({ when, day, price: `£${(CATALOGUE.plans[planOf(x.kind)].pricePence / 100).toFixed(2)}`, accountUrl: `${PUBLIC_URL}/account.html#membership`, siteName: SITE_NAME });
+    const mail = freeMonthEmail({ when, day, months: x.months || 1, price: `£${(CATALOGUE.plans[planOf(x.kind)].pricePence / 100).toFixed(2)}`, accountUrl: `${PUBLIC_URL}/account.html#membership`, siteName: SITE_NAME });
     const sent = await mailer.send({ to: acct.email, ...mail }).then((r) => r.ok, (err) => { console.error('free month email failed:', err.message); return false; });
     if (when === 'before') keep.push(sent ? { ...x, told: 1 } : x);
     else if (!sent) keep.push(x);
@@ -1088,7 +1094,7 @@ async function handleApi(req, res, url) {
       return json(res, 200, { text: fallbackReply(asked) + ' (I am taking a short break from chatting, so this is a quick answer.)', searches: [], partner: null, human: true });
     }
     try {
-      const r = await botReply(history, { partner, page: body.page, plans: upgradeOptions().plans, freeMonth: sale.freeMonth });
+      const r = await botReply(history, { partner, page: body.page, plans: upgradeOptions().plans, freeMonth: sale.freeMonth && sale.freeMonths });
       if (r.usage) { botSpend.pence += usageCost(r.model, r.usage).pence; botSpend.messages++; }
       return json(res, 200, { ...(r.noKey ? { fallback: 'nokey' } : {}), text: r.text, searches: r.searches || [], partner: r.partner ? { shop: partner.shop, url: partner.url } : null, human: human || Boolean(r.human) });
     } catch (err) {
@@ -1207,7 +1213,7 @@ async function handleApi(req, res, url) {
       unlockRule: unlockRule(process.env),
       contactEmail: env('CONTACT_EMAIL'),
       subscriptionPrice: CATALOGUE.plans[sale.plans[0]].pricePence / 100,
-      freeMonth: await freeMonthFor(access) ? { until: nextMonth() } : null,
+      freeMonth: await freeMonthFor(access) ? { until: nextMonth(Date.now(), sale.freeMonths), months: sale.freeMonths } : null,
       look: { owned: access.look, price: LOOK_PENCE / 100 },
       freePerMonth: FREE_PER_MONTH,
       guestPerMonth: GUEST_PER_MONTH,
@@ -1248,14 +1254,27 @@ async function handleApi(req, res, url) {
     const none = { ask: false };
     const market = marketOf(req, url);
     if (q.length < 2 || !market.home || !process.env.ANTHROPIC_API_KEY) return json(res, 200, none);
-    const view = (x) => (x && x.vague && (x.suggestions || []).length > 1 ? { ask: true, options: x.suggestions.slice(0, 6), choices: x.choices || [] } : none);
+    const wear = wearKind(q) || (wornSize(q) ? 'clothes' : null);
+    const view = (x) => {
+      const broad = x && x.vague && (x.suggestions || []).length > 1;
+      if (!wear) return broad ? { ask: true, options: x.suggestions.slice(0, 6), choices: x.choices || [] } : none;
+      // Shoes and clothes: which one, who for, size and colour, all on one screen. A named
+      // one with its size typed goes straight to prices.
+      if (!broad && readSize(q)) return none;
+      const colours = ((x && x.choices || []).find((c) => /colou?r/i.test(c.ask)) || {}).options || [];
+      return { ask: true, together: true, options: broad ? x.suggestions.slice(0, 6) : [], choices: wearChoices(q, { kind: wear, colours }), said: saidAbout(q) };
+    };
     const kept = await freshAtOrAbove(marketKey(q, market), 'quick');
-    if (kept) return json(res, 200, view(kept.result));
+    if (kept && !wear) return json(res, 200, view(kept.result));
     const access = await getAccess(req);
-    if (!isOwner(access.cookie) && allowanceState(req, access).left < 1) return json(res, 200, none); // the search says why
+    if (!isOwner(access.cookie) && !canSearch(allowanceState(req, access))) return json(res, 200, none); // the search says why
+    // "shoes", "any trainers size 9": the kinds are known here, so nothing is looked up.
+    const kinds = wear ? kindsOf(q) : null;
+    if (kinds) return json(res, 200, { ask: true, together: true, options: kinds, more: moreKinds(kinds), choices: wearChoices(q, { kind: wear }), said: saidAbout(q) });
     if (!allowOptions(clientIp(req))) return json(res, 200, none);
     const tracker = createTracker();
-    const job = planSearch(q, tracker);
+    const typedSize = wornSize(q);
+    const job = planSearch(typedSize ? typedSize.rest : q, tracker); // the same plan for every size
     job.then(() => { const cost = tracker.totals(); if (cost.pence > 0) costLog.record({ level: 'plan', query: q, cost }); }).catch(() => {});
     // Short answers, like the search itself: the page asks again while it is being worked out.
     const plan = await Promise.race([job.catch(() => null), new Promise((r) => setTimeout(() => r('wait'), 6000))]);
@@ -1364,7 +1383,7 @@ async function handleApi(req, res, url) {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     const catalogue = [
-      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : CATALOGUE.plans[k].openLevels ? ', deeper searches only' : ''})` })),
+      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : openNow(k) ? ', deeper searches only' : ''})` })),
       ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
     ];
     const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')), categorise });
@@ -1409,9 +1428,9 @@ async function handleApi(req, res, url) {
     // The free month is kept on an account, so each person gets one and we can email a reminder.
     let freeUntil = null;
     if (PLAN_KINDS.includes(kind) && await freeMonthFor(buyer)) {
-      if (!buyer.account) return json(res, 401, { error: 'Please log in or create a free account to start your free month.', login: true });
+      if (!buyer.account) return json(res, 401, { error: 'Please log in or create a free account to start your free membership.', login: true });
       if (needsVerify(buyer.account)) return json(res, 403, { error: 'Please confirm your email address first. Check your email for a 6-digit code.', verify: true });
-      freeUntil = nextMonth();
+      freeUntil = nextMonth(Date.now(), sale.freeMonths);
     }
     if (kind === 'look' && buyer.look) return json(res, 409, { error: 'You already have the Gold look. Pick it under Customise.' });
     let offer = null;
@@ -1452,6 +1471,8 @@ async function handleApi(req, res, url) {
         accountId: buyer && buyer.account ? buyer.account.id : null,
         amountPence: kind === 'unlock' ? unlockAmount : kind === 'look' ? LOOK_PENCE : null,
         freeUntil,
+        freeMonths: sale.freeMonths,
+        capped: kind === 'lite' && !sale.liteUnlimited,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -1474,12 +1495,15 @@ async function handleApi(req, res, url) {
       cookie.sub = session.subscription;
       cookie.cust = session.customer;
       cookie.pk = planKind;
+      const capped = session.metadata?.capped === '1';
+      if (capped) cookie.cap = 1; else delete cookie.cap;
       // Keep the membership on the account too, so it works on any device: the account
       // that started the payment, or else the one logged in here.
       const uid = session.metadata?.uid || (liveUid(cookie) ? cookie.uid : null);
       const acct = uid ? await accounts.get(uid).catch(() => null) : null;
+      if (acct) acct.capped = capped;
       if (acct) await accounts.linkSubscription(acct, session.subscription, session.customer, planKind).catch((err) => console.error('link membership failed:', err.message));
-      if (acct && session.metadata?.free_until) await noteFreeMonth(acct, session.subscription, Number(session.metadata.free_until), planKind).catch((err) => console.error('free month note failed:', err.message));
+      if (acct && session.metadata?.free_until) await noteFreeMonth(acct, session.subscription, Number(session.metadata.free_until), planKind, Number(session.metadata.free_months) === 3 ? 3 : 1).catch((err) => console.error('free month note failed:', err.message));
       const q = session.metadata?.q ? `&q=${encodeURIComponent(session.metadata.q)}` : '';
       return redirect(res, `/?paid=${planKind}${session.metadata?.free_until ? '&free=1' : ''}${q}`, { 'Set-Cookie': accessCookieHeader(cookie) });
     } else if (PACK_KINDS.includes(session.kind)) {
@@ -1620,18 +1644,19 @@ async function handleApi(req, res, url) {
     return json(res, 200, { code, link: `${PUBLIC_URL}/?ref=${code}`, bonus: accounts.bonusFor(acct), cap: accounts.BONUS_CAP, perInvite: INVITE_BONUS, invited: acct.invited || 0 });
   }
 
-  // The owner's switches: which plans are on sale, and the free first month.
+  // The owner's switches: which plans are on sale, unlimited searches on Lite, and the
+  // free start (one month or three).
   if (route === 'GET /api/owner/sale' || route === 'POST /api/owner/sale') {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     if (req.method === 'POST') {
       const body = await readBody(req).catch(() => null);
-      const next = cleanSale({ plans: Array.isArray(body?.plans) ? body.plans.map(String) : sale.plans, freeMonth: Boolean(body?.freeMonth) });
-      if (next.freeMonth && !mailer.enabled) return json(res, 409, { error: 'Emails are off, and the free month needs them for its reminder.' });
+      const next = cleanSale({ plans: Array.isArray(body?.plans) ? body.plans.map(String) : sale.plans, freeMonth: body && 'freeMonth' in body ? body.freeMonth : sale.freeMonth, freeMonths: body && 'freeMonths' in body ? body.freeMonths : sale.freeMonths, liteUnlimited: body && 'liteUnlimited' in body ? body.liteUnlimited : sale.liteUnlimited });
+      if (next.freeMonth && !mailer.enabled) return json(res, 409, { error: 'Emails are off, and a free start needs them for its reminder.' });
       try { await store.set('sale', next); } catch { return json(res, 503, { error: 'That could not be saved. Please try again.' }); }
       sale = next;
     }
-    return json(res, 200, { ...sale, all: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100 })) });
+    return json(res, 200, { ...sale, all: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits })) });
   }
 
   // The owner can give any search a deal page (it still only shows cached prices).
