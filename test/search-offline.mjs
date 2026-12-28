@@ -510,7 +510,7 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   const cat = buildCatalogue({});
   assert.deepEqual(cat.monthly, { visitor: 1, free: 5, lite: 30, plus: 120, pro: 200 });
   assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
-  assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal(buildCatalogue({ LITE_UNLIMITED: '0' }).plans.lite.openLevels, undefined);
+  assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal((await import('../lib/credits.mjs')).cleanSale(null, { LITE_UNLIMITED: '0' }).liteUnlimited, false);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
   assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
   const A = createAccounts(memoryStore());
@@ -1034,9 +1034,11 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   const { buildCatalogue } = await import('../lib/credits.mjs');
   const { plansLine } = await import('../lib/bot-chat.mjs');
   const { freeMonthEmail } = await import('../lib/email.mjs');
-  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: true });
+  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: true, freeMonths: 1, liteUnlimited: true });
+  assert.deepEqual(cleanSale({ plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false }, {}), { plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false });
+  assert.equal(new Date(nextMonth(Date.UTC(2026, 10, 30, 9), 3)).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(cleanSale(null, { FREE_MONTH: '0' }).freeMonth, false);
-  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro'], freeMonth: true });
+  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro'], freeMonth: true, freeMonths: 1, liteUnlimited: true });
   assert.deepEqual(cleanSale({ plans: [] }, {}).plans, ['lite'], 'never nothing on sale');
   assert.equal(new Date(nextMonth(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(new Date(nextMonth(Date.UTC(2026, 11, 26, 9))).toISOString(), '2027-01-26T09:00:00.000Z');
@@ -1049,9 +1051,88 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   assert.match(sent.get('custom_text[submit][message]'), /Free until 26 January 2027\. Then £2\.99 a month until you cancel/);
   await P.createCheckout({ kind: 'lite', successUrl: 'a', cancelUrl: 'b' });
   assert.equal(sent.get('subscription_data[trial_end]'), null, 'no free month unless given');
+  assert.match(sent.get('line_items[0][price_data][product_data][name]'), /unlimited Quick and Standard/); assert.equal(sent.get('metadata[capped]'), null);
+  await P.createCheckout({ kind: 'lite', successUrl: 'a', cancelUrl: 'b', capped: true });
+  assert.match(sent.get('line_items[0][price_data][product_data][name]'), /Lite: 30 credits a month/); assert.equal(sent.get('metadata[capped]'), '1');
   globalThis.fetch = real;
   assert.match(plansLine([{ name: 'Lite', price: 2.99, credits: 30 }], true), /one paid plan: Lite £2\.99 a month \(30 credits, 15 Standard searches\).*first month free/);
+  assert.match(plansLine(null, 3), /first three months free/);
+  assert.match(freeMonthEmail({ when: 'before', months: 3, day: '26 March 2027', price: '£2.99', accountUrl: 'u' }).text, /free three months of Shrewd end on 26 March 2027/);
   assert.match(freeMonthEmail({ when: 'before', day: '26 January 2027', price: '£2.99', accountUrl: 'u' }).text, /costs £2\.99 a month until you cancel/);
+});
+
+await test('sizes: read from the search, only for things that are worn', async () => {
+  const W = await import('../lib/wear.mjs');
+  const label = (q) => { const s = W.wornSize(q); return s ? `${s.label}|${s.rest}` : null; };
+  assert.equal(label('nike air force 1 size 9'), 'UK 9|nike air force 1');
+  assert.equal(label('jordan 4 uk 8.5'), 'UK 8.5|jordan 4');
+  assert.equal(label('any shoes size 9½'), 'UK 9.5|any shoes');
+  assert.equal(label('north face jacket medium'), 'Size M|north face jacket');
+  assert.equal(label('mens jeans waist 32'), 'Waist 32|mens jeans');
+  assert.equal(label('nike shoes eu 43'), 'EU 43|nike shoes');
+  for (const q of ['football size 5', 'nike football size 5', 'iphone 16', 'air max 90', 'jordan peterson 12 rules', 'shoe rack', 'jump leads size 3', 'dog coat medium']) assert.equal(label(q), null, q);
+  for (const q of ['shoes', 'any shoes', 'some trainers size 9', 'mens black boots', 'a pair of shoes']) assert.ok(W.kindsOf(q), q);
+  assert.equal(W.kindsOf('nike air force 1'), null);
+  assert.equal(W.withSaid('Nike Air Force 1', W.saidAbout('mens black trainers size 9')), "Nike Air Force 1 men's black size 9");
+  assert.deepEqual(W.wearChoices('any shoes').map((c) => c.key), ['who', 'size', 'colour']);
+  assert.deepEqual(W.wearChoices('mens black shoes size 9'), [], 'nothing already typed is asked again');
+  assert.deepEqual(W.nearSizes(W.readSize('shoes size 9')), ['size 8.5', 'size 9.5']);
+  assert.ok(W.wearClash("men's trainers", "Nike Court Women's Trainers") && !W.wearClash("men's trainers", 'Nike Court Trainers') && !W.wearClash("men's trainers", "Nike Court Men's and Women's Trainers"));
+  const nine = W.readSize('shoes size 9');
+  assert.ok(W.wearClash('', 'Nike Court UK 8', nine) && !W.wearClash('', 'Nike Court Sizes 6-11', nine) && !W.wearClash('', 'Nike Air Max 90', nine));
+  const { queryKey, closestKey } = await import('../lib/query-key.mjs');
+  assert.notEqual(queryKey('jordan 1 size 11'), queryKey('jordan 11 size 1'));
+  assert.equal(queryKey('trainers size 9'), queryKey('size 9 trainers'));
+  assert.equal(closestKey(queryKey('mens nike trainers'), [queryKey('womens nike trainers')]), null, "men's never reuses women's");
+  assert.equal(closestKey(queryKey('adidas hoodie size m'), [queryKey('adidas hoodie size l')]), null);
+});
+
+await test('sizes: in stock or sold out, read from different kinds of shop page', async () => {
+  const { sizeInStock, shopifySize, readSize, sizeIs } = await import('../lib/wear.mjs');
+  const nine = readSize('shoes size 9'), ten = readSize('shoes size 10'), seven = readSize('shoes size 7'), six = readSize('shoes size 6');
+  const ld = '<script type="application/ld+json">' + JSON.stringify({ '@type': 'ProductGroup', name: 'X', hasVariant: ['7', '8', '9', '10'].map((z) => ({ '@type': 'Product', size: 'UK ' + z, offers: { '@type': 'Offer', price: 50, availability: 'https://schema.org/' + (z === '9' ? 'OutOfStock' : 'InStock') } })) }) + '</script>';
+  assert.equal(sizeInStock(ld, nine), false); assert.equal(sizeInStock(ld, ten), true); assert.equal(sizeInStock(ld, readSize('shoes size 12')), false, 'not made in it');
+  const data = '<script>x={"sizes":[{"label":"8","inStock":true},{"label":"9","inStock":false},{"label":"10","inStock":true}]}</script>';
+  assert.equal(sizeInStock(data, nine), false); assert.equal(sizeInStock(data, ten), true);
+  const select = '<select name="size"><option>Choose</option><option value="1" disabled>UK 7 - Out of stock</option><option value="2">UK 9</option></select>';
+  assert.equal(sizeInStock(select, seven), false); assert.equal(sizeInStock(select, nine), true); assert.equal(sizeInStock(select, ten), null);
+  const btn = '<button class="size-btn" disabled>7</button><button class="size-btn">8</button><button class="size-btn">9</button><button class="size-btn is-sold-out">10</button>';
+  assert.equal(sizeInStock(btn, seven), false); assert.equal(sizeInStock(btn, nine), true); assert.equal(sizeInStock(btn, ten), false);
+  assert.equal(sizeInStock('<p>Lovely shoes</p>', nine), null, 'says nothing: not guessed');
+  const shop = JSON.stringify({ options: [{ name: 'Colour' }, { name: 'Size' }], variants: [{ option1: 'Red', option2: '9', price: 5000, available: true }, { option1: 'Red', option2: '10', price: 5500, available: false }, { option1: 'Red', option2: '7', price: 6000, available: true }, { option1: 'Red', option2: '8', price: 5000, available: true }] });
+  assert.deepEqual(shopifySize(shop, nine), { ok: true, price: 50 }); assert.equal(shopifySize(shop, ten).ok, false); assert.equal(shopifySize(shop, six).ok, false);
+  assert.equal(sizeIs('EU 43', nine), null); assert.equal(sizeIs('UK 9 / EU 43', nine), true); assert.equal(sizeIs('9.5', nine), false);
+});
+
+await test('sizes: a shop sold out of the size is left out, order stays cheapest first', async () => {
+  const { present } = await import('../lib/paywall.mjs');
+  const page = (price, sizes) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Zed Runner', offers: { '@type': 'Offer', price, priceCurrency: 'GBP', availability: 'https://schema.org/InStock' } })}</script><script>x=${JSON.stringify(Object.entries(sizes).map(([label, inStock]) => ({ label, inStock })))}</script>`;
+  const pages = { 'https://a.co.uk/p/1': page(40, { 8: true, 9: false, 10: true }), 'https://b.co.uk/p/1': page(45, { 8: true, 9: true, 10: true }), 'https://c.co.uk/p/1': page(50, {}) };
+  const of = (r, p) => ({ id: r, retailer: r, tier: 'trusted', title: 'Zed Runner', price: p, url: `https://${r.toLowerCase()}.co.uk/p/1` });
+  const r = { query: 'zed trainers size 9', size: { unit: 'UK', value: '9', label: 'UK 9' }, groups: [{ key: 'k', label: 'Zed Runner', offers: [of('C', 50), of('A', 40), of('B', 45)] }] };
+  await verifyPrices(r, { fetchPage: async (u) => pages[u] });
+  assert.deepEqual(r.groups[0].offers.map((o) => [o.retailer, o.sizeOk]), [['B', true], ['C', null]]);
+  const seen = present(r, { subscriber: false, unlocked: new Set() });
+  assert.equal(seen.size, 'UK 9'); assert.equal(seen.sizeOut, 1); assert.equal(seen.groups[0].offers[0].sizeOk, true); assert.equal(seen.sizeless, 'zed trainers');
+  assert.ok(!/"retailer":"A"|sizeOutAt/.test(JSON.stringify(seen)), 'left-out shops are only counted');
+});
+
+await test('shoes: any trainers brings several pairs, not one picked for them; the size is not needed in titles', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  const asked = [], planned = [];
+  const names = ['Nike Court Vision Low Trainers', 'Adidas Samba OG Trainers', 'Puma Suede Classic Trainers'];
+  const products = names.map((name, i) => ({ name, offers: [{ retailer: 'Schuh', price: 60 + i, url: `https://www.schuh.co.uk/p/${i}1234567`, title: name }] }));
+  setClientForTests({ messages: {
+    create: async (r) => { planned.push(r.messages[0].content); return { usage: {}, content: [{ type: 'text', text: JSON.stringify({ category: 'Fashion and shoes', product: 'trainers', known: true, vague: true, suggestions: ['Nike Air Force 1', 'Adidas Samba'], choices: [] }) }] }; },
+    stream: (req) => { asked.push(req.messages[0].content); const r = { stop_reason: 'end_turn', usage: {}, content: [{ type: 'web_search_tool_result', content: products.map((p) => ({ url: p.offers[0].url })) }, { type: 'text', text: JSON.stringify({ products }) }] }; return { finalMessage: async () => r, abort() {}, currentMessage: r }; },
+  } });
+  const r = await aiSearch('any comfy trainers size 9', { level: 'quick' });
+  setClientForTests(null);
+  assert.equal(r.groups.length, 3); assert.equal(r.compared, undefined); assert.equal(r.size.label, 'UK 9');
+  assert.ok(!planned.some((x) => /size 9/.test(x)), 'planned without the size, so every size shares one plan');
+  assert.ok(asked.length > 0 && asked.every((x) => /for: trainers\n/.test(x) && /size UK 9/.test(x) && /DIFFERENT/.test(x)));
+  assert.deepEqual(r.suggestions, ['Nike Air Force 1 size 9', 'Adidas Samba size 9']);
+  assert.deepEqual(r.choices.map((c) => c.key), ['who', 'colour']);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

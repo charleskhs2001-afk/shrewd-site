@@ -11,6 +11,7 @@
   <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="/theme.js"></script>
+  <style>.sale-h { margin: 20px 0 2px; font-size: 16px; } .sale-now { margin-top: 16px; }</style>
 </head>
 <body>
   <header class="cover">
@@ -38,7 +39,7 @@
     </div>
     <section class="owner-box owner-wide" id="sale" hidden aria-labelledby="saleH">
       <h2 id="saleH">What is on sale</h2>
-      <p class="muted">Changes show on the site straight away. Members keep the plan they have.</p>
+      <p class="muted">Changes show on the site straight away. Members keep what they joined with.</p>
       <div id="saleRows"></div>
       <p class="owner-msg" id="saleMsg" role="status" hidden></p>
     </section>
@@ -74,16 +75,28 @@
     var saleNow = null;
     function drawSale() {
       var row = function (id, label, on) { return '<div class="cz-dust"><span>' + esc(label) + '</span><button type="button" class="cz-switch" role="switch" data-sale="' + id + '" aria-checked="' + on + '" aria-label="' + esc(label) + '"><i></i></button></div>'; };
-      $('#saleRows').innerHTML = saleNow.all.map(function (p) { return row(p.id, p.name + ', \u00a3' + p.price.toFixed(2) + ' a month', saleNow.plans.indexOf(p.id) !== -1); }).join('') + row('freeMonth', 'First month free', saleNow.freeMonth);
+      $('#saleRows').innerHTML = saleNow.all.map(function (p) { return row(p.id, p.name + ', \u00a3' + p.price.toFixed(2) + ' a month', saleNow.plans.indexOf(p.id) !== -1); }).join('') 
+        + '<h3 class="sale-h">Lite</h3>' + row('liteUnlimited', 'Unlimited searches', saleNow.liteUnlimited)
+        + '<h3 class="sale-h">Free to start</h3>' + row('free1', 'First month free', saleNow.freeMonth && saleNow.freeMonths !== 3) + row('free3', 'First three months free', saleNow.freeMonth && saleNow.freeMonths === 3)
+        + '<p class="muted sale-now">' + esc(saleWords()) + '</p>';
+    }
+    // What a new member gets now, in one line.
+    function saleWords() {
+      var lite = saleNow.all.filter(function (x) { return x.id === 'lite'; })[0];
+      if (!lite || saleNow.plans.indexOf('lite') === -1) return 'Lite is off, so new members cannot join it.';
+      return 'New Lite members get ' + (saleNow.liteUnlimited ? 'unlimited Quick and Standard searches' : lite.credits + ' credits a month (' + Math.floor(lite.credits / 2) + ' Standard searches)') + (saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ', then ' : ', for ') + '\u00a3' + lite.price.toFixed(2) + ' a month.';
     }
     function loadSale() { fetch('/api/owner/sale').then(function (r) { return r.json(); }).then(function (d) { if (d.all) { saleNow = d; drawSale(); } }); }
     $('#saleRows').addEventListener('click', function (e) {
       var b = e.target.closest('[data-sale]'); if (!b) return;
-      var id = b.getAttribute('data-sale'), plans = saleNow.plans.slice(), free = saleNow.freeMonth, m = $('#saleMsg');
-      if (id === 'freeMonth') free = !free; else if (plans.indexOf(id) === -1) plans.push(id); else plans.splice(plans.indexOf(id), 1);
+      var id = b.getAttribute('data-sale'), plans = saleNow.plans.slice(), next = { freeMonth: saleNow.freeMonth, freeMonths: saleNow.freeMonths, liteUnlimited: saleNow.liteUnlimited }, on = b.getAttribute('aria-checked') === 'true', m = $('#saleMsg');
+      // The two free switches take turns: turning one on turns the other off.
+      if (id === 'free1' || id === 'free3') { next.freeMonth = !on; if (!on) next.freeMonths = id === 'free3' ? 3 : 1; }
+      else if (id === 'liteUnlimited') next.liteUnlimited = !on;
+      else if (plans.indexOf(id) === -1) plans.push(id); else plans.splice(plans.indexOf(id), 1);
       m.hidden = true;
       if (!plans.length) { m.textContent = 'Keep at least one plan on.'; m.hidden = false; return; }
-      fetch('/api/owner/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: plans, freeMonth: free }) }).then(function (r) { return r.json(); }).then(function (d) {
+      fetch('/api/owner/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: plans, freeMonth: next.freeMonth, freeMonths: next.freeMonths, liteUnlimited: next.liteUnlimited }) }).then(function (r) { return r.json(); }).then(function (d) {
         if (d.all) { saleNow = d; drawSale(); } else { m.textContent = d.error || 'That did not save.'; m.hidden = false; }
       }).catch(function () { m.textContent = 'That did not save. Please try again.'; m.hidden = false; });
     });

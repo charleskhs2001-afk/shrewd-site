@@ -239,7 +239,7 @@
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
           $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? 'First month free, then ' + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited || plans[j].openLevels ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? (c.freeMonth.months === 3 ? 'First three months free, then ' : 'First month free, then ') + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited || plans[j].openLevels ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           $('#memText').textContent = c.subscriber
