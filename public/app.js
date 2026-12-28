@@ -523,7 +523,8 @@ function sizeNote(data) {
   data.groups.forEach((g) => (g.offers || []).forEach((o) => { if (o.sizeOk) yes++; }));
   const out = data.sizeOut || 0;
   return (yes ? `${data.size} is in stock at the ${yes === 1 ? 'shop' : yes + ' shops'} marked below. ` : `The shops below did not tell us if they have ${data.size}, so check before you buy. `)
-    + (out ? `${out} ${out === 1 ? 'shop is' : 'shops are'} left out, as ${out === 1 ? 'it has' : 'they have'} sold out of that size. ` : '');
+    + (out ? `${out} ${out === 1 ? 'shop is' : 'shops are'} left out, as ${out === 1 ? 'it has' : 'they have'} sold out of that size. ` : '')
+    + (data.sizeAbout ? `${data.size} is about ${data.sizeAbout}, but brands differ. ` : '');
 }
 function shopCard(o, rank, cheapest) {
   const logo = o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
@@ -1158,6 +1159,11 @@ function pickLists(p) {
   if (more) lists.push({ key: 'more', ask: 'Which one', options: more });
   p.choices.forEach((c, i) => {
     const who = p.got.who || '';
+    if (c.units) { // shoes: UK, EU or US sizes
+      const u = c.units.filter((x) => x.name === (p.unit || 'UK'))[0] || c.units[0];
+      lists.push({ key: c.key, ask: 'Size', small: true, options: (u.by && u.by[who]) || u.options, before: u.before, units: c.units.map((x) => x.name), unit: u.name });
+      return;
+    }
     lists.push({ key: c.key || 'c' + i, ask: c.ask, small: c.small, options: (c.by && c.by[who]) || c.options, before: (c.beforeBy ? c.beforeBy[who] : c.before) || '' });
   });
   return lists;
@@ -1169,7 +1175,7 @@ function renderPick() {
   $('#results').innerHTML = `<div class="searching pick">
       <p class="searching-label">${esc(p.q)}</p>
       <h2 tabindex="-1">Tap what you want</h2>
-      ${lists.map((l) => `<fieldset class="pick-list${l.small ? ' pick-small' : ''}"><legend>${esc(l.ask)}</legend>
+      ${lists.map((l) => `<fieldset class="pick-list${l.small ? ' pick-small' : ''}"><legend>${esc(l.ask)}</legend>${l.units ? `<div class="pick-units" role="group" aria-label="Which sizes">${l.units.map((u) => `<button type="button" data-pick-unit="${esc(u)}" aria-pressed="${u === l.unit}">${esc(u)}</button>`).join('')}</div>` : ''}
         <div>${l.options.map((x) => `<button type="button" class="pick-chip" data-pick="${esc(x)}" data-pick-list="${esc(l.key)}" aria-pressed="${p.got[l.key] === x}">${esc(x)}</button>`).join('')}</div></fieldset>`).join('')}
       <div class="pick-go"><button type="button" class="btn" data-pick-go>Compare prices</button></div>
     </div>`;
@@ -1181,6 +1187,15 @@ function takePick(list, v) {
   if (list === 'name') p.got.more = '';
   renderPick();
   for (const b of document.querySelectorAll('[data-pick]')) if (b.dataset.pick === v && b.dataset.pickList === list) b.focus({ preventScroll: true });
+}
+function pickUnit(u) {
+  const p = state.pick;
+  if (!p || p.unit === u) return;
+  p.unit = u;
+  p.got.size = ''; // a UK 9 is not an EU 9
+  renderPick();
+  const b = document.querySelector('[data-pick-unit][aria-pressed="true"]');
+  if (b) b.focus({ preventScroll: true });
 }
 // The choices as one search ("Nike Air Force 1 men's black size 9"), saying nothing twice.
 function pickedSearch(p) {
@@ -2202,6 +2217,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if ('pick' in t.dataset) return takePick(t.dataset.pickList, t.dataset.pick);
+  if ('pickUnit' in t.dataset) return pickUnit(t.dataset.pickUnit);
   if ('pickGo' in t.dataset) return goPick();
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.filter) {

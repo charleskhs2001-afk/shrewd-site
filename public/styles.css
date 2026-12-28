@@ -1400,6 +1400,10 @@ body.bot-open .install { display: none; }
 .pick-list { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; text-align: left; }
 .pick-list legend { margin: 0 0 8px; padding: 0; font-size: 15px; font-weight: 500; color: var(--fg-2); }
 .pick-list > div { display: flex; flex-wrap: wrap; gap: 8px; }
+/* UK, EU or US sizes: a small switch beside the word Size. */
+.pick-list > .pick-units { display: inline-flex; flex-wrap: nowrap; gap: 0; margin: 0 0 10px; padding: 3px; border-radius: var(--r-sm); background: var(--bg-3); }
+.pick-units button { min-width: 52px; min-height: 36px; padding: 0 12px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: none; color: var(--fg-2); font: inherit; font-size: 14px; cursor: pointer; }
+.pick-units button[aria-pressed="true"] { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 0 0 1px var(--line); }
 .pick-chip { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line-2, var(--line)); border-radius: var(--r-sm); background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; cursor: pointer; }
 .pick-small .pick-chip { min-width: 50px; padding: 8px 6px; font-variant-numeric: tabular-nums; }
 .pick-chip:hover { border-color: var(--fg); }
