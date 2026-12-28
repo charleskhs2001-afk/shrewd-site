@@ -830,9 +830,9 @@ function showNudges(data) {
   const paying = c.payments !== 'off';
   if (data.firstFree && a && a.guest) {
     const std = (c.levels || []).filter((l) => l.name === 'standard')[0];
-    const n = c.freePerMonth || 5;
+    const n = c.freePerWeek || 5;
     const more = std && std.credits ? Math.floor(n / std.credits) : 2;
-    cards.push(nudgeHtml(`That was a Standard search. Sign up free for ${n} credits a month, enough for ${more} more like it.`,
+    cards.push(nudgeHtml(`That was a Standard search. Sign up free for ${n} credits every week, enough for ${more} more like it.`,
       '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
   }
   // (a) A locked cheapest shop that saves a good amount.
@@ -845,11 +845,11 @@ function showNudges(data) {
   // (b) Running low on credits.
   if (a && !c.owner && typeof a.left === 'number' && a.left <= 2 && !data.firstFree && onceThisSession('low')) {
     const left = `You have ${a.left} credit${a.left === 1 ? '' : 's'} left${a.openLevels ? ' for deeper searches. Quick and Standard are still unlimited' : ''}.`;
-    if (a.guest) cards.push(nudgeHtml(`${left} Sign up free for ${c.freePerMonth || 5} credits a month.`, '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
-    else if (a.unverified) cards.push(nudgeHtml(`${left} Confirm your email address to get ${c.freePerMonth || 5} credits a month. Check your email for a 6-digit code.`, '<a class="btn" href="/account.html">Enter my code</a>'));
+    if (a.guest) cards.push(nudgeHtml(`${left} Sign up free for ${c.freePerWeek || 5} credits every week.`, '<a class="btn" href="/account.html#signup" data-auth="signup">Sign up free</a>'));
+    else if (a.unverified) cards.push(nudgeHtml(`${left} Confirm your email address to get ${c.freePerWeek || 5} credits every week. Check your email for a 6-digit code.`, '<a class="btn" href="/account.html">Enter my code</a>'));
     else if (paying && a.plan === 'free') cards.push(nudgeHtml(`${left} ${pack ? `Get ${pack.credits} credits for ${shortMoney(pack.price)}` : 'Buy a credit pack'}${plus ? `, or join ${plus.name} for ${perMonth(plus)}: ${planCost(plus)}` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${plus ? `<button type="button" class="btn btn-ghost" data-buy="${plus.id}">Join ${plus.name}</button>` : ''}`));
-    else if (paying && (a.plan === 'plus' || a.plan === 'lite')) cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${perMonth(pro)}` : ''}.`,
+    else if (paying && (a.plan === 'plus' || a.plan === 'lite' || a.plan === 'gold')) cards.push(nudgeHtml(`${left} Top up with a credit pack${pro ? `, or move to Pro for ${perMonth(pro)}` : ''}.`,
       `${pack ? `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>` : ''}${pro ? '<a class="btn btn-ghost" href="/account.html#membership">About Pro</a>' : ''}`));
     else if (paying && a.plan === 'pro' && pack) cards.push(nudgeHtml(`${left} Top up with a credit pack. Monthly credits start again on the 1st.`,
       `<button type="button" class="btn" data-buy="${esc(pack.id)}">${pack.credits} credits, ${shortMoney(pack.price)}</button>`));
@@ -870,15 +870,15 @@ function upgradeButtons(c, b) {
 function problemHtml(q, err) {
   if (err.limit && err.signup) {
     const c0 = state.config || {};
-    const n = c0.freePerMonth || 5;
+    const n = c0.freePerWeek || 5;
     return `
       <div class="problem problem-limit" role="alert">
         ${SPOTS.star}
         <p class="searching-label">${err.body && err.body.level && err.body.level !== 'quick' ? 'Free account needed' : 'Free credit used'}</p>
-        <h2>Sign up free for ${n} credits a month</h2>
+        <h2>Sign up free for ${n} credits every week</h2>
         <p>${esc(err.message)}</p>
         <ul class="problem-perks">
-          <li>${n} credits every month, free, for any search level</li>
+          <li>${n} new credits every Monday, free, for any search level</li>
           <li>Watch prices and keep your list on any device</li>
           <li>Takes 10 seconds: just an email and password</li>
         </ul>
@@ -1473,7 +1473,8 @@ const planSearches = (p) => {
 // The free start, in words: one month or three.
 const freeIs = (one, three) => (state.config && state.config.freeMonth && state.config.freeMonth.months === 3 ? three : one);
 // "£2.99 a month", or both parts together while the first month is free.
-const planCost = (p) => (state.config && state.config.freeMonth ? freeIs('first month free, then ', 'first three months free, then ') : '') + shortMoney(p.price) + ' a month';
+const startsFree = (p) => Boolean(state.config && state.config.freeMonth && p && !p.gold); // Gold is paid for from the first day
+const planCost = (p) => (startsFree(p) ? freeIs('first month free, then ', 'first three months free, then ') : '') + shortMoney(p.price) + ' a month';
 const perMonth = (p) => planSearches(p) + (p.unlimited || p.openLevels ? '' : ' a month');
 // The plan the buttons offer: Plus when it is on sale, otherwise the first one that is.
 const joinPlan = (c) => (c.plans || []).filter((p) => p.id === 'plus')[0] || (c.plans || [])[0];
@@ -1486,7 +1487,7 @@ function agreeThen(kind, offerId) {
   const c = state.config || {};
   const plan = (c.plans || []).filter((p) => p.id === kind)[0];
   const pack = (c.packs || []).filter((p) => p.id === kind)[0];
-  const free = plan && c.freeMonth ? longDay(c.freeMonth.until) : '';
+  const free = startsFree(plan) ? longDay(c.freeMonth.until) : '';
   let title, price, points, tick;
   if (kind === 'unlock') {
     title = 'Unlock the cheapest shop';
@@ -1503,13 +1504,14 @@ function agreeThen(kind, offerId) {
   } else if (pack) {
     title = pack.credits + ' credits';
     price = shortMoney(pack.price) + ', one payment';
-    points = ['Added to your account straight away.', 'They never expire, and are used once your monthly credits run out.'];
+    points = ['Added to your account straight away.', 'They never expire, and are used once your other credits run out.'];
     tick = 'Add my credits straight away. I understand that once they are added, I cannot cancel the purchase.';
   } else {
     const name = plan ? plan.name : 'Membership';
     title = 'Join ' + name;
     price = (plan ? shortMoney(plan.price) : '') + ' a month';
-    points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : plan.openLevels ? 'Unlimited Quick and Standard searches, ' + plan.credits + ' credits a month for deeper ones, ' : planSearches(plan) + ' a month (' + plan.credits + ' credits), ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' ? ', with no adverts.' : '.'),
+    points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : plan.openLevels ? 'Unlimited Quick and Standard searches, ' + plan.credits + ' credits a month for deeper ones, ' : planSearches(plan) + ' a month (' + plan.credits + ' credits), ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' || kind === 'gold' ? ', with no adverts.' : '.'),
+      ...(kind === 'gold' ? ['10 credits as a welcome gift, and 10 more credits a month for each month you stay, up to 100.', 'The Gold look, and a gold coin to find each day worth 1 credit.'] : []),
       'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
     tick = 'Start my plan straight away.';
     if (free) { // the price after the free month is always shown here, next to the button
@@ -1551,7 +1553,11 @@ function buy(kind) {
     needAccount('signup', 'Credit packs are kept on your account, so they work on any device. Sign up free or log in first.', () => agreeThen(kind));
     return;
   }
-  if (c.freeMonth && (c.plans || []).some((p) => p.id === kind) && !c.account) {
+  if (kind === 'gold' && !c.account) {
+    needAccount('signup', 'Your Gold membership is kept on your account. Sign up free or log in first.', () => agreeThen(kind));
+    return;
+  }
+  if ((c.plans || []).some((p) => p.id === kind && startsFree(p)) && !c.account) {
     needAccount('signup', 'Your free membership is kept on your account. Sign up free or log in first.', () => agreeThen(kind));
     return;
   }
@@ -1667,6 +1673,9 @@ function applyMarket(m) {
 // Partner shops panel (adverts): approved affiliate shops in a fresh random order each
 // visit, so every partner gets seen. UK only, as they are UK shops.
 let partnersShown = false;
+// Pro and Gold pay for no adverts, so none of ours show either. The owner still sees them,
+// to check how the site looks to everyone else.
+const paidNoAds = () => Boolean(state.config && state.config.adFree && !state.config.owner);
 // Adverts roll by themselves, but you can also scroll them yourself (finger, mouse wheel
 // or trackpad). Rolling stops while you touch, hover or scroll them, and carries on a few
 // seconds after you leave. The list is drawn twice so the roll loops without a jump.
@@ -1701,7 +1710,7 @@ function autoRoll(win, horizontal, pxPerSec) {
 }
 function showPartners(m) {
   const el = $('#partners');
-  if (!el || partnersShown || (m && !m.home)) return;
+  if (!el || partnersShown || (m && !m.home) || paidNoAds()) return;
   partnersShown = true;
   fetch('/api/partners').then((r) => (r.ok ? r.json() : null)).then((d) => {
     const list = (d && d.shops) || [];
@@ -1750,7 +1759,7 @@ function showPartners(m) {
 function scheduleNudge() {
   try { if (sessionStorage.getItem('shrewd-nudge')) return; } catch { /* private mode */ }
   setTimeout(() => {
-    if (document.hidden || document.querySelector('[role="dialog"]:not([hidden])')) return;
+    if (document.hidden || paidNoAds() || document.querySelector('[role="dialog"]:not([hidden])')) return;
     fetch(`/api/nudge?x=1${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
       const m = d && d.match;
       if (!m) return; // only when a partner shop has something people are searching for
@@ -1795,7 +1804,7 @@ function botFace() {
 }
 let botFor = '';
 function shrewdBot(q) {
-  if (!q || q === botFor) return;
+  if (!q || q === botFor || paidNoAds()) return;
   botFor = q;
   const old = $('#shrewdBot');
   if (old) old.remove();
@@ -1944,7 +1953,12 @@ function applyConfig() {
   // The Gold look: remembered here so the Customise panel works on every page.
   if (c.look) {
     try { if (c.look.owned) localStorage.setItem('goldLook', '1'); else localStorage.removeItem('goldLook'); } catch { /* private mode */ }
-    window.ShrewdLook = { price: c.look.price, off: c.payments === 'off', buy: () => agreeThen('look') };
+    // A Gold membership that has ended takes the look with it.
+    try { if (!c.look.owned && localStorage.getItem('look') === 'gold' && window.ShrewdTheme) window.ShrewdTheme.keepLook(null); } catch { /* private mode */ }
+    // The rare colours are unlocked by staying on Gold.
+    try { const sh = localStorage.getItem('goldShade'); if (/^(rose|platinum|diamond)$/.test(sh || '') && window.ShrewdTheme && ((c.gold && c.gold.rare) || []).indexOf(sh) === -1) window.ShrewdTheme.shade('midnight'); } catch { /* private mode */ }
+    const gp = (c.plans || []).filter((p) => p.gold)[0];
+    window.ShrewdLook = { price: c.look.price, off: c.payments === 'off', member: c.plan === 'gold', rare: (c.gold && c.gold.rare) || [], plan: gp ? shortMoney(gp.price) : '', buy: () => agreeThen('look') };
   }
   applyMarket(c.market);
   showPartners(c.market);
@@ -1963,6 +1977,7 @@ function applyConfig() {
   for (const el of document.querySelectorAll('[data-lite-capped]')) el.hidden = !(liteNow && !liteNow.openLevels);
   const onSale = (c.plans || []).map((p) => p.id);
   for (const el of document.querySelectorAll('[data-plan-card]')) el.hidden = onSale.indexOf(el.dataset.planCard) === -1;
+  for (const el of document.querySelectorAll('.plan-grid')) el.dataset.cards = el.querySelectorAll('.plan:not([hidden])').length;
   for (const el of document.querySelectorAll('[data-plan-only]')) el.hidden = onSale.indexOf(el.dataset.planOnly) === -1;
   for (const el of document.querySelectorAll('[data-free-line]')) {
     const p = (c.plans || []).filter((x) => x.id === 'lite')[0];
@@ -1970,7 +1985,7 @@ function applyConfig() {
   }
   for (const el of document.querySelectorAll('[data-free-long]')) el.textContent = freeIs('first month', 'first three months');
   for (const el of document.querySelectorAll('[data-price-now]')) el.hidden = Boolean(c.freeMonth);
-  for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerMonth;
+  for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerWeek;
   if (c.packs && $('#packButtons')) {
     if ($('#packList')) $('#packList').textContent = c.packs.map((p) => `${p.credits} for ${shortMoney(p.price)}`).join(', ');
     $('#packButtons').innerHTML = c.packs.map((p) => `<button type="button" class="btn btn-ghost" data-buy="${esc(p.id)}" ${c.payments === 'off' ? 'disabled' : ''}>${p.credits} credits, ${esc(shortMoney(p.price))}</button>`).join('');
@@ -2017,10 +2032,12 @@ function applyConfig() {
   }
   for (const b of document.querySelectorAll('.plan-btn')) {
     if (c.subscriber) { b.textContent = c.plan === b.dataset.buy ? 'Your plan' : 'Change under Manage membership'; b.disabled = true; }
-    else if (b.dataset.buy && c.freeMonth) b.textContent = `Start free, then ${shortMoney(((c.plans || []).filter((p) => p.id === b.dataset.buy)[0] || joinPlan(c)).price)} a month`;
+    else if (b.dataset.buy && startsFree((c.plans || []).filter((p) => p.id === b.dataset.buy)[0])) b.textContent = `Start free, then ${shortMoney(((c.plans || []).filter((p) => p.id === b.dataset.buy)[0] || joinPlan(c)).price)} a month`;
     else if (b.dataset.buy && c.payments === 'off') { b.disabled = true; b.title = 'Payments are not connected yet.'; }
   }
   if (window.ShrewdAuth) window.ShrewdAuth.renderChip(c);
+  if (window.ShrewdGold) window.ShrewdGold.show(c.gold);
+  if (c.gift) { toast(`A full year on Gold. Thank you: ${c.gift} credits added.`); c.gift = 0; }
   renderAllowance(c.allowance);
   renderDeals();
   fillAds();
@@ -2036,18 +2053,22 @@ function renderAllowance(a) {
   if (!a) { el.hidden = true; return; }
   if (a.unlimited) { el.textContent = 'Pro: unlimited searches'; el.hidden = false; return; }
   const n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
-  let text = a.openLevels ? `Lite: unlimited Quick and Standard searches. ${n} credit${n === 1 ? '' : 's'} for deeper ones` : `${n} credit${n === 1 ? '' : 's'} left`;
-  if (a.packCredits) text += ` (${a.monthlyLeft} this month, ${a.packCredits} bought)`;
-  else text += ' this month';
+  const span = a.period === 'week' ? 'this week' : 'this month';
+  let text = a.openLevels ? `${a.plan === 'gold' ? 'Gold' : 'Lite'}: unlimited Quick and Standard searches. ${n} credit${n === 1 ? '' : 's'} for deeper ones` : `${n} credit${n === 1 ? '' : 's'} left`;
+  if (a.packCredits) text += ` (${a.monthlyLeft} ${span}, ${a.packCredits} to keep)`;
+  else text += ` ${span}`;
   el.textContent = text;
   if (a.guest) {
     const more = document.createElement('span');
     more.className = 'more-credits';
-    more.textContent = `. Sign up free for ${(state.config && state.config.freePerMonth) || 5} credits a month.`;
+    more.textContent = `. Sign up free for ${(state.config && state.config.freePerWeek) || 5} credits every week.`;
     el.appendChild(more);
   }
   el.hidden = false;
 }
+
+// Today's gold coin was found: show the new credit.
+window.addEventListener('shrewd:coin', (e) => { if (e.detail && e.detail.allowance) renderAllowance(e.detail.allowance); });
 
 // ---------- search levels ----------
 const LEVEL_KEY = 'shrewdLevel';
@@ -2125,7 +2146,7 @@ function renderLevels() {
 }
 function pickLevel(name) {
   if (!levelAllowed(name)) {
-    needAccount('signup', 'Sign up free to choose a deeper search. You get ' + ((state.config && state.config.freePerMonth) || 5) + ' credits a month.', () => renderLevels());
+    needAccount('signup', 'Sign up free to choose a deeper search. You get ' + ((state.config && state.config.freePerWeek) || 5) + ' credits every week.', () => renderLevels());
     return;
   }
   try { localStorage.setItem(LEVEL_KEY, name); } catch (err) { /* private mode */ }
@@ -2387,6 +2408,7 @@ window.addEventListener('popstate', () => {
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
   else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
   else if (paid && params.get('free')) banner('Your free membership has started. Every lowest price is unlocked, and we will email you before your first payment.');
+  else if (paid === 'gold') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Welcome to Gold. Every lowest price is unlocked, the adverts are gone, and today\'s coin is hidden on this page. 10 credits have been added as a welcome gift.'); }
   else if (paid === 'subscription' || paid === 'lite' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : paid === 'lite' ? 'Lite' : 'Plus'} is active. Every lowest price is now unlocked for you, and ${state.config.allowance && (state.config.allowance.unlimited || state.config.allowance.openLevels) ? 'you can search as much as you like' : 'your monthly credits are ready'}.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
@@ -2396,7 +2418,7 @@ window.addEventListener('popstate', () => {
     history.replaceState({}, '', rest ? `/?${rest}` : '/');
   }
 
-  if (params.get('buy') === 'gold') { history.replaceState({}, '', '/'); if (state.config.look && !state.config.look.owned) agreeThen('look'); }
+  if (params.get('buy') === 'look') { history.replaceState({}, '', '/'); if (state.config.look && !state.config.look.owned) agreeThen('look'); }
   else if ((state.config.plans || []).some((p) => p.id === params.get('buy'))) { const k = params.get('buy'); history.replaceState({}, '', '/'); if (!state.config.subscriber) buy(k); }
   renderRecent();
   loadPopular();

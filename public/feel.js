@@ -41,7 +41,8 @@
   }, true);
 
   // The steps under the search stay still. Pressing one lights it up softly, and pressing the
-  // green pound one drops a coin on a stack. A full stack floats away and starts again.
+  // green pound one drops a coin on a stack. A full stack floats away and starts again (for
+  // Gold members it becomes a gold bar, kept on the next step: gold.js).
   var art = document.querySelector('.steps-art'), stack = null, pile = [], FULL = 10, leaving = false;
   function coin(bar) {
     if (leaving) return;
@@ -54,7 +55,7 @@
     leaving = true; buzz('on');
     setTimeout(function () { // full: the coins float off one after another
       for (var i = 0; i < pile.length; i++) pile[i].animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-34px)', opacity: 0 }], { duration: still ? 1 : 420, delay: still ? 0 : (pile.length - 1 - i) * 55, easing: 'ease-out', fill: 'forwards' });
-      setTimeout(function () { stack.innerHTML = ''; pile = []; leaving = false; }, 480 + FULL * 55);
+      setTimeout(function () { stack.innerHTML = ''; pile = []; leaving = false; if (window.ShrewdGold && window.ShrewdGold.melt()) buzz('done'); }, 480 + FULL * 55);
     }, 650);
   }
   if (art && art.animate) art.addEventListener('click', function (e) {

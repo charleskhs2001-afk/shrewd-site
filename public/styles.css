@@ -259,6 +259,7 @@ main.wrap { padding-bottom: 40px; }
 
 /* Pricing */
 .plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+@media (min-width: 961px) { .plan-grid[data-cards="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .plan-grid[data-cards="3"] .plan { padding: 24px; } .plan-grid[data-cards="3"] .plan-btn { height: auto; min-height: 44px; padding: 10px 12px; white-space: normal; line-height: 1.3; text-align: center; } }
 .plan { position: relative; display: flex; flex-direction: column; padding: 28px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); color: var(--fg); }
 .plan h3 { font-size: 15px; font-weight: 500; color: var(--fg-2); letter-spacing: 0; }
 .plan-price { margin: 10px 0 8px; font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 44px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; }
@@ -1577,25 +1578,30 @@ html:root:not([data-look="classic"]) .plan-featured { background: var(--panel); 
 [data-shade="emerald"] { --bg: #081C13; --bg-2: #0C2419; --bg-3: #123122; --bg-a: rgba(8, 28, 19, 0.86); --line: #1D3F2E; --line-2: #4B5B41; --panel: #06180F; --field: #0C2419; --best: #1B2F1F; }
 [data-shade="burgundy"] { --bg: #200B13; --bg-2: #2A0F1A; --bg-3: #381623; --bg-a: rgba(32, 11, 19, 0.86); --line: #4A2030; --line-2: #6B4840; --panel: #1C0810; --field: #2A0F1A; --best: #371D1F; }
 [data-shade="onyx"] { --bg: #0E0D0B; --bg-2: #171512; --bg-3: #221F1A; --bg-a: rgba(14, 13, 11, 0.86); --line: #312D25; --line-2: #57503F; --panel: #0B0A08; --field: #171512; --best: #231F17; }
-[data-look="gold"] body:not(.searched) .home { background: radial-gradient(90% 60% at 50% 100%, rgba(207, 169, 96, 0.2), transparent 70%), var(--panel); }
-[data-look="gold"] .home .hero h1 { background: linear-gradient(100deg, #F6F0E4 0%, #E3C789 26%, #FFF6DC 42%, #D2AC62 60%, #F6F0E4 100%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Rare colours for Gold members, unlocked by staying: the metal itself changes, not only what is behind it. */
+[data-look="gold"][data-shade="rose"] { --metal: " Rose"; --bg: #1E1016; --bg-2: #28161E; --bg-3: #36202A; --bg-a: rgba(30, 16, 22, 0.86); --line: #462B37; --line-2: #6B4A50; --panel: #1A0D12; --field: #28161E; --best: #352026; --good: #DFA18D; --good-bg: rgba(223, 161, 141, 0.1); --good-line: rgba(223, 161, 141, 0.42); --main: #D99984; --pop: #DFA18D; --s1: #271820; --s2: #33202A; --s3: #412A33; --s4: #55393F; --s5: #704B50; --s6: #96685F; --m0: #F5E9E5; --m1: #DFA18D; --m2: #FEE5DD; --m3: #CE8066; --m4: #D99984; --m5: #FDD4C6; --m6: #F4CCBE; --m7: #C3745A; --m8: #5C382C; --m9: #32211B; --m10: #704436; --m11: #402820; --m12: #875341; --m13: #503228; --m14: #9F634F; --m15: #643D30; --m16: #B9755F; --m17: #7B4B3B; --m18: #D28C74; --m19: #965A46; --m20: #CB7E64; --r0: 203, 126, 100; --r1: 254, 229, 221; --r2: 254, 234, 227; --r3: 223, 161, 141; }
+[data-look="gold"][data-shade="platinum"] { --metal: " Platinum"; --bg: #101317; --bg-2: #171B21; --bg-3: #21262D; --bg-a: rgba(16, 19, 23, 0.86); --line: #2D333B; --line-2: #545C66; --panel: #0C0F13; --field: #171B21; --best: #1E242B; --good: #B0B6BC; --good-bg: rgba(176, 182, 188, 0.1); --good-line: rgba(176, 182, 188, 0.42); --main: #A8AEB5; --pop: #B0B6BC; --s1: #1A1E24; --s2: #242A31; --s3: #31383F; --s4: #434B54; --s5: #5D666F; --s6: #838D97; --m0: #ECEDEE; --m1: #B0B6BC; --m2: #EBEDF0; --m3: #939AA1; --m4: #A8AEB5; --m5: #DEE1E5; --m6: #D5D9DD; --m7: #878E96; --m8: #414447; --m9: #252628; --m10: #4F5357; --m11: #2E3032; --m12: #5F6469; --m13: #393C3F; --m14: #71777D; --m15: #464A4E; --m16: #868C92; --m17: #565B60; --m18: #9CA3AA; --m19: #686E74; --m20: #90979F; --r0: 144, 151, 159; --r1: 235, 237, 240; --r2: 239, 240, 242; --r3: 176, 182, 188; }
+[data-look="gold"][data-shade="diamond"] { --metal: " Diamond"; --bg: #06151F; --bg-2: #0B1F2D; --bg-3: #112B3D; --bg-a: rgba(6, 21, 31, 0.86); --line: #1A3A4F; --line-2: #3E6277; --panel: #04121D; --field: #0B1F2D; --best: #0E2836; --good: #91C6E2; --good-bg: rgba(145, 198, 226, 0.1); --good-line: rgba(145, 198, 226, 0.42); --main: #88BFDC; --pop: #91C6E2; --s1: #0E2230; --s2: #15303F; --s3: #1F4155; --s4: #2E5A72; --s5: #437B97; --s6: #67A5C3; --m0: #EBF4F8; --m1: #91C6E2; --m2: #E6F6FE; --m3: #6AADD1; --m4: #88BFDC; --m5: #CEEDFE; --m6: #C5E5F6; --m7: #5CA1C7; --m8: #2C4D5F; --m9: #1B2B33; --m10: #365E74; --m11: #203641; --m12: #41718B; --m13: #284453; --m14: #4F86A4; --m15: #305467; --m16: #619CBC; --m17: #3B677F; --m18: #78B4D5; --m19: #477D9A; --m20: #67AACE; --r0: 103, 170, 206; --r1: 230, 246, 254; --r2: 235, 248, 254; --r3: 145, 198, 226; }
+[data-look="gold"] body:not(.searched) .home { background: radial-gradient(90% 60% at 50% 100%, rgba(var(--r0, 207, 169, 96), 0.2), transparent 70%), var(--panel); }
+[data-look="gold"] .home .hero h1 { background: linear-gradient(100deg, var(--m0, #F6F0E4) 0%, var(--m1, #E3C789) 26%, var(--m2, #FFF6DC) 42%, var(--m3, #D2AC62) 60%, var(--m0, #F6F0E4) 100%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 [data-look="gold"] .home .hero h1 span { color: transparent; }
-[data-look="gold"] .mark { fill: #DDBF80; }
-[data-look="gold"] .mark .m-low { fill: #FFF0C4; }
-[data-look="gold"] header .brand [data-site-name]::after { content: " Gold"; color: #DDBF80; }
+[data-look="gold"] .mark { fill: var(--m4, #DDBF80); }
+[data-look="gold"] .mark .m-low { fill: var(--m5, #FFF0C4); }
+[data-look="gold"] header .brand [data-site-name]::after { content: var(--metal, " Gold"); color: var(--m4, #DDBF80); }
 @media (max-width: 359px) { [data-look="gold"] header .brand [data-site-name]::after { content: ""; } }
-[data-look="gold"] .steps-art i, .cz-bars i { background: linear-gradient(165deg, var(--g1, #F6E6BC), var(--g2, #C89F55)); }
-[data-look="gold"] .steps-art i { overflow: hidden; box-shadow: inset 0 1px 0 rgba(255, 246, 220, 0.4); }
-[data-look="gold"] .steps-art i:nth-child(1) { --g1: #5E4B2A; --g2: #33291A; }
-[data-look="gold"] .steps-art i:nth-child(2) { --g1: #735C33; --g2: #41341F; }
-[data-look="gold"] .steps-art i:nth-child(3) { --g1: #8A6F3E; --g2: #524226; }
-[data-look="gold"] .steps-art i:nth-child(4) { --g1: #A3844B; --g2: #66522E; }
-[data-look="gold"] .steps-art i:nth-child(5) { --g1: #BD9B5B; --g2: #7E6538; }
-[data-look="gold"] .steps-art i:nth-child(6) { --g1: #D6B470; --g2: #997A43; }
-[data-look="gold"] .steps-art i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 248, 226, 0.6) 50%, transparent 65%); transform: translateX(-110%); }
-[data-look="gold"]:not([data-accent]) .home .search .btn, [data-look="gold"]:not([data-accent]) .cz-buy .btn { background: linear-gradient(160deg, #F6E6BC, #CFA960); border-color: transparent; }
-[data-look="gold"] body:not(.searched) .home .search { border-color: rgba(227, 199, 137, 0.55); box-shadow: 0 0 0 4px rgba(227, 199, 137, 0.08), 0 18px 44px -18px rgba(207, 169, 96, 0.5); }
-[data-look="gold"] .shop.locked { box-shadow: inset 0 0 0 1px rgba(227, 199, 137, 0.6); }
+.cz-bars i { background: linear-gradient(165deg, var(--g1, #F6E6BC), var(--g2, #C89F55)); }
+[data-look="gold"] .steps-art i { background: linear-gradient(165deg, var(--g1, var(--m6, #F6E6BC)), var(--g2, var(--m7, #C89F55))); }
+[data-look="gold"] .steps-art i { overflow: hidden; box-shadow: inset 0 1px 0 rgba(var(--r1, 255, 246, 220), 0.4); }
+[data-look="gold"] .steps-art i:nth-child(1) { --g1: var(--m8, #5E4B2A); --g2: var(--m9, #33291A); }
+[data-look="gold"] .steps-art i:nth-child(2) { --g1: var(--m10, #735C33); --g2: var(--m11, #41341F); }
+[data-look="gold"] .steps-art i:nth-child(3) { --g1: var(--m12, #8A6F3E); --g2: var(--m13, #524226); }
+[data-look="gold"] .steps-art i:nth-child(4) { --g1: var(--m14, #A3844B); --g2: var(--m15, #66522E); }
+[data-look="gold"] .steps-art i:nth-child(5) { --g1: var(--m16, #BD9B5B); --g2: var(--m17, #7E6538); }
+[data-look="gold"] .steps-art i:nth-child(6) { --g1: var(--m18, #D6B470); --g2: var(--m19, #997A43); }
+[data-look="gold"] .steps-art i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(var(--r2, 255, 248, 226), 0.6) 50%, transparent 65%); transform: translateX(-110%); }
+[data-look="gold"]:not([data-accent]) .home .search .btn, [data-look="gold"]:not([data-accent]) .cz-buy .btn { background: linear-gradient(160deg, var(--m6, #F6E6BC), var(--m20, #CFA960)); border-color: transparent; }
+[data-look="gold"] body:not(.searched) .home .search { border-color: rgba(var(--r3, 227, 199, 137), 0.55); box-shadow: 0 0 0 4px rgba(var(--r3, 227, 199, 137), 0.08), 0 18px 44px -18px rgba(var(--r0, 207, 169, 96), 0.5); }
+[data-look="gold"] .shop.locked { box-shadow: inset 0 0 0 1px rgba(var(--r3, 227, 199, 137), 0.6); }
 @media (prefers-reduced-motion: no-preference) {
   [data-look="gold"] .home .hero h1 { animation: gold-text 9s ease-in-out infinite; }
   [data-look="gold"] .steps-art i::after { animation: gold-shine 6s ease-in-out 0.9s infinite; }
@@ -1728,3 +1734,40 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
   .home .search { transition: margin-top 0.35s var(--ease), border-color 0.15s, box-shadow 0.15s; }
   body:not(.searched) .home .search.toy-up { margin-top: 50px; }
 }
+
+/* Gold membership: its card, the coin hidden each day, and the gold bars made from coins (gold.js). */
+.plan-gold { border-color: #D9BE86; background: linear-gradient(170deg, #FFFAEE, var(--bg) 46%); }
+.plan-gold h3 { color: #7A5A1E; font-weight: 600; }
+.plan-grid .plan-gold .btn.plan-btn { background: linear-gradient(100deg, #D9B56B, #F0D79C 48%, #D2AC62); border-color: transparent; color: #2A1F0A; }
+[data-theme="dark"] .plan-gold { border-color: #6E5A34; background: linear-gradient(170deg, rgba(207, 169, 96, 0.16), transparent 50%), var(--bg); }
+[data-theme="dark"] .plan-gold h3 { color: #E3C789; }
+.coin-line { margin: 6px 0 0; font-size: 14px; color: var(--fg-2); }
+.gold-coin { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -10px -4px; padding: 0; border: 0; background: none; vertical-align: middle; cursor: pointer; }
+.gold-coin svg { width: 20px; height: 20px; filter: drop-shadow(0 1px 2px rgba(70, 48, 8, 0.45)); transition: transform 0.2s var(--ease); }
+.gold-coin:hover svg { transform: scale(1.15); }
+.hero > .gold-coin { display: flex; margin: 24px auto -34px 12%; position: relative; z-index: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .gold-coin svg { animation: coin-glint 5s ease-in-out infinite; }
+  .gold-coin.got svg { animation: coin-up 0.7s var(--ease) forwards; }
+  .ingot.new { animation: ingot-in 0.5s var(--ease) backwards; }
+}
+@keyframes coin-glint { 0%, 86%, 100% { transform: none; } 93% { transform: scaleX(0.25); } }
+@keyframes coin-up { to { transform: translateY(-40px) rotateY(540deg) scale(1.7); opacity: 0; } }
+@keyframes ingot-in { from { transform: translate(-50%, -34px); opacity: 0; } }
+.steps-art i.has-vault { overflow: visible !important; }
+.steps-art i.has-vault::after { display: none !important; }
+.vault { position: absolute; left: 0; right: 0; bottom: 100%; height: 0; }
+.ingot { position: absolute; left: 50%; width: min(78%, 46px); height: 12px; transform: translateX(-50%); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); background: linear-gradient(100deg, #B98A3A, #F6E2AE 42%, #D2AC62 72%, #A97C30); }
+.vault small { position: absolute; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--fg-2); }
+.coin-card { display: flex; justify-content: center; gap: 5px; margin-top: 8px; }
+.coin-card i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-2); }
+.coin-card i.on { background: linear-gradient(150deg, #F6E6BC, #C89F55); box-shadow: none; }
+.cz-buy .cz-rare-h { margin: 14px 0 6px; }
+.cz-rare { grid-template-columns: repeat(3, 1fr); }
+.cz-rare .locked i { opacity: 0.38; }
+.cz-rare small { margin-top: -4px; font-size: 11.5px; color: var(--fg-3); }
+.cz-buy .cz-rare-n { margin: 4px 0 0; font-size: 13px; }
+.cz-rare-n:empty { display: none; }
+.gold-list { margin: 0 0 14px; padding-left: 18px; font-size: 14.5px; color: var(--fg-2); }
+.gold-list li { margin-top: 6px; }
+.gold-list strong { font-weight: 600; color: var(--fg); }

@@ -508,7 +508,7 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   assert.deepEqual(splitCharge(8, 3, 2), { ok: false, need: 8, have: 5 });
   assert.deepEqual(splitCharge(2, 0, 2), { ok: true, monthly: 0, pack: 2 });
   const cat = buildCatalogue({});
-  assert.deepEqual(cat.monthly, { visitor: 1, free: 5, lite: 30, plus: 120, pro: 200 });
+  assert.deepEqual(cat.monthly, { visitor: 1, lite: 30, plus: 120, pro: 200, gold: 60 });
   assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
   assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal((await import('../lib/credits.mjs')).cleanSale(null, { LITE_UNLIMITED: '0' }).liteUnlimited, false);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
@@ -1027,6 +1027,84 @@ await test('Shrewd Bot support: helps first, hands over to a person when needed'
   assert.equal(r.human, true); assert.equal(r.text, 'A person at Shrewd can help by email.');
   if (had === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = had;
 });
+await test('Free credits come back every Monday; members count by the month', async () => {
+  const { createAccounts } = await import('../lib/accounts.mjs'); const { memoryStore } = await import('../lib/store.mjs');
+  const { weekOf, buildCatalogue } = await import('../lib/credits.mjs');
+  assert.equal(weekOf(new Date('2026-12-28T00:00:00Z')), 'W2026-12-28'); assert.equal(weekOf(new Date('2027-01-03T23:59:00Z')), 'W2026-12-28'); assert.equal(weekOf(new Date('2027-01-04T00:00:00Z')), 'W2027-01-04');
+  assert.equal(buildCatalogue({}).weekly.free, 5);
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('week@example.com', 'long enough password');
+  const sun = new Date('2027-01-03T12:00:00Z'), mon = new Date('2027-01-04T12:00:00Z');
+  await A.spend(a, { monthly: 5 }, sun);
+  assert.equal(A.counts(a, sun).w, 5); assert.equal(A.counts(a, mon).w, 0, 'a new week starts empty'); assert.equal(A.counts(a, mon).m, 5, 'the month carries on');
+  await A.spend(a, { monthly: 2 }, mon);
+  await A.refund(a, { monthly: 5, month: '2027-01', week: weekOf(sun) }, mon);
+  assert.equal(A.counts(a, mon).w, 2, "last week's refund does not add to this week"); assert.equal(A.counts(a, mon).m, 2);
+  await A.addBonus(a, 2, mon); assert.equal(A.bonusFor(a, mon, 'week'), 2); assert.equal(A.bonusFor(a, new Date('2027-01-12T00:00:00Z'), 'week'), 0); assert.equal(A.bonusFor(a, new Date('2027-01-12T00:00:00Z')), 2);
+});
+
+await test('Gold: rare colours, a gift each year, and an honest running total', async () => {
+  const { rareFor, beatBy } = await import('../lib/gold.mjs');
+  const { createAccounts } = await import('../lib/accounts.mjs'); const { memoryStore } = await import('../lib/store.mjs');
+  const from = Date.UTC(2027, 0, 10);
+  assert.deepEqual([Date.UTC(2027, 1, 9), Date.UTC(2027, 1, 10), Date.UTC(2027, 3, 10), Date.UTC(2027, 6, 10)].map((d) => rareFor(from, d).length), [0, 1, 2, 3]); assert.deepEqual(rareFor(null), []);
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('year@example.com', 'long enough password');
+  await A.linkSubscription(a, 'sub_1', 'cus_1', 'gold'); a.goldSince = from;
+  assert.equal(await A.yearGift(a, Date.UTC(2028, 0, 9)), 0); assert.equal(await A.yearGift(a, Date.UTC(2028, 0, 10)), 30); assert.equal(await A.yearGift(a, Date.UTC(2028, 5, 1)), 0); assert.equal(A.packCredits(a), 40);
+  await A.linkSubscription(a, 'sub_2', 'cus_1', 'gold'); assert.equal(A.packCredits(a), 40, 'no second welcome gift'); assert.equal(a.goldYears, 0, 'years start again after a break');
+  const o = (price, check = 'confirmed') => ({ price, check }), res = (...offers) => ({ groups: [{ offers }] });
+  assert.equal(beatBy(res(o(80), o(92.5))), 12.5); assert.equal(beatBy(res(o(80), o(92.5, 'listed'))), 0, 'both prices must have been seen'); assert.equal(beatBy(res(o(40), o(92))), 0, 'too good: likely another product'); assert.equal(beatBy(res(o(40))), 0); assert.equal(beatBy(null), 0);
+  await A.addBeat(a, 'x', 12.5); await A.addBeat(a, 'x', 12.5); await A.addBeat(a, 'y', 0.1); assert.deepEqual([a.beat.total, a.beat.n], [12.6, 2], 'each search counts once');
+});
+
+await test('A new partner is used at once, on searches saved before they joined', async () => {
+  const { present } = await import('../lib/paywall.mjs'); const { setSyncedMerchants } = await import('../lib/affiliate.mjs');
+  const kept = { query: 'kettle', fetchedAt: 1, groups: [{ key: 'k', label: 'Kettle', offers: [{ id: '1', retailer: 'New Shop', title: 'Kettle', price: 20, url: 'https://www.newshop.co.uk/p/kettle-1' }] }] };
+  const who = { subscriber: true, unlocked: new Set() }, link = () => present(structuredClone(kept), who, { env: {} }).groups[0].offers[0].url;
+  assert.equal(link(), 'https://www.newshop.co.uk/p/kettle-1');
+  setSyncedMerchants(new Map([['newshop.co.uk', '4321']])); assert.match(link(), /awin1\.com.*awinmid=4321/);
+  setSyncedMerchants(new Map()); assert.equal(link(), 'https://www.newshop.co.uk/p/kettle-1', 'and dropped when they leave');
+});
+
+await test('Gold: more credits for staying, one coin a day, and its start date kept', async () => {
+  const { createAccounts } = await import('../lib/accounts.mjs'); const { memoryStore } = await import('../lib/store.mjs');
+  const { monthsStayed, stayCredits, huntSpot, huntDay, HUNT_SPOTS } = await import('../lib/gold.mjs');
+  const { watchLimit } = await import('../lib/watch-rules.mjs');
+  const from = Date.UTC(2027, 0, 31, 9);
+  assert.equal(monthsStayed(from, Date.UTC(2027, 1, 27)), 0); assert.equal(monthsStayed(from, Date.UTC(2027, 1, 28)), 1); assert.equal(monthsStayed(from, Date.UTC(2027, 3, 30)), 3);
+  assert.equal(stayCredits(from, Date.UTC(2027, 2, 31)), 20); assert.equal(stayCredits(from, Date.UTC(2028, 6, 1)), 40, 'never more than 40 extra'); assert.equal(stayCredits(null), 0);
+  const spots = new Set(); for (let i = 1; i < 29; i++) { const n = huntSpot('abc', `2027-02-${i}`); assert.ok(n >= 0 && n < HUNT_SPOTS); spots.add(n); } assert.ok(spots.size > 3, 'it moves about');
+  assert.equal(huntDay(Date.UTC(2027, 6, 1, 23, 30)), '2027-07-02', 'midnight in the UK');
+  const A = createAccounts(memoryStore());
+  const { account: a } = await A.signup('gold@example.com', 'long enough password');
+  await A.linkSubscription(a, 'sub_1', 'cus_1', 'gold'); const since = a.goldSince; assert.ok(since > 0);
+  await A.linkSubscription(a, 'sub_1', 'cus_1', 'gold'); assert.equal(a.goldSince, since, 'refreshing the page does not restart it');
+  assert.equal(A.planKindOf(a), 'gold'); assert.equal(watchLimit('gold', {}), 50);
+  assert.equal(A.packCredits(a), 10, 'the welcome gift, once');
+  assert.deepEqual(await Promise.all([A.claimCoin(a, '2027-02-01'), A.claimCoin(a, '2027-02-01')]), [1, 0]);
+  assert.equal(await A.claimCoin(a, '2027-02-01'), 0);
+  for (let i = 2; i < 7; i++) assert.equal(await A.claimCoin(a, `2027-02-0${i}`), 1);
+  assert.equal(await A.claimCoin(a, '2027-02-07'), 4, 'the seventh brings three more'); assert.equal(A.packCredits(a), 20);
+});
+
+await test('Saved searches: kept in the store, never personal ones, and only prices just seen are shown', async () => {
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { createSaved, onlyConfirmed } = await import('../lib/saved.mjs');
+  const store = memoryStore(); let now = Date.UTC(2027, 0, 1);
+  const res = (q) => ({ query: q, fetchedAt: now, sourceStats: { a: 1 }, groups: [{ key: 'k', offers: [{ retailer: 'A', price: 1, check: 'confirmed' }] }] });
+  const S = createSaved(store, { max: 2, keepMs: 1000, now: () => now });
+  assert.equal(await S.put('airfryer', res('air fryer')), true);
+  assert.equal(await S.put('x', res('me@example.com')), false, 'looks personal'); assert.equal(await S.put('y', { query: 'tv', groups: [] }), false);
+  assert.equal((await S.get('airfryer')).groups[0].offers[0].retailer, 'A'); assert.deepEqual((await S.get('airfryer')).sourceStats, {});
+  await S.put('b', res('b tv')); await S.put('c', res('c tv')); assert.deepEqual(S.keys(), ['b', 'c'], 'the oldest goes first');
+  now += 1000; assert.equal(await S.get('b'), null, 'too old');
+  const o = (n, check) => ({ retailer: n, price: 1, check });
+  assert.equal(onlyConfirmed({ groups: [{ offers: [o('A', 'confirmed'), o('B', 'listed'), o('C', 'listed')] }] }), null, 'too few seen: search again');
+  assert.deepEqual(onlyConfirmed({ groups: [{ offers: [o('A', 'confirmed'), o('B', 'listed'), o('C', 'updated'), o('D', 'confirmed')] }] }).groups[0].offers.map((x) => x.retailer), ['A', 'C', 'D']);
+  assert.equal(onlyConfirmed({ groups: [{ offers: [o('A', 'listed')] }, { offers: [o('B', 'confirmed'), o('C', 'confirmed'), o('D', 'confirmed')] }] }), null, 'the product itself must still be there');
+});
+
 
 await test('Plans on sale: only Lite unless turned on, and the free month is charged on the date shown', async () => {
   const { cleanSale, nextMonth } = await import('../lib/credits.mjs');
@@ -1034,12 +1112,12 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   const { buildCatalogue } = await import('../lib/credits.mjs');
   const { plansLine } = await import('../lib/bot-chat.mjs');
   const { freeMonthEmail } = await import('../lib/email.mjs');
-  assert.deepEqual(cleanSale(null, {}), { plans: ['lite'], freeMonth: true, freeMonths: 1, liteUnlimited: true });
-  assert.deepEqual(cleanSale({ plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false }, {}), { plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false });
+  assert.deepEqual(cleanSale(null, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 1, liteUnlimited: true });
+  assert.deepEqual(cleanSale({ plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false }, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 3, liteUnlimited: false });
   assert.equal(new Date(nextMonth(Date.UTC(2026, 10, 30, 9), 3)).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(cleanSale(null, { FREE_MONTH: '0' }).freeMonth, false);
-  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro'], freeMonth: true, freeMonths: 1, liteUnlimited: true });
-  assert.deepEqual(cleanSale({ plans: [] }, {}).plans, ['lite'], 'never nothing on sale');
+  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro', 'gold'], gold: true, freeMonth: true, freeMonths: 1, liteUnlimited: true });
+  assert.deepEqual(cleanSale({ plans: [], gold: false }, {}).plans, ['lite'], 'never nothing on sale');
   assert.equal(new Date(nextMonth(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(new Date(nextMonth(Date.UTC(2026, 11, 26, 9))).toISOString(), '2027-01-26T09:00:00.000Z');
   const real = globalThis.fetch; let sent = null;

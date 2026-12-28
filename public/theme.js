@@ -8,7 +8,7 @@
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var tryingShade = null;
   var trying = null; // a look being tried on in the Customise panel, not saved
-  var SHADE = { midnight: '#0A0F1C', emerald: '#06180F', burgundy: '#1C0810', onyx: '#0B0A08' }; // the colours behind Gold
+  var SHADE = { midnight: '#0A0F1C', emerald: '#06180F', burgundy: '#1C0810', onyx: '#0B0A08', rose: '#1A0D12', platinum: '#0C0F13', diamond: '#04121D' }; // the colours behind Gold
   function chosen() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function apply() {
     var ac = null;

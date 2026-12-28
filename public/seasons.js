@@ -82,6 +82,7 @@
   var canvas = null, ctx = null, parts = [], raf = 0, sweep = 0, fx = null;
   function dark() { return root.getAttribute('data-theme') === 'dark'; }
   function gold() { return root.getAttribute('data-look') === 'gold'; }
+  var DUST = { gold: ['#F1DDAE', '#CFA960'], rose: ['#F6D3C4', '#D3907A'], platinum: ['#EEF1F4', '#A9B2BC'], diamond: ['#E4F6FF', '#7FC1E4'] };
   function size() { if (!canvas) return; var r = window.devicePixelRatio || 1; canvas.width = innerWidth * r; canvas.height = innerHeight * r; ctx.setTransform(r, 0, 0, r, 0, 0); }
   function make(top) {
     var up = fx === 'sparks';
@@ -91,7 +92,7 @@
   }
   function draw(p) {
     ctx.save(); ctx.translate(p.x, p.y); ctx.globalAlpha = p.a;
-    if (fx === 'dust') { ctx.globalAlpha = p.a * (0.55 + 0.45 * Math.sin(p.w * 3)); ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); ctx.fillStyle = p.hue > 0.5 ? '#F1DDAE' : '#CFA960'; ctx.fill(); }
+    if (fx === 'dust') { ctx.globalAlpha = p.a * (0.55 + 0.45 * Math.sin(p.w * 3)); ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); var dc = DUST[root.getAttribute('data-shade')] || DUST.gold; ctx.fillStyle = dc[p.hue > 0.5 ? 0 : 1]; ctx.fill(); }
     else if (fx === 'snow') { ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.283); ctx.fillStyle = gold() ? '#E9CF97' : dark() ? '#fff' : 'rgba(120,150,190,0.8)'; ctx.fill(); }
     else if (fx === 'hearts') { ctx.rotate(Math.sin(p.w) * 0.3); ctx.fillStyle = p.hue > 0.5 ? '#F472B6' : '#E11D48'; ctx.font = (p.r * 2.4) + 'px sans-serif'; ctx.fillText('♥', -p.r, p.r); }
     else if (fx === 'petals') { ctx.rotate(p.rot); ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, 6.283); ctx.fillStyle = ['#F9A8D4', '#C4B5FD', '#FDE68A', '#A7F3D0'][Math.floor(p.hue * 4)]; ctx.fill(); }
@@ -176,9 +177,12 @@
     ['gold', 'Gold', '#0A0F1C', '#8A7444', '#E3C789']
   ];
   var SHADES = [['midnight', 'Midnight', '#16203A'], ['emerald', 'Emerald', '#0C3A26'], ['burgundy', 'Burgundy', '#4A1226'], ['onyx', 'Onyx', '#1B1916']]; // behind Gold
+  var RARE = [['rose', 'Rose gold', '#E2A793', 1], ['platinum', 'Platinum', '#C3CAD2', 3], ['diamond', 'Diamond', '#93CDEB', 6]]; // unlocked by months on Gold (RARE in lib/gold.mjs)
+  var rareNote = '';
+  function monthsOf(n) { return n + (n === 1 ? ' month' : ' months'); }
   var trying = null; // the paid look, being tried on
   function ownGold() { return get('goldLook') === '1'; }
-  function goldPrice() { var p = window.ShrewdLook && window.ShrewdLook.price; return typeof p === 'number' && p >= 1 ? '£' + p.toFixed(2) : Math.round((p || 0.99) * 100) + 'p'; }
+  function goldPrice() { var p = window.ShrewdLook && window.ShrewdLook.price; return typeof p === 'number' && p >= 1 ? '£' + p.toFixed(2) : Math.round((p || 0.79) * 100) + 'p'; }
   // The colours that go with each look, shown under it. The first is its own; the rest are in styles.css.
   var TONES = { calm: ['Slate', 'Sea', 'Dusk', 'Plum'], sage: ['Sage', 'Olive', 'Pine', 'Clay'], lavender: ['Violet', 'Plum', 'Slate', 'Rose'], blush: ['Rose', 'Coral', 'Mauve', 'Cocoa'], sand: ['Sand', 'Clay', 'Moss', 'Slate'], classic: ['Black', 'Navy', 'Forest', 'Wine'] };
   var fab = document.createElement('button');
@@ -203,13 +207,16 @@
     });
     var goldOn = now === 'gold', own = ownGold(), buy = '';
     if (own || !(window.ShrewdLook && window.ShrewdLook.off)) { // hidden while payments are not connected
-      gd = '<button type="button" class="cz-look cz-gold" role="radio" data-look-pick="gold" aria-checked="' + goldOn + '"><span class="cz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="cz-gold-t"><b>Shrewd Gold</b><small>' + (own ? 'Yours to keep' : goldOn ? 'You are trying it now' : 'Tap to try it free') + '</small></span>' + (own ? '' : '<span class="cz-cost">' + goldPrice() + '</span>') + '</button>';
+      gd = '<button type="button" class="cz-look cz-gold" role="radio" data-look-pick="gold" aria-checked="' + goldOn + '"><span class="cz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="cz-gold-t"><b>Shrewd Gold</b><small>' + (own ? (window.ShrewdLook && window.ShrewdLook.member ? 'Part of your membership' : 'Yours to keep') : goldOn ? 'You are trying it now' : 'Tap to try it free') + '</small></span>' + (own ? '' : '<span class="cz-cost">' + goldPrice() + '</span>') + '</button>';
       if (goldOn) {
         var sd = window.ShrewdTheme.shade ? window.ShrewdTheme.shade() : 'midnight', sh = '';
         SHADES.forEach(function (c) { sh += '<button type="button" class="cz-sw" role="radio" data-shade-pick="' + c[0] + '" aria-checked="' + (sd === c[0]) + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; });
-        buy = '<div class="cz-buy"><div class="cz-swatches" role="radiogroup" aria-label="Colour behind the gold">' + sh + '</div>' +
+        var rare = '', have = (window.ShrewdLook && window.ShrewdLook.rare) || [];
+        RARE.forEach(function (c) { var ok = have.indexOf(c[0]) !== -1; rare += '<button type="button" class="cz-sw' + (ok ? '' : ' locked') + '" role="radio" data-shade-pick="' + c[0] + '" aria-checked="' + (sd === c[0]) + '"' + (ok ? '' : ' aria-disabled="true"') + '><i style="background:linear-gradient(150deg,#fff,' + c[2] + ' 45%)"></i>' + c[1] + (ok ? '' : '<small>' + monthsOf(c[3]) + '</small>') + '</button>'; });
+        rare = '<p class="cz-rare-h">Rare colours, unlocked by staying on Gold</p><div class="cz-swatches cz-rare" role="radiogroup" aria-label="Rare colours">' + rare + '</div><p class="cz-rare-n" role="status">' + rareNote + '</p>';
+        buy = '<div class="cz-buy"><div class="cz-swatches" role="radiogroup" aria-label="Colour behind the gold">' + sh + '</div>' + rare +
           (current && holOn(current) ? '' : '<div class="cz-dust"><span>Gold dust</span><button type="button" class="cz-switch" role="switch" data-dust aria-checked="' + (get('goldDust') !== 'off') + '" aria-label="Gold dust"><i></i></button></div>') +
-          (own ? '' : '<p>All four colours. Pay once, keep it.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button>') + '</div>';
+          (own ? '' : '<p>All four colours. Pay once, keep it' + (window.ShrewdLook && window.ShrewdLook.plan ? ', or get it with a Gold membership (' + window.ShrewdLook.plan + ' a month)' : '') + '.</p><button type="button" class="btn" data-buy-look>Get Gold for ' + goldPrice() + '</button>') + '</div>';
       }
     }
     if (TONES[now]) {
@@ -263,6 +270,11 @@
     }
     if (t.getAttribute('data-shade-pick')) {
       var sp = t.getAttribute('data-shade-pick');
+      rareNote = '';
+      if (t.getAttribute('aria-disabled') === 'true') {
+        RARE.forEach(function (c) { if (c[0] === sp) rareNote = c[1] + ' unlocks after ' + monthsOf(c[3]) + ' of Gold membership.'; });
+        layer.querySelector('.cz-rare-n').textContent = rareNote; click('tap'); return;
+      }
       window.ShrewdTheme.shade(sp); click('tap'); render();
       var se = layer.querySelector('[data-shade-pick="' + sp + '"]'); if (se) se.focus();
       return;
@@ -273,7 +285,7 @@
       return;
     }
     if (t.hasAttribute('data-buy-look')) {
-      if (window.ShrewdLook && window.ShrewdLook.buy) { close(); window.ShrewdLook.buy(); } else location.href = '/?buy=gold';
+      if (window.ShrewdLook && window.ShrewdLook.buy) { close(); window.ShrewdLook.buy(); } else location.href = '/?buy=look';
       return;
     }
     if (t.hasAttribute('data-acc')) {
