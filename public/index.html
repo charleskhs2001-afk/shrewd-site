@@ -195,11 +195,13 @@
         <article class="plan" data-plan-card="lite">
           <h3>Lite</h3>
           <p class="plan-price" data-price-now><span data-plan-price="lite">£2.99</span><small>a month</small></p>
-          <div class="free-offer" data-free-line hidden><p class="free-big">Free</p><p class="free-then">for your first month. After that, <strong><span data-plan-price="lite">£2.99</span> a month</strong> until you cancel. Card needed.</p></div>
-          <p class="plan-for">Search as much as you like.</p>
+          <div class="free-offer" data-free-line hidden><p class="free-big">Free</p><p class="free-then">for your <span data-free-long>first month</span>. After that, <strong><span data-plan-price="lite">£2.99</span> a month</strong> until you cancel. Card needed.</p></div>
+          <p class="plan-for" data-lite-open>Search as much as you like.</p>
+          <p class="plan-for" data-lite-capped hidden>For regular shopping.</p>
           <ul>
-            <li><span><strong data-plan-searches="lite">Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
-            <li><span><span data-plan-credits="lite">30</span> credits a month for deeper searches</span></li>
+            <li data-lite-open><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
+            <li data-lite-open><span><span data-plan-credits="lite">30</span> credits a month for deeper searches</span></li>
+            <li data-lite-capped hidden><span><strong><span data-plan-searches="lite">15 Standard searches</span> a month</strong>, or <span data-plan-credits="lite">30</span> Quick ones</span></li>
             <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
             <li><span>Adverts shown</span></li>
             <li><span>Cancel at any time</span></li>

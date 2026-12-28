@@ -509,6 +509,22 @@ function checkLine(o, shopName) {
   return `<span class="check" title="This shop's website does not allow automatic checks, so this is its latest listed price. Confirm it on the shop's site.">${icon('tag')}Listed price</span>`;
 }
 
+// The size that was typed: seen in stock on the shop's own page, or not shown there.
+function sizeLine(o) {
+  const size = state.data && state.data.size;
+  if (!size || typeof o.sizeOk !== 'boolean') return '';
+  return o.sizeOk ? `<span class="check check-ok" title="The shop's own page shows this size in stock">${icon('check')}${esc(size)} in stock</span>`
+    : `<span class="check" title="This shop's page did not tell us whether it has this size. Check before you buy.">${icon('tag')}Check ${esc(size)} at shop</span>`;
+}
+// One line about the size: how many shops have it, and how many were left out.
+function sizeNote(data) {
+  if (!data.size) return '';
+  let yes = 0;
+  data.groups.forEach((g) => (g.offers || []).forEach((o) => { if (o.sizeOk) yes++; }));
+  const out = data.sizeOut || 0;
+  return (yes ? `${data.size} is in stock at the ${yes === 1 ? 'shop' : yes + ' shops'} marked below. ` : `The shops below did not tell us if they have ${data.size}, so check before you buy. `)
+    + (out ? `${out} ${out === 1 ? 'shop is' : 'shops are'} left out, as ${out === 1 ? 'it has' : 'they have'} sold out of that size. ` : '');
+}
 function shopCard(o, rank, cheapest) {
   const logo = o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
   return `
@@ -518,7 +534,7 @@ function shopCard(o, rank, cheapest) {
       <div class="shop-main">
         <div class="retailer">${logo || icon('shop')}<span>${esc(o.retailer)}</span>${rank === 1 ? '<span class="rank-tag">Cheapest</span>' : ''}</div>
         <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
-        <div class="shop-meta">${checkLine(o, o.retailer)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
+        <div class="shop-meta">${checkLine(o, o.retailer)}${sizeLine(o)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
       <div class="shop-price">${o.wasPrice ? `<div class="was">Was ${money(o.wasPrice)}</div>` : ''}<div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${o.lowStock ? '<div class="low-stock">Low stock</div>' : ''}${moreLine(rank, totalPrice(o), cheapest)}</div>
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
@@ -542,7 +558,7 @@ function lockedCard(o) {
       <div class="shop-main">
         <div class="retailer"><span class="veiled" aria-hidden="true">Retailer name</span><span class="rank-tag">Cheapest</span></div>
         <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
-        <div class="shop-meta">${checkLine(o, '')}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : o.tier === 'partner' ? 'UK partner shop' : 'Established UK retailer'}</span></div>
+        <div class="shop-meta">${checkLine(o, '')}${sizeLine(o)}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : o.tier === 'partner' ? 'UK partner shop' : 'Established UK retailer'}</span></div>
       </div>
       <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}</div>
       <div class="shop-cta">
@@ -726,11 +742,11 @@ function specificHtml(data) {
 }
 
 function refineHtml(data) {
-  const chip = (label) => `<li><button type="button" class="chip" data-refine="${esc(label)}">${esc(label)}</button></li>`;
+  const chip = (label, before) => `<li><button type="button" class="chip" data-refine="${esc((typeof before === 'string' ? before : '') + label)}">${esc(label)}</button></li>`;
   const asked = data.query.toLowerCase();
   // Real choices for this product (storage, size, colour), less any already searched for.
-  const choices = (data.choices || []).filter((c) => !c.options.some((o) => asked.includes(o.toLowerCase())))
-    .map((c) => `<div class="choice"><h4>${esc(c.ask)}</h4><ul class="chips">${c.options.map(chip).join('')}</ul></div>`).join('');
+  const choices = (data.choices || []).filter((c) => c.key || !c.options.some((o) => asked.includes(o.toLowerCase()))) // ones with a key were sorted out on the server
+    .map((c) => `<div class="choice"><h4>${esc(c.ask)}</h4><ul class="chips">${c.options.map((o) => chip(o, c.before || '')).join('')}</ul></div>`).join('');
   const found = (data.refinements || []).map((r) => chip(r.label)).join('');
   const chips = choices + (found ? `<ul class="chips">${found}</ul>` : '');
   const narrowed = state.base && state.base.toLowerCase() !== data.query.toLowerCase();
@@ -930,6 +946,19 @@ function renderResults(data) {
   setCurrency(data && data.currency);
   setTimeout(() => shrewdBot(state.base || data.query), 1200);
   state.view = { sort: 'match', maxPrice: '', minPrice: '', f: {} };
+  if (!data.groups.length && data.size && data.sizeOut) {
+    // Found it, but not in the size asked for: say so, and offer the sizes either side.
+    const other = (data.sizeNear || []).concat('').map((x) => `<button type="button" class="btn btn-ghost" data-search="${esc(`${data.sizeless} ${x}`.trim())}" data-keep-base>${x ? esc(x.charAt(0).toUpperCase() + x.slice(1)) : 'Any size'}</button>`).join('');
+    el.innerHTML = `
+      <div class="searching">${SPOTS.empty}
+        <p class="searching-label">Search finished${data.refunded ? '. This search was free' : ''}</p>
+        <h2>Sold out in ${esc(data.size)}</h2>
+        <p>We found “${esc(data.sizeless)}”, but ${esc(data.size)} has sold out at the ${data.sizeOut === 1 ? 'shop' : data.sizeOut + ' shops'} we checked.</p>
+        <div class="problem-actions">${other}</div>
+      </div>
+      ${alsoAtHtml(data)}`;
+    return;
+  }
   if (!data.groups.length && data.alsoAt && data.alsoAt.length) {
     // Shops have it, but none showed a price we could read: show where to look.
     var n = data.alsoAt.length;
@@ -957,7 +986,7 @@ function renderResults(data) {
       ${state.base && state.base.toLowerCase() !== data.query.toLowerCase() ? `<p><button type="button" class="btn" data-search="${esc(state.base)}" data-keep-base>Back to “${esc(state.base)}”</button></p>` : ''}`;
     return;
   }
-  const note = (data.exact ? '' : 'No exact match. These are the closest we found. ')
+  const note = (data.exact ? '' : 'No exact match. These are the closest we found. ') + sizeNote(data)
     + (data.affiliate ? 'Some links earn us commission. You pay the same.' : '');
 
   // The single cheapest price anywhere in these results, so it is the first thing seen.
@@ -1115,41 +1144,63 @@ async function startSearch(raw) {
   stopSearchingTimers();
   setSearchBusy(false);
   $('#results').removeAttribute('aria-busy');
-  state.pick = { q: q, name: '', extra: [], step: 0, options: o.options, choices: o.choices || [] };
+  state.pick = { q: q, options: o.options || [], more: o.more || {}, choices: o.choices || [], said: o.said || '', got: {} };
   renderPick();
-}
-function renderPick() {
-  const p = state.pick;
-  const c = p.step ? p.choices[p.step - 1] : null;
-  const list = c ? c.options : p.options;
-  $('#results').innerHTML = `<div class="searching pick">
-      <p class="searching-label">${esc(c ? [p.name].concat(p.extra).join(' ') : p.q)}</p>
-      <h2 tabindex="-1">${c ? `${esc(c.ask)}?` : 'Which one?'}</h2>
-      <div class="pick-grid">${list.map((x) => `<button type="button" class="btn btn-ghost" data-pick="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="btn" data-pick="">${c ? 'Any' : 'Not sure'}</button></div>
-      ${p.step ? '<button type="button" class="text-link" data-pick-back>Back</button>' : ''}
-    </div>`;
   $('#results h2').focus({ preventScroll: true });
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function takePick(v) {
+// Every question on one screen (which one, who for, size, colour), each one tap and none
+// of them needed, then one button. Sizes change with who it is for.
+function pickLists(p) {
+  const lists = [];
+  if (p.options.length) lists.push({ key: 'name', ask: Object.keys(p.more).length ? 'What kind' : 'Which one', options: p.options });
+  const more = p.got.name ? p.more[p.got.name] : null;
+  if (more) lists.push({ key: 'more', ask: 'Which one', options: more });
+  p.choices.forEach((c, i) => {
+    const who = p.got.who || '';
+    lists.push({ key: c.key || 'c' + i, ask: c.ask, small: c.small, options: (c.by && c.by[who]) || c.options, before: (c.beforeBy ? c.beforeBy[who] : c.before) || '' });
+  });
+  return lists;
+}
+function renderPick() {
+  const p = state.pick;
+  const lists = pickLists(p);
+  for (const l of lists) if (p.got[l.key] && l.options.indexOf(p.got[l.key]) === -1) p.got[l.key] = ''; // a size they do not come in
+  $('#results').innerHTML = `<div class="searching pick">
+      <p class="searching-label">${esc(p.q)}</p>
+      <h2 tabindex="-1">Tap what you want</h2>
+      ${lists.map((l) => `<fieldset class="pick-list${l.small ? ' pick-small' : ''}"><legend>${esc(l.ask)}</legend>
+        <div>${l.options.map((x) => `<button type="button" class="pick-chip" data-pick="${esc(x)}" data-pick-list="${esc(l.key)}" aria-pressed="${p.got[l.key] === x}">${esc(x)}</button>`).join('')}</div></fieldset>`).join('')}
+      <div class="pick-go"><button type="button" class="btn" data-pick-go>Compare prices</button></div>
+    </div>`;
+}
+function takePick(list, v) {
   const p = state.pick;
   if (!p) return;
-  if (!p.step) {
-    if (!v) { state.base = p.q; return search(p.q, { keepBase: true }); } // compares the most popular one
-    p.name = v;
-  } else p.extra[p.step - 1] = v;
-  // Skip a question the choice has already answered ("iPhone 16 128GB").
-  const said = () => [p.name].concat(p.extra).join(' ').toLowerCase();
-  do { p.step++; } while (p.step <= p.choices.length && p.choices[p.step - 1].options.some((o) => said().includes(o.toLowerCase())));
-  if (p.step <= p.choices.length) return renderPick();
-  state.base = p.q;
-  search([p.name].concat(p.extra).filter(Boolean).join(' '), { keepBase: true });
-}
-function pickBack() {
-  const p = state.pick;
-  if (!p || !p.step) return;
-  p.step = 0; p.name = ''; p.extra = [];
+  p.got[list] = p.got[list] === v ? '' : v; // a second tap takes it off
+  if (list === 'name') p.got.more = '';
   renderPick();
+  for (const b of document.querySelectorAll('[data-pick]')) if (b.dataset.pick === v && b.dataset.pickList === list) b.focus({ preventScroll: true });
+}
+// The choices as one search ("Nike Air Force 1 men's black size 9"), saying nothing twice.
+function pickedSearch(p) {
+  const name = p.got.more || p.got.name || '';
+  let text = name || p.q;
+  const plain = (t) => ` ${t.toLowerCase().replace(/['’]/g, '')} `;
+  const add = (t) => { if (t && plain(text).indexOf(plain(t)) === -1) text += ' ' + t; };
+  if (name) p.said.split(/\s+(?!\d)/).forEach(add);
+  const lists = pickLists(p).filter((l) => l.key !== 'name' && l.key !== 'more');
+  for (const l of lists.filter((x) => !x.before).concat(lists.filter((x) => x.before))) {
+    const v = p.got[l.key];
+    if (v) add(l.before ? l.before + v : l.key === 'who' || l.key === 'colour' ? v.toLowerCase() : v);
+  }
+  return text.slice(0, 120);
+}
+function goPick() {
+  const p = state.pick;
+  if (!p) return;
+  state.base = p.q;
+  search(pickedSearch(p), { keepBase: true });
 }
 
 async function search(query, { push = true, keepBase = false, origin = null } = {}) {
@@ -1404,8 +1455,10 @@ const planSearches = (p) => {
   const std = ((state.config && state.config.levels) || []).filter((l) => l.name === 'standard')[0];
   return p.unlimited ? 'unlimited searches' : p.openLevels ? 'unlimited Quick and Standard searches' : std && std.credits ? Math.floor(p.credits / std.credits) + ' Standard searches' : p.credits + ' credits';
 };
+// The free start, in words: one month or three.
+const freeIs = (one, three) => (state.config && state.config.freeMonth && state.config.freeMonth.months === 3 ? three : one);
 // "£2.99 a month", or both parts together while the first month is free.
-const planCost = (p) => (state.config && state.config.freeMonth ? 'first month free, then ' : '') + shortMoney(p.price) + ' a month';
+const planCost = (p) => (state.config && state.config.freeMonth ? freeIs('first month free, then ', 'first three months free, then ') : '') + shortMoney(p.price) + ' a month';
 const perMonth = (p) => planSearches(p) + (p.unlimited || p.openLevels ? '' : ' a month');
 // The plan the buttons offer: Plus when it is on sale, otherwise the first one that is.
 const joinPlan = (c) => (c.plans || []).filter((p) => p.id === 'plus')[0] || (c.plans || [])[0];
@@ -1445,7 +1498,7 @@ function agreeThen(kind, offerId) {
       'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
     tick = 'Start my plan straight away.';
     if (free) { // the price after the free month is always shown here, next to the button
-      title = 'Your first month is free';
+      title = freeIs('Your first month is free', 'Your first three months are free');
       price = '£0 today, then ' + shortMoney(plan.price) + ' a month';
       points = [`Your card is not charged until ${free}. From then it is ${shortMoney(plan.price)} a month until you cancel.`,
         `Cancel any time under Your account. Cancel before ${free} and you pay nothing.`,
@@ -1484,7 +1537,7 @@ function buy(kind) {
     return;
   }
   if (c.freeMonth && (c.plans || []).some((p) => p.id === kind) && !c.account) {
-    needAccount('signup', 'Your free month is kept on your account. Sign up free or log in first.', () => agreeThen(kind));
+    needAccount('signup', 'Your free membership is kept on your account. Sign up free or log in first.', () => agreeThen(kind));
     return;
   }
   agreeThen(kind);
@@ -1890,6 +1943,9 @@ function applyConfig() {
     for (const el of document.querySelectorAll(`[data-plan-credits="${p.id}"]`)) el.textContent = p.credits;
     for (const el of document.querySelectorAll(`[data-plan-searches="${p.id}"]`)) { const t = planSearches(p); el.textContent = t.charAt(0).toUpperCase() + t.slice(1); }
   }
+  const liteNow = (c.plans || []).filter((p) => p.id === 'lite')[0];
+  for (const el of document.querySelectorAll('[data-lite-open]')) el.hidden = Boolean(liteNow && !liteNow.openLevels);
+  for (const el of document.querySelectorAll('[data-lite-capped]')) el.hidden = !(liteNow && !liteNow.openLevels);
   const onSale = (c.plans || []).map((p) => p.id);
   for (const el of document.querySelectorAll('[data-plan-card]')) el.hidden = onSale.indexOf(el.dataset.planCard) === -1;
   for (const el of document.querySelectorAll('[data-plan-only]')) el.hidden = onSale.indexOf(el.dataset.planOnly) === -1;
@@ -1897,6 +1953,7 @@ function applyConfig() {
     const p = (c.plans || []).filter((x) => x.id === 'lite')[0];
     el.hidden = !(c.freeMonth && p);
   }
+  for (const el of document.querySelectorAll('[data-free-long]')) el.textContent = freeIs('first month', 'first three months');
   for (const el of document.querySelectorAll('[data-price-now]')) el.hidden = Boolean(c.freeMonth);
   for (const el of document.querySelectorAll('[data-free-credits]')) el.textContent = c.freePerMonth;
   if (c.packs && $('#packButtons')) {
@@ -1912,7 +1969,7 @@ function applyConfig() {
     m.disabled = !c.canManage;
   } else {
     const p = joinPlan(c);
-    m.textContent = c.freeMonth ? `${p.name} is free for a month, then ${shortMoney(p.price)} a month` : `${p.name} ${shortMoney(p.price)} a month`;
+    m.textContent = c.freeMonth ? `${p.name} is free for ${freeIs('a month', 'three months')}, then ${shortMoney(p.price)} a month` : `${p.name} ${shortMoney(p.price)} a month`;
     m.disabled = c.payments === 'off';
     if (m.disabled) m.title = 'Payments are not connected yet.';
   }
@@ -1935,7 +1992,7 @@ function applyConfig() {
   if (fo) {
     const p = joinPlan(c);
     fo.hidden = Boolean(c.account || c.subscriber || !c.freeMonth || !p || c.payments === 'off');
-    if (p) fo.innerHTML = `<strong>${esc(p.name)} is free for a month</strong>, then ${esc(shortMoney(p.price))} a month`;
+    if (p) fo.innerHTML = `<strong>${esc(p.name)} is free for ${freeIs('a month', 'three months')}</strong>, then ${esc(shortMoney(p.price))} a month`;
   }
   // The free plan's button: once logged in, it is already their plan.
   for (const a of document.querySelectorAll('a.plan-btn[href*="signup"]')) {
@@ -2065,7 +2122,7 @@ function narrow(extra) {
   const words = extra.trim();
   if (!words) return;
   const already = state.query.toLowerCase().split(/\s+/);
-  const add = words.split(/\s+/).filter((w) => !already.includes(w.toLowerCase())).join(' ');
+  const add = /^(size|age|waist) /i.test(words) ? words : words.split(/\s+/).filter((w) => !already.includes(w.toLowerCase())).join(' ');
   search(add ? `${state.query} ${add}` : state.query, { keepBase: true });
 }
 
@@ -2144,8 +2201,8 @@ document.addEventListener('click', (e) => {
     t.textContent = open ? 'Hide' : 'Help';
     return;
   }
-  if ('pick' in t.dataset) return takePick(t.dataset.pick);
-  if ('pickBack' in t.dataset) return pickBack();
+  if ('pick' in t.dataset) return takePick(t.dataset.pickList, t.dataset.pick);
+  if ('pickGo' in t.dataset) return goPick();
   if (t.dataset.refine) return narrow(t.dataset.refine);
   if (t.dataset.filter) {
     const k = t.dataset.filter;
@@ -2313,7 +2370,7 @@ window.addEventListener('popstate', () => {
   if (paid === 'unlock' && state.config.payments === 'free') banner('Unlocked. Your deal is shown below and saved under “Your unlocked deals”.');
   else if (paid === 'unlock') banner('Payment received. Your deal is unlocked below and saved under “Your unlocked deals”.');
   else if (paid === 'look') { if (window.ShrewdTheme && window.ShrewdTheme.keepLook) window.ShrewdTheme.keepLook('gold'); banner('Gold is yours. Change it any time under Customise.'); }
-  else if (paid && params.get('free')) banner('Your free month has started. Every lowest price is unlocked, and we will email you before your first payment.');
+  else if (paid && params.get('free')) banner('Your free membership has started. Every lowest price is unlocked, and we will email you before your first payment.');
   else if (paid === 'subscription' || paid === 'lite' || paid === 'plus' || paid === 'pro') banner(`${paid === 'pro' ? 'Pro' : paid === 'lite' ? 'Lite' : 'Plus'} is active. Every lowest price is now unlocked for you, and ${state.config.allowance && (state.config.allowance.unlimited || state.config.allowance.openLevels) ? 'you can search as much as you like' : 'your monthly credits are ready'}.`);
   else if (paid === 'failed') banner('The payment did not complete, so nothing has been unlocked.');
   else if (state.config.payments === 'test') banner('Test mode: payments are simulated and no money is taken.');
