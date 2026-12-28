@@ -44,7 +44,7 @@
         <div class="acct-hello"><span class="acct-avatar" id="avatar" aria-hidden="true"></span><p>Logged in as <strong id="who"></strong></p></div>
         <section class="verify-banner" id="verifyBox" hidden aria-labelledby="verifyH">
           <h2 id="verifyH">Check your email for a 6-digit code</h2>
-          <p>Confirm your email address to get your free monthly credits and buy credit packs. Until then your account has one Quick search a month.</p>
+          <p>Confirm your email address to get your free credits every week and buy credit packs. Until then your account has one Quick search a month.</p>
           <form id="verifyForm" class="invite-row" novalidate>
             <input id="verifyCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code">
             <button type="submit" class="btn">Confirm</button>
@@ -61,10 +61,11 @@
           <p class="plan-big" id="leftBig"></p>
           <div class="plan-meter" aria-hidden="true"><i id="leftBar"></i></div>
           <p id="planText" class="muted"></p>
+          <ul id="goldList" class="gold-list" hidden></ul>
           <p id="packText"></p>
           <div class="acct-row"><a class="btn" href="/">Start a search</a></div>
           <div id="packBox"><h3 class="acct-sub">Buy credits</h3>
-          <p class="account-note">Credit packs never expire and are used after your monthly credits run out. Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15 credits a search.</p>
+          <p class="account-note">Credit packs never expire and are used after your other credits run out. Quick 1, Standard 2, Wide 4, Deep 8, Ultimate 15 credits a search.</p>
           <div class="pack-row" id="packBtns"></div></div>
           <p class="acct-msg" id="buyMsg" role="status"></p>
         </section>
@@ -87,7 +88,7 @@
         <section class="acct-card" id="invite" aria-labelledby="invH">
           <h2 id="invH"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M12 9v11.5M3.5 13h17M12 9c-1.6-3.6-6-4.2-6-1.6C6 9 9.5 9 12 9zm0 0c1.6-3.6 6-4.2 6-1.6C18 9 14.5 9 12 9z"/></svg>Invite friends</h2>
           <div id="inviteBox" hidden>
-            <p>Share your link. When a friend signs up through it, you both get <strong>2 extra credits</strong> this month (up to 10 extra a month).</p>
+            <p>Share your link. When a friend signs up through it, you both get <strong>2 extra credits</strong> (up to 10 extra a month).</p>
             <div class="invite-row"><input id="inviteLink" type="text" readonly aria-label="Your invite link"><button type="button" class="btn" id="inviteCopy">Copy link</button></div>
             <p class="fine" id="inviteStats"></p>
           </div>
@@ -217,14 +218,30 @@
           $('#pwUser').value = acct.email;
           $('#avatar').textContent = acct.email.charAt(0).toUpperCase();
           var a = c.allowance;
-          var planName = { lite: 'Lite', plus: 'Plus', pro: 'Pro', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
+          var planName = { lite: 'Lite', plus: 'Plus', pro: 'Pro', gold: 'Gold', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
           if (c.owner) { $('#leftBig').textContent = 'No credit limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = ''; }
           else if (a && a.unlimited) { $('#leftBig').textContent = 'Unlimited searches'; $('#planText').textContent = 'Pro: every search level, as often as you like.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (kept for you, and not used while you are on Pro).' : ''; }
           else if (a && a.openLevels) {
             $('#leftBig').textContent = 'Unlimited searches';
             $('#leftBar').style.width = '100%';
             $('#planText').textContent = planName + ': Quick and Standard searches, as often as you like. For deeper searches you have ' + a.monthlyLeft + ' of ' + a.perMonth + ' credits left this month.';
+            var gd = c.gold;
+            if (c.plan === 'gold' && gd) $('#planText').textContent += (gd.since ? ' Member since ' + new Date(gd.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : '');
+            if (c.plan === 'gold' && gd) {
+              var gl = [], cd = gd.card || 7, more = cd - gd.coins % cd, nx = [['Rose gold', 1], ['Platinum', 3], ['Diamond', 6]].filter(function (x) { return x[1] > gd.months; })[0];
+              if (gd.beat) gl.push('The cheapest shops you have found beat the next cheapest by <strong>' + pounds(gd.beat.total) + '</strong> in total, over ' + gd.beat.n + (gd.beat.n === 1 ? ' search.' : ' searches.'));
+              gl.push('Gold coins found: ' + gd.coins + '. ' + (more === 1 ? 'The next one brings' : 'Find ' + more + ' more for') + ' 3 extra credits.');
+              gl.push(gd.extra < 40 ? 'Stay another month for 10 more credits a month, up to 100.' : 'You get 100 credits a month, the most Gold gives.');
+              gl.push(nx ? 'Next colour: ' + nx[0] + ', after ' + nx[1] + (nx[1] === 1 ? ' month.' : ' months.') : 'You have unlocked every rare colour.');
+              $('#goldList').innerHTML = '<li>' + gl.join('</li><li>') + '</li>'; $('#goldList').hidden = false;
+            }
             $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (never expire, used after your monthly credits).' : '';
+          }
+          else if (a && a.period === 'week') {
+            $('#leftBig').textContent = a.monthlyLeft + ' free credit' + (a.monthlyLeft === 1 ? '' : 's') + ' left this week';
+            $('#leftBar').style.width = Math.max(0, Math.min(100, Math.round(100 * a.monthlyLeft / (a.perMonth || 1)))) + '%';
+            $('#planText').textContent = planName + ': ' + a.perMonth + ' credits a week. New ones every Monday.';
+            $('#packText').textContent = 'Bought credits: ' + (a.packCredits || 0) + (a.packCredits ? ' (never expire, used after your free ones).' : '.');
           }
           else if (a) {
             var per = a.perMonth || 1, n = a.monthlyLeft;
@@ -239,7 +256,7 @@
           for (var i = 0; i < packs.length; i++) ph += '<button type="button" class="btn btn-ghost" data-buy="' + esc(packs[i].id) + '"' + (off ? ' disabled' : '') + '>' + packs[i].credits + ' credits, ' + pounds(packs[i].price) + '</button>';
           $('#packBtns').innerHTML = ph;
           $('#packBox').hidden = Boolean(a && a.unlimited); // nothing to buy on Pro
-          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth ? (c.freeMonth.months === 3 ? 'First three months free, then ' : 'First month free, then ') + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited || plans[j].openLevels ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
+          if (!c.subscriber) for (var j = 0; j < plans.length; j++) pl += '<a class="btn" href="/?buy=' + esc(plans[j].id) + '">' + (c.freeMonth && !plans[j].gold ? (c.freeMonth.months === 3 ? 'First three months free, then ' : 'First month free, then ') + pounds(plans[j].price) + ' a month' : 'Join ' + esc(plans[j].name) + ': ' + (plans[j].unlimited || plans[j].openLevels ? 'unlimited searches' : Math.floor(plans[j].credits / 2) + ' Standard searches') + ', ' + pounds(plans[j].price) + ' a month') + '</a> ';
           $('#planBtns').innerHTML = pl;
           canManage = Boolean(c.canManage);
           $('#memText').textContent = c.subscriber
@@ -335,7 +352,7 @@
         e.preventDefault();
         post('/api/account/verify', { code: $('#verifyCode').value }, function (ok, d) {
           if (!ok) { say('#verifyMsg', d.error || 'That did not work. Please try again.', true); return; }
-          window.ShrewdToast('Email confirmed. Your free monthly credits are ready.');
+          window.ShrewdToast('Email confirmed. Your free credits are ready.');
           load();
         });
       };

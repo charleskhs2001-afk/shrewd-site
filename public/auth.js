@@ -176,7 +176,7 @@
         pending = null;
         close(true);
         fire(d.account || { email: codeEmail });
-        if (window.ShrewdToast) window.ShrewdToast('Email confirmed. Your free monthly credits are ready.');
+        if (window.ShrewdToast) window.ShrewdToast('Email confirmed. Your free credits are ready.');
         if (done) done(d.account);
         return;
       }
@@ -280,7 +280,7 @@
           // Logged in already, but the email address still needs its code.
           fire(d.account || { email: email });
           showCode(email, sentMode === 'signup'
-            ? (d.emailSent ? 'We have sent a code to ' + email + '. Type it here to confirm your address and get your free monthly credits. It works for 30 minutes.' : 'Your account is ready, but we could not send the email just now. Tap \u201cSend a new code\u201d in a minute.')
+            ? (d.emailSent ? 'We have sent a code to ' + email + '. Type it here to confirm your address and get your free credits. It works for 30 minutes.' : 'Your account is ready, but we could not send the email just now. Tap \u201cSend a new code\u201d in a minute.')
             : 'Your email address is not confirmed yet. Type the code from our email, or send a new one.');
           return;
         }
@@ -377,7 +377,7 @@
     var a = c.allowance;
     if (!a) return '';
     if (a.unlimited) return 'Pro \u00b7 unlimited searches';
-    if (a.openLevels) return 'Lite \u00b7 unlimited searches';
+    if (a.openLevels) return (a.plan === 'gold' ? 'Gold' : 'Lite') + ' \u00b7 unlimited searches';
     var n = typeof a.left === 'number' ? a.left : a.leftThisMonth;
     var label = a.plan === 'pro' ? 'Pro' : a.plan === 'lite' ? 'Lite' : a.plan === 'plus' || a.member ? 'Plus' : '';
     return (label ? label + ' \u00b7 ' : '') + n + ' credit' + (n === 1 ? '' : 's') + ' left';

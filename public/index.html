@@ -185,7 +185,7 @@
           <p class="plan-price">£0</p>
           <p class="plan-for">To try Shrewd and for the odd search.</p>
           <ul>
-            <li><span><strong><span data-free-credits>5</span> credits a month</strong> with a free account (1 without one)</span></li>
+            <li><span><strong><span data-free-credits>5</span> credits every week</strong> with a free account, new each Monday</span></li>
             <li><span>See every price, and every shop except the cheapest</span></li>
             <li><span>Cheapest shop: <strong>10% of the saving</strong> to unlock each one (<span data-unlock-price>49p to £2</span>; free when the saving is under £1)</span></li>
             <li><span>Adverts shown</span></li>
@@ -207,6 +207,24 @@
             <li><span>Cancel at any time</span></li>
           </ul>
           <button type="button" class="btn plan-btn" data-buy="lite">Join Lite</button>
+        </article>
+        <article class="plan plan-gold" data-plan-card="gold" hidden>
+          <h3>Gold</h3>
+          <p class="plan-price"><span data-plan-price="gold">£4.99</span><small>a month</small></p>
+          <p class="plan-for">Everything in Lite, and more the longer you stay.</p>
+          <ul>
+            <li><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
+            <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
+            <li><span><strong><span data-plan-credits="gold">60</span> credits a month</strong> for deeper searches, with 10 more for each month you stay, up to 100</span></li>
+            <li><span><strong>10 credits as a welcome gift</strong>, and 30 more for each full year</span></li>
+            <li><span><strong>A gold coin to find every day</strong>, worth 1 credit. Every seventh brings 3 more</span></li>
+            <li><span><strong>The Gold look</strong>, then Rose gold after 1 month, Platinum after 3 and Diamond after 6</span></li>
+            <li><span><strong>A running total</strong> of the price gaps you find</span></li>
+            <li><span><strong>No adverts</strong></span></li>
+            <li><span>Watch up to 50 prices, checked more often</span></li>
+            <li><span>Cancel at any time</span></li>
+          </ul>
+          <button type="button" class="btn plan-btn" data-buy="gold">Join Gold</button>
         </article>
         <article class="plan" data-plan-card="plus" hidden>
           <h3>Plus</h3>
@@ -239,7 +257,7 @@
 
       <div class="credits-explain">
         <h3>How credits work</h3>
-        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free 5 a month is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. <span data-plan-only="lite">With Lite, Quick and Standard searches use no credits.</span> <span data-plan-only="pro" hidden>Pro has no credits to count.</span> Every level shows every price it finds. Monthly credits start again on the 1st.</p>
+        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free <span data-free-credits>5</span> a week is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. <span data-plan-only="lite">With Lite, Quick and Standard searches use no credits.</span> <span data-plan-only="gold" hidden>Gold is the same.</span> <span data-plan-only="pro" hidden>Pro has no credits to count.</span> Every level shows every price it finds. Free credits start again every Monday, and members' on the 1st.</p>
         <table class="level-table">
           <thead><tr><th>Search level</th><th>What it does</th><th>Best for</th><th>Credits</th></tr></thead>
           <tbody>
@@ -251,7 +269,7 @@
           </tbody>
         </table>
         <h3>Need more credits?</h3>
-        <p>Credit packs never expire. They are used once your monthly credits run out. You need a free account to buy them.</p>
+        <p>Credit packs never expire. They are used once your other credits run out. You need a free account to buy them.</p>
         <div class="pack-row" id="packButtons"></div>
         <h3>Just want one deal?</h3>
         <p>Unlock the cheapest shop for a single product for 10% of the saving it shows (<span data-unlock-price>49p to £2</span>), straight from your results. No plan needed.</p>
@@ -263,7 +281,7 @@
       <div class="faq-list">
         <details>
           <summary>Is it really free to search?</summary>
-          <p>Yes, up to a monthly limit. You get 1 search a month without an account, or <span data-free-credits>5</span> credits a month with a free one. Every price is free to see. You only pay to unlock the cheapest shop or to get more credits.</p>
+          <p>Yes, up to a limit. You get 1 search a month without an account, or <span data-free-credits>5</span> credits every week with a free one. Every price is free to see. You only pay to unlock the cheapest shop or to get more credits.</p>
         </details>
         <details>
           <summary>Which shops do you include?</summary>
@@ -343,6 +361,7 @@
   </div>
 
   <script src="/gifts.js" defer></script>
+  <script src="/gold.js" defer></script>
   <script src="/feel.js" defer></script>
   <script src="/extras.js" defer></script>
   <script src="/toys.js" defer></script>
