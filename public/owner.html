@@ -39,7 +39,7 @@
     </div>
     <section class="owner-box owner-wide" id="sale" hidden aria-labelledby="saleH">
       <h2 id="saleH">What is on sale</h2>
-      <p class="muted">Changes show on the site straight away. Members keep what they joined with.</p>
+      <p class="muted">Changes show on the site straight away. Members keep what they joined with. Turn Lite off and the other memberships come back by themselves. Turn it on and they go away again.</p>
       <div id="saleRows"></div>
       <p class="owner-msg" id="saleMsg" role="status" hidden></p>
     </section>
@@ -83,8 +83,10 @@
     // What a new member gets now, in one line.
     function saleWords() {
       var lite = saleNow.all.filter(function (x) { return x.id === 'lite'; })[0];
-      if (!lite || saleNow.plans.indexOf('lite') === -1) return 'Lite is off, so new members cannot join it.';
-      return 'New Lite members get ' + (saleNow.liteUnlimited ? 'unlimited Quick and Standard searches' : lite.credits + ' credits a month (' + Math.floor(lite.credits / 2) + ' Standard searches)') + (saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ', then ' : ', for ') + '\u00a3' + lite.price.toFixed(2) + ' a month.';
+      var free = saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ' first' : '';
+      var others = saleNow.all.filter(function (x) { return x.id !== 'lite' && saleNow.plans.indexOf(x.id) !== -1; }).map(function (x) { return x.name + ' at \u00a3' + x.price.toFixed(2); }).join(' and ');
+      if (!lite || saleNow.plans.indexOf('lite') === -1) return 'New members can join ' + others + ' a month' + free + '. Lite is off.';
+      return (others ? 'New members can also join ' + others + ' a month' + free + '. ' : '') + 'New Lite members get ' + (saleNow.liteUnlimited ? 'unlimited Quick and Standard searches' : lite.credits + ' credits a month (' + Math.floor(lite.credits / 2) + ' Standard searches)') + (saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ', then ' : ', for ') + '\u00a3' + lite.price.toFixed(2) + ' a month.';
     }
     function loadSale() { fetch('/api/owner/sale').then(function (r) { return r.json(); }).then(function (d) { if (d.all) { saleNow = d; drawSale(); } }); }
     $('#saleRows').addEventListener('click', function (e) {
@@ -93,6 +95,8 @@
       // The two free switches take turns: turning one on turns the other off.
       if (id === 'free1' || id === 'free3') { next.freeMonth = !on; if (!on) next.freeMonths = id === 'free3' ? 3 : 1; }
       else if (id === 'liteUnlimited') next.liteUnlimited = !on;
+      // Lite off brings every other membership back; Lite on puts them away again.
+      else if (id === 'lite') plans = on ? saleNow.all.map(function (x) { return x.id; }).filter(function (x) { return x !== 'lite'; }) : ['lite'];
       else if (plans.indexOf(id) === -1) plans.push(id); else plans.splice(plans.indexOf(id), 1);
       m.hidden = true;
       if (!plans.length) { m.textContent = 'Keep at least one plan on.'; m.hidden = false; return; }
