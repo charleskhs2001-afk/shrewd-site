@@ -1220,4 +1220,117 @@ await test('shoes: any trainers brings several pairs, not one picked for them; t
   assert.deepEqual(r.choices.map((c) => c.key), ['who', 'colour']);
 });
 
+// ---------- quick answers: steps side by side ----------
+// A pretend Claude that writes its answer bit by bit, like the real one.
+const writer = (items, { every = 5, die = 0, first = 5 } = {}) => {
+  const on = {}; let stop = null, gone = false;
+  const content = [];
+  const run = async () => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    await wait(first);
+    const b = { type: 'web_search_tool_result', content: items.map((o) => ({ url: o.url })) };
+    content.push(b); for (const f of on.contentBlock || []) f(b);
+    let full = '';
+    const bits = ['{"products":[{"name":"Dyson V15 Detect","offers":[', ...items.map((o, i) => (i ? ',' : '') + JSON.stringify(o)), ']}]}'];
+    for (let i = 0; i < bits.length; i++) {
+      await wait(every);
+      if (gone) return null;
+      if (die && i === die) throw Object.assign(new Error('cut off'), { name: 'APIConnectionError' });
+      full += bits[i]; for (const f of on.text || []) f(bits[i], full);
+    }
+    content.push({ type: 'text', text: full });
+    return { stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10, server_tool_use: { web_search_requests: 1 } }, content };
+  };
+  return {
+    on(e, f) { (on[e] ||= []).push(f); return this; },
+    abort() { gone = true; if (stop) stop(Object.assign(new Error('stopped'), { name: 'APIUserAbortError' })); },
+    finalMessage: () => new Promise((ok, no) => { stop = no; run().then((r) => { if (r) ok(r); }, no); }),
+    get currentMessage() { return { usage: { input_tokens: 10, output_tokens: 1 }, content }; },
+  };
+};
+const V15 = (shop, host, price) => ({ retailer: shop, price, url: `https://www.${host}/product/1234567`, title: 'Dyson V15 Detect Cordless Vacuum' });
+const planSays = (extra = {}) => ({ usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: JSON.stringify({ category: 'Appliances', product: 'Dyson V15 Detect', known: true, vague: false, shops: ['argos.co.uk', 'currys.co.uk'], ...extra }) }] });
+
+await test('a search that names one product starts looking before the plan is ready, and looks once', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  const { clearSearch } = await import('../lib/vague.mjs');
+  for (const q of ['ninja af400uk', 'dyson v15 detect', 'iphone 16 pro 256gb', 'sony wh-1000xm5']) assert.equal(clearSearch(q), true, q);
+  for (const q of ['iphone', 'iphone 16 pro', 'iphone 256gb', '55 inch tv', 'lego set for 8 year old', 'ps5', 'laptop under 500', '1l water bottle']) assert.equal(clearSearch(q), false, q);
+  const order = [], tools = [];
+  setClientForTests({ messages: {
+    create: async (req) => { assert.equal(req.thinking.type, 'disabled'); await new Promise((ok) => setTimeout(ok, 30)); order.push('plan'); return planSays(); },
+    stream: (req) => { const t = req.tools[0]; tools.push(t); order.push(/for LESS/.test(req.messages[0].content) ? 'hunt' : t.allowed_domains ? 'shops' : 'web'); return writer([V15('Argos', 'argos.co.uk', 500), V15('AO', 'ao.com', 480)]); },
+  } });
+  const r = await aiSearch('dyson v15 detect vacuum', { level: 'quick' });
+  setClientForTests(null);
+  assert.equal(order[0], 'web');
+  assert.equal(order.filter((x) => x === 'web').length, 1);
+  assert.equal(order.filter((x) => x === 'shops').length, 1);
+  assert.ok(order.indexOf('plan') < order.indexOf('shops'));
+  assert.ok(tools.every((t) => t.allowed_callers[0] === 'direct'));
+  assert.deepEqual(r.groups[0].offers.map((o) => o.retailer), ['AO', 'Argos']);
+});
+
+await test('offers count as soon as they are written, even if the lookup is then cut off', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  const glanced = [], counts = [];
+  let wholeWeb;
+  setClientForTests({ messages: {
+    create: async () => planSays(),
+    stream: (req) => {
+      if (/for LESS/.test(req.messages[0].content)) return writer([]);
+      if (req.tools[0].allowed_domains) return writer([V15('Currys', 'currys.co.uk', 450), V15('Argos', 'argos.co.uk', 470), V15('Very', 'very.co.uk', 490)], { die: 3 });
+      wholeWeb = writer([V15('AO', 'ao.com', 480)]); return wholeWeb;
+    },
+  } });
+  const r = await aiSearch('dyson v15 detect cordless', { level: 'quick', glance: (u) => glanced.push(u), onFound: (n) => counts.push(n), verify: async () => {} });
+  setClientForTests(null);
+  assert.deepEqual(r.groups[0].offers.map((o) => o.price), [450, 470, 480]); // the two it had written, and the other lookup's
+  assert.equal(r.sourceStats.searchErrors.length, 1);
+  assert.ok(glanced.some((u) => /very\.co\.uk/.test(u)), 'pages in the search results load before the reply is read');
+  assert.equal(Math.max(...counts), 3);
+});
+
+await test('one very slow lookup does not hold up an answer with enough shops', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  process.env.LOOKUP_GRACE_MS = '60'; process.env.BARGAIN_WAIT_MS = '60';
+  const list = [V15('AO', 'ao.com', 480), V15('Argos', 'argos.co.uk', 470), V15('Currys', 'currys.co.uk', 450), V15('John Lewis', 'johnlewis.com', 499)];
+  setClientForTests({ messages: {
+    create: async () => planSays(),
+    stream: (req) => (/for LESS/.test(req.messages[0].content) || req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 5000 }) : writer(list)),
+  } });
+  const t = Date.now();
+  const r = await aiSearch('dyson v15 detect absolute', { level: 'quick', verify: async () => {} });
+  const took = Date.now() - t;
+  setClientForTests(null); delete process.env.LOOKUP_GRACE_MS; delete process.env.BARGAIN_WAIT_MS;
+  assert.ok(took < 1500, `took ${took}ms`);
+  assert.deepEqual(r.groups[0].offers.map((o) => o.price), [450, 470, 480, 499]);
+  assert.deepEqual(r.sourceStats.searchErrors, []);
+});
+
+await test('a setting the model refuses is left out and the search still works', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  const no = () => Object.assign(new Error('bad setting'), { status: 400, name: 'BadRequestError' });
+  let refused = 0;
+  setClientForTests({ messages: {
+    create: async (req) => { if (req.thinking) { refused++; throw no(); } return planSays(); },
+    stream: (req) => { if (req.tools[0].allowed_callers) { refused++; const w = writer([]); w.finalMessage = async () => { throw no(); }; return w; } return writer(/for LESS/.test(req.messages[0].content) ? [] : [V15('AO', 'ao.com', 480)]); },
+  } });
+  const r = await aiSearch('dyson v15 detect total clean', { level: 'quick' });
+  setClientForTests(null);
+  assert.ok(refused >= 2);
+  assert.equal(r.groups[0].offers[0].retailer, 'AO');
+});
+
+await test('no level can plan more paid searches than its cap', async () => {
+  const { wavePlan } = await import('../lib/ai-search.mjs');
+  const { LEVELS } = await import('../lib/levels.mjs');
+  const plan = { shops: Array.from({ length: 60 }, (_, i) => `s${i}.co.uk`), specialist: ['a.co.uk'] };
+  for (const l of LEVELS.filter((x) => x.together)) {
+    const waves = wavePlan(l, plan);
+    assert.equal(waves.length, 1);
+    assert.ok(waves[0].reduce((n, x) => n + x.uses, 0) <= l.maxSearches, l.name);
+  }
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
