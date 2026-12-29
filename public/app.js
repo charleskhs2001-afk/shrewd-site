@@ -1103,9 +1103,11 @@ function showSearching(q) {
   tipTimer = setInterval(showTip, 6000);
 }
 
-function showStage(stage) {
+function showStage(stage, found) {
   const steps = [...document.querySelectorAll('#results .search-steps li')];
   if (!steps.length) return;
+  // How many shops have shown a price so far: the real number, from the search itself.
+  if (found > 0) steps[0].firstElementChild.textContent = `${found} ${found === 1 ? 'shop' : 'shops'} found`;
   const upTo = stage === 'checking' ? 3 : 0;
   steps.forEach((li, i) => { li.className = i < upTo ? 'done' : i === upTo ? 'active' : ''; });
 }
@@ -1246,7 +1248,7 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     for (let i = 0; i < 90; i++) {
       data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
       if (!data.pending || state.query !== q) break;
-      if (data.stage) showStage(data.stage);
+      if (data.stage) showStage(data.stage, data.found);
       await new Promise((r) => setTimeout(r, 150)); // each request already waits a few seconds
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');
