@@ -38,6 +38,7 @@ import { startAwin, feeds } from './lib/awin.mjs';
 import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { wearKind, wornSize, readSize, wearChoices, kindsOf, moreKinds, saidAbout, withoutSize } from './lib/wear.mjs';
+import { clearSearch } from './lib/vague.mjs';
 import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, PACK_KINDS, startsFree, weekOf } from './lib/credits.mjs';
 import { createSaved, onlyConfirmed } from './lib/saved.mjs';
 import { huntDay, huntSpot, stayCredits, monthsStayed, rareFor, beatBy, RARE, COIN_CARD } from './lib/gold.mjs';
@@ -221,6 +222,7 @@ const recentFail = new Map(); // key -> time a search failed
 const jobCharges = new Map(); // key -> charges taken for the running search, refunded if it fails
 const offerIndex = new Map(); // offer id -> offer (for checkout and photos)
 const stages = new Map(); // key -> 'finding' | 'checking', so the page can show where a search really is
+const shopsSoFar = new Map(); // key -> how many shops have shown a price so far in the running search
 
 // Keeps memory use flat however many different searches people make.
 function remember(key, result) {
@@ -345,13 +347,19 @@ async function knownFor(baseKey, levelName) {
 
 // While people are on the site, the prices of the most asked-for searches are kept checked,
 // so those answer at once. Free: page visits only, a few searches at a time.
+// The first visit after a quiet spell (every morning) starts it straight away.
 let lastVisit = 0;
+function noteVisit() {
+  const quiet = Date.now() - lastVisit > 20 * 60 * 1000;
+  lastVisit = Date.now();
+  if (quiet) setTimeout(() => keepWarm().catch(() => {}), 2000).unref();
+}
 async function keepWarm() {
   if (!RECHECK_MS || Date.now() - lastVisit > 20 * 60 * 1000) return;
   let left = 8;
   for (const text of popular.list(12, (k) => !/@[A-Z]{2}$/.test(k))) {
     for (const l of LEVELS) {
-      const key = levelKey(queryKey(text), l.name), r = memory.get(key);
+      const key = levelKey(queryKey(text), l.name), r = await readCache(key);
       if (left && fresh(r) && Date.now() - (r.checkedAt || r.fetchedAt || 0) >= RECHECK_MS * 0.8) { left--; await recheck(key, r, true); }
     }
   }
@@ -391,7 +399,9 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           const pages = new Map();
           const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
           const warm = (r) => { for (const g of r.groups) for (const o of g.offers) fetchOnce(o.url).catch(() => {}); };
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
+          const glance = (u) => { fetchOnce(u).catch(() => {}); };
+          const onFound = (n) => shopsSoFar.set(key, n);
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
@@ -431,6 +441,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
     } finally {
       inflight.delete(key);
       stages.delete(key);
+      shopsSoFar.delete(key);
     }
   })();
   inflight.set(key, p);
@@ -1370,6 +1381,9 @@ async function handleApi(req, res, url) {
     const typedSize = wornSize(q);
     const job = planSearch(typedSize ? typedSize.rest : q, tracker); // the same plan for every size
     job.then(() => { const cost = tracker.totals(); if (cost.pence > 0) costLog.record({ level: 'plan', query: q, cost }); }).catch(() => {});
+    // It plainly names one product: nothing to ask, so the search starts now and shares the
+    // plan being made.
+    if (!wear && clearSearch(q)) return json(res, 200, none);
     // Short answers, like the search itself: the page asks again while it is being worked out.
     const plan = await Promise.race([job.catch(() => null), new Promise((r) => setTimeout(() => r('wait'), 6000))]);
     return json(res, 200, plan === 'wait' ? { pending: true } : view(plan));
@@ -1438,7 +1452,7 @@ async function handleApi(req, res, url) {
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), Math.min(8, Math.max(1, Number(url.searchParams.get('wait')) || 8)) * 1000))])
         : await job;
-      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding' });
+      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding', found: shopsSoFar.get(levelKey(baseKey, level.name)) || 0 });
       const access = await getAccess(req);
       // Popular searches are kept per country (baseKey ends in @XX abroad). Weekly deal pages
       // stay UK-only, as they are shared publicly in pounds.
@@ -2038,7 +2052,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (oldHostRedirect(req, res)) return;
     const url = new URL(req.url, PUBLIC_URL);
-    maybeCheckWatches(); maybeFreeEmails(); if (url.pathname !== '/api/health') lastVisit = Date.now();
+    maybeCheckWatches(); maybeFreeEmails(); if (url.pathname !== '/api/health') noteVisit();
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (url.pathname.startsWith('/auth/') && req.method === 'GET') return await handleOAuth(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
