@@ -17,7 +17,7 @@ import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { affiliateUrl, affiliateOn, allMerchants, isAwinShop } from './lib/affiliate.mjs';
 import { retailerForUrl } from './lib/retailers.mjs';
 import { addFeedOffers } from './lib/ai-search.mjs';
-import { present } from './lib/paywall.mjs';
+import { present, unlockCost } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
 import { RETAILERS } from './lib/retailers.mjs';
 import { createStore } from './lib/store.mjs';
@@ -44,7 +44,7 @@ import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, 
 import { createSaved, onlyConfirmed } from './lib/saved.mjs';
 import { huntDay, huntSpot, stayCredits, monthsStayed, rareFor, beatBy, RARE, COIN_CARD } from './lib/gold.mjs';
 import { createCostLog, createTracker } from './lib/costs.mjs';
-import { unlockPence, unlockRule } from './lib/unlock-price.mjs';
+import { unlockRule } from './lib/unlock-price.mjs';
 import { createMailer, verifyCodeEmail, priceDropEmail, freeMonthEmail } from './lib/email.mjs';
 import { providerConfig, enabledProviders, pkcePair, authorizeUrl, exchangeCode, decodeJwt, emailFromClaims } from './lib/oauth.mjs';
 import { worthEmail, watchLimit, dueWatches, maskEmail, createDeviceLock } from './lib/watch-rules.mjs';
@@ -235,8 +235,8 @@ function remember(key, result) {
 
 function index(result) {
   for (const g of result.groups) {
-    // The saving the cheapest shop shows, kept with it so checkout charges the price shown.
-    if (g.offers[0]) g.offers[0].groupSaving = g.offers[1] ? Math.round((g.offers[1].price - g.offers[0].price) * 100) / 100 : 0;
+    // What the cheapest shop costs to unlock, kept with it so checkout charges the price shown.
+    if (g.offers[0]) g.offers[0].unlockPence = unlockCost(g.offers, result.currency || 'GBP');
     for (const o of g.offers) { o.shownAt ||= result.checkedAt || result.fetchedAt; offerIndex.set(o.id, o); }
   }
   if (offerIndex.size > 50000) {
@@ -445,7 +445,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
         costLog.record({ level: logLevel, query, cost: result.cost, found: {
           shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
-          errors: (ss.searchErrors || []).length }, times: ss.times, short: Boolean(result.short) });
+          errors: (ss.searchErrors || []).length, added: ss.added || 0, dropped: ((result.trail && result.trail.dropped) || []).slice(0, 8) }, times: ss.times, short: Boolean(result.short) });
         const checkStart = Date.now();
         if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage, market }).catch(() => {}); }
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
@@ -1609,8 +1609,8 @@ async function handleApi(req, res, url) {
       }
       offer = offerIndex.get(id);
       if (!offer) return json(res, 404, { error: 'That price has expired. Please search again.' });
-      // The price comes from the saving we showed, never from the browser.
-      var unlockAmount = unlockPence(offer.groupSaving || 0);
+      // The same price the page showed, never one from the browser.
+      var unlockAmount = offer.unlockPence;
       if (!unlockAmount) return json(res, 409, { error: 'This shop is free to see now. Please search again.' });
       // Check the price on the shop's own page once more before taking any money. If the
       // shop now charges more than we showed, or has sold out, no payment is taken.
