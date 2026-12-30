@@ -504,9 +504,11 @@ function unitLine(o) {
 }
 const totalPrice = (o) => (typeof o.total === 'number' ? o.total : o.price);
 
-function moreLine(rank, price, cheapest) {
+// o.more leaves delivery out when only one of the two shops says what it costs.
+function moreLine(rank, o, cheapest) {
   if (rank === 1) return '';
-  const more = price - cheapest;
+  const more = typeof o.more === 'number' ? o.more : totalPrice(o) - cheapest;
+  if (more < 0.01 && Math.abs(totalPrice(o) - cheapest) >= 0.01) return '';
   return `<div class="more">${more >= 0.01 ? `+${money(more)}` : 'same price'}</div>`;
 }
 
@@ -547,7 +549,7 @@ function shopCard(o, rank, cheapest) {
         <div class="title" title="${esc(o.title)}">${esc(o.title)}</div>
         <div class="shop-meta">${checkLine(o, o.retailer)}${sizeLine(o)}${trustLine(o)}${o.delivery && typeof o.deliveryCost !== 'number' ? `<span class="delivery">${icon('truck')}<span>${esc(o.delivery)}</span></span>` : ''}</div>
       </div>
-      <div class="shop-price">${o.wasPrice ? `<div class="was">Was ${money(o.wasPrice)}</div>` : ''}<div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${o.lowStock ? '<div class="low-stock">Low stock</div>' : ''}${moreLine(rank, totalPrice(o), cheapest)}</div>
+      <div class="shop-price">${o.wasPrice ? `<div class="was">Was ${money(o.wasPrice)}</div>` : ''}<div class="price">${money(o.price)}</div>${deliveryLine(o)}${unitLine(o)}${o.lowStock ? '<div class="low-stock">Low stock</div>' : ''}${moreLine(rank, o, cheapest)}</div>
       <a class="btn" href="${esc(o.url)}" target="_blank" rel="sponsored nofollow noopener noreferrer" aria-label="Go to ${esc(o.retailer)}">Go to shop${icon('out')}</a>
     </li>`;
 }
@@ -583,12 +585,11 @@ function lockedCard(o) {
 function groupHtml(g, maxPrice, minPrice) {
   const cheapest = totalPrice(g.offers[0]);
   // The gap is only worth stating between prices checked at the shops themselves.
-  const sure = g.offers.filter((o) => o.check === 'confirmed' || o.check === 'updated').map(totalPrice);
-  const dearest = sure.length > 1 && sure.includes(cheapest) ? Math.max.apply(null, sure) : cheapest;
+  const isSure = (o) => o.check === 'confirmed' || o.check === 'updated';
+  const spread = isSure(g.offers[0]) ? Math.max.apply(null, g.offers.map((o) => (isSure(o) && o.more > 0 ? o.more : 0))) : 0;
   const incl = typeof g.offers[0].deliveryCost === 'number' ? ' incl. delivery' : '';
   const shown = g.offers.map((o, i) => ({ o, rank: i + 1 })).filter(({ o }) => (!maxPrice || o.price <= maxPrice) && (!minPrice || o.price >= minPrice));
   if (!shown.length) return '';
-  const spread = dearest - cheapest;
   const summary = g.retailers > 1
     ? `Cheapest <strong>${money(cheapest)}</strong>${incl} · ${g.retailers} shops compared${spread >= 0.01 ? ` · up to ${money(spread)} between them` : ''}`
     : `<strong>${money(cheapest)}</strong>${incl} · only one trusted shop has this right now`;
