@@ -621,16 +621,51 @@ await test('unlock price: 10% of the saving, up to the next 9p, 49p to £2, free
   assert.equal(unlockPence(3, { UNLOCK_FREE_UNDER_PENCE: '500' }), null);
 });
 
+await test('same product: worded differently by two shops, joined; different versions kept apart', async () => {
+  const { sameName } = await import('../lib/ai-search.mjs');
+  const same = [['EA Sports FC 27 (PS5)', 'EA SPORTS FC27 PS5'], ['EA Sports FC 27 PS5', 'EA Sports FC 27 for PlayStation 5'], ['Apple iPhone 16 128GB', 'iPhone16 128GB Black'], ['Sony WH-1000XM5 headphones', 'Sony WH1000XM5 Wireless Headphones'],
+    ['Nike Air Max 90 - White/Black, UK 9', 'Nike Air Max 90 Trainers (UK 8)'], ['Dior Sauvage EDT (100ml)', 'Dior Sauvage EDT 100 ml'], ['Ninja AF110UK Air Fryer 3.8L', 'Ninja Air Fryer 3.8 Litre AF110UK'], ['Samsung 55 inch QE55Q80D TV', 'Samsung QE55Q80D 55" TV']];
+  const apart = [['EA Sports FC 27 (PS5)', 'EA Sports FC 27 (PS4)'], ['EA Sports FC 26 PS5', 'EA Sports FC 27 PS5'], ['Apple iPhone 16 128GB', 'Apple iPhone 16 256GB'], ['iPhone 5', 'iPhone 15'], ['Sony WH-1000XM5', 'Sony WH-1000XM4'], ['AirPods Pro (2nd generation)', 'AirPods Pro (3rd generation)'],
+    ['Nike Air Max 90', 'Nike Air Max 95'], ['Dior Sauvage EDT 100ml', 'Dior Sauvage EDT 60ml'], ['LEGO 42305 car', 'LEGO 4230 car'], ['Pampers Size 1 24 pack', 'Pampers Size 12 4 pack']];
+  for (const [a, b] of same) { assert.equal(sameName(a, b), true, `${a} = ${b}`); assert.equal(sameName(b, a), true, `${b} = ${a}`); }
+  for (const [a, b] of apart) { assert.equal(sameName(a, b), false, `${a} / ${b}`); assert.equal(sameName(b, a), false, `${b} / ${a}`); }
+});
+
+await test('skipped shops: pages the search returned but the reply left out are added, only when they fit', async () => {
+  const { addSkipped } = await import('../lib/ai-search.mjs');
+  const r = { groups: [{ key: 'k', label: 'EA Sports FC 27 (PS5)', offers: [{ retailer: 'ShopTo', price: 65.85, url: 'https://www.shopto.net/x' }] }] };
+  const pages = [['https://www.smythstoys.com/uk/en-gb/games/ea-sports-fc-27-ps5/p/263568', 'EA SPORTS FC 27 PS5'], ['https://www.argos.co.uk/product/9953574', 'Buy EA Sports FC 27 PS5 Game'], ['https://www.argos.co.uk/product/1', 'EA Sports FC 27 PS5 Game'],
+    ['https://www.very.co.uk/ea-sports-fc-27-ps4/1600.prd', 'EA Sports FC 27 PS4'], ['https://www.johnlewis.com/ea-sports-fc-26-ps5/p1', 'EA Sports FC 26 PS5'], ['https://www.argos.co.uk/browse/technology/ps5-games/c:812420/', 'PS5 Games'],
+    ['https://business.currys.co.uk/catalogue/fc27-ps5/N510516W', 'EA SPORTS FC27 PS5'], ['https://some-unknown-shop.co.uk/fc27', 'EA Sports FC 27 PS5'], ['https://www.ebay.co.uk/itm/1', 'EA Sports FC 27 PS5']].map(([url, title]) => ({ url, title }));
+  assert.equal(addSkipped(r, pages, 'EA Sports FC 27 PS5'), 2);
+  assert.deepEqual(r.groups[0].offers.slice(1).map((o) => [o.retailer, o.price]), [['Smyths Toys', null], ['Argos', null]]);
+  // Its price is read from the shop's own page; with none readable it is only "also sold at".
+  const page = '<html><script type="application/ld+json">{"@type":"Product","name":"EA SPORTS FC 27 PS5","offers":{"price":"29.99","priceCurrency":"GBP","availability":"https://schema.org/InStock"}}</script></html>';
+  await verifyPrices(r, { fetchPage: async (u) => { if (/smyths/.test(u)) return page; throw new Error('blocked'); } });
+  assert.equal(r.groups[0].offers[0].retailer, 'Smyths Toys'); assert.equal(r.groups[0].offers[0].price, 29.99); assert.equal(r.groups[0].offers[0].check, 'confirmed');
+  assert.deepEqual(r.alsoAt.map((o) => o.retailer), ['Argos']);
+});
+
 await test('paywall: small savings and single shops are not locked; locked offers carry their price', async () => {
   const { present } = await import('../lib/paywall.mjs');
   const mk = (a, b) => ({ query: 'x', groups: [{ key: 'k', label: 'X', offers: [{ id: '1', retailer: 'A', title: 'X', price: a, url: 'https://a' }, ...(b ? [{ id: '2', retailer: 'B', title: 'X', price: b, url: 'https://b' }] : [])] }] });
   const acc = { subscriber: false, unlocked: new Set() };
   assert.equal(present(mk(10, 10.5), acc, { env: {} }).groups[0].offers[0].locked, false);
   assert.equal(present(mk(10), acc, { env: {} }).groups[0].offers[0].locked, false);
-  const o = present(mk(10, 18), acc, { env: {} }).groups[0].offers[0];
+  const o = present(mk(50, 58), acc, { env: {} }).groups[0].offers[0];
   assert.equal(o.locked, true);
-  assert.equal(o.unlockPrice, 0.89);
+  assert.equal(o.unlockPrice, 0.89); assert.equal(o.saving, 8);
   assert.equal(o.retailer, undefined);
+  // A gap too big to be sure of: no saving claimed, and the lowest unlock price.
+  const { unlockCost, fairSaving } = await import('../lib/paywall.mjs');
+  const big = present(mk(27.99, 58.85), acc, { env: {} }).groups[0];
+  assert.equal(big.offers[0].locked, true); assert.equal(big.offers[0].saving, 0); assert.equal(big.saving, 0); assert.equal(big.offers[0].unlockPrice, 0.49);
+  const two = (a, b, ca, cb) => [{ price: a, check: ca }, { price: b, check: cb }];
+  assert.equal(fairSaving(...two(50, 72.45, 'confirmed', 'listed')), 0); assert.equal(fairSaving(...two(50, 72.45, 'confirmed', 'updated')), 22.45);
+  assert.equal(fairSaving({ price: 10 }), 0); assert.equal(unlockCost([{ price: 10 }]), null);
+  // The checkout charges what the page shows, delivery included.
+  const post = [{ id: '1', retailer: 'A', title: 'X', price: 50, deliveryCost: 0, url: 'https://a' }, { id: '2', retailer: 'B', title: 'X', price: 50, deliveryCost: 8, url: 'https://b' }];
+  assert.equal(unlockCost(post, 'GBP', {}), Math.round(present({ query: 'x', groups: [{ key: 'k', label: 'X', offers: post }] }, acc, { env: {} }).groups[0].offers[0].unlockPrice * 100)); assert.equal(unlockCost(post, 'GBP', {}), 89);
 });
 
 await test('price-drop rules, watch limits and masking', async () => {
