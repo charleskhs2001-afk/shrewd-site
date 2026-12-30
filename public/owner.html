@@ -52,6 +52,8 @@
       <h2 id="costsH">Real costs</h2>
       <p class="muted" id="costNote"></p>
       <table class="cost-table" id="levelTable"></table>
+      <h3>How long new searches take</h3>
+      <table class="cost-table" id="speedTable"></table>
       <h3>Margin per plan and pack (worst case)</h3>
       <p class="muted" id="marginNote"></p>
       <table class="cost-table" id="marginTable"></table>
@@ -116,15 +118,19 @@
           h += '<tr><td>' + esc(l.label) + '</td><td>' + l.credits + '</td><td>' + l.searches + '</td><td>' + l.cacheHits + '</td><td>' + (l.avgWebSearches == null ? '\u2013' : l.avgWebSearches) + '</td><td>' + p(l.avgPence) + '</td><td>' + p(l.maxPence) + '</td><td>' + p(l.avgPencePerCredit) + '</td><td>' + p(l.maxPencePerCredit) + '</td></tr>';
         });
         $('#levelTable').innerHTML = h;
+        var sec = function (ms) { return ms == null ? '\u2013' : (ms / 1000).toFixed(1) + 's'; };
+        var sh = '<tr><th>Level</th><th>New searches</th><th>Usual time</th><th>Slowest tenth</th><th>First shop found</th><th>15 seconds or less</th></tr>';
+        (d.speed || []).forEach(function (l) { sh += '<tr><td>' + esc(l.label) + '</td><td>' + l.searches + '</td><td>' + sec(l.typical) + '</td><td>' + sec(l.slow) + '</td><td>' + sec(l.firstShop) + '</td><td>' + l.under15 + ' of ' + l.searches + '</td></tr>'; });
+        $('#speedTable').innerHTML = (d.speed || []).length ? sh : '<tr><td>No new searches timed yet.</td></tr>';
         $('#marginNote').textContent = 'Assumes every credit is spent at the dearest cost per credit ' + (d.worstIsMeasured ? 'measured so far (' + p(d.worstPencePerCredit) + ')' : 'estimated, as nothing has been measured yet (' + p(d.worstPencePerCredit) + '; set COST_ESTIMATE_PENCE_PER_CREDIT)') + '. Stripe fee ' + d.stripeFee.percent + '% + ' + d.stripeFee.fixedPence + 'p. Red: margin under 30%.';
         var m = '<tr><th>Plan or pack</th><th>Price</th><th>Credits</th><th>Worst-case cost</th><th>Stripe fee</th><th>Margin</th><th>Margin %</th></tr>';
         d.margins.forEach(function (x) {
           m += '<tr' + (x.low ? ' class="low"' : '') + '><td>' + esc(x.name) + '</td><td>' + gbp(x.pricePence) + '</td><td>' + x.credits + '</td><td>' + gbp(x.costPence) + '</td><td>' + gbp(x.feePence) + '</td><td>' + gbp(x.marginPence) + '</td><td>' + x.marginPct + '%</td></tr>';
         });
         $('#marginTable').innerHTML = m;
-        var r = '<tr><th>Search</th><th>When</th><th>Level</th><th>Cost</th><th>Web searches</th><th>Tokens</th><th>Found</th></tr>';
+        var r = '<tr><th>Search</th><th>When</th><th>Level</th><th>Cost</th><th>Web searches</th><th>Tokens</th><th>Time</th><th>Found</th></tr>';
         d.recent.forEach(function (x) {
-          r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td><td>' + (x.found ? esc(x.found.shops + ' shops' + (x.found.closest ? ' (closest)' : '') + '; Claude gave ' + x.found.claudeOffers + ', wrong item ' + x.found.wrongItem + ', not allowed ' + x.found.notAllowed + ', no price ' + x.found.noPrice + (x.found.errors ? ', errors ' + x.found.errors : '')) : '') + '</td></tr>';
+          r += '<tr><td>' + esc(x.query) + '</td><td>' + esc(new Date(x.at).toLocaleString('en-GB')) + '</td><td>' + esc(x.level) + '</td><td>' + (x.cached ? 'cache' : p(x.pence)) + '</td><td>' + x.webSearches + '</td><td>' + x.tokens + '</td><td>' + (x.cached ? 'saved' : x.times ? sec(x.times.total) : '\u2013') + '</td><td>' + (x.found ? esc(x.found.shops + ' shops' + (x.found.closest ? ' (closest)' : '') + '; Claude gave ' + x.found.claudeOffers + ', wrong item ' + x.found.wrongItem + ', not allowed ' + x.found.notAllowed + ', no price ' + x.found.noPrice + (x.found.errors ? ', errors ' + x.found.errors : '')) : '') + '</td></tr>';
         });
         var it = d.interests || { categories: [], topSearches: [], total: 0 };
         $('#interestNote').textContent = it.total ? 'From the last ' + it.total + ' searches' + (it.since ? ' (since ' + new Date(it.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ')' : '') + ', with no names attached. Each type shows its most searched items.' : 'No searches logged yet.';

@@ -252,7 +252,7 @@ const isPopularNow = (r) => Boolean(r && r.query) && popular.recent(queryKey(r.q
 const fresh = (r) => {
   if (!r) return false;
   const age = Date.now() - r.fetchedAt;
-  if (!r.groups.length) return age < EMPTY_CACHE_MS;
+  if (!r.groups.length || r.short) return age < EMPTY_CACHE_MS; // r.short: time ran out with only a few shops found
   if (age < CACHE_MS) return true;
   return POPULAR_CACHE_MS > CACHE_MS && age < POPULAR_CACHE_MS && isPopularNow(r);
 };
@@ -325,7 +325,7 @@ async function knownFor(baseKey, levelName) {
   for (const l of [LEVELS[i], ...LEVELS.slice(i + 1).reverse()]) {
     const key = levelKey(baseKey, l.name);
     const r = await readCache(key);
-    if (!r || !r.groups || !r.groups.length || r.closestOnly || Date.now() - r.fetchedAt > KEEP_MS || Date.now() - (knownThin.get(key) || 0) < 3600 * 1000) continue;
+    if (!r || !r.groups || !r.groups.length || r.closestOnly || r.short || Date.now() - r.fetchedAt > KEEP_MS || Date.now() - (knownThin.get(key) || 0) < 3600 * 1000) continue;
     if (r.knownAt && Date.now() - r.knownAt < RECHECK_MS) return r;
     if (knownBusy.has(key)) return knownBusy.get(key);
     const p = (async () => {
@@ -401,7 +401,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           const warm = (r) => { for (const g of r.groups) for (const o of g.offers) fetchOnce(o.url).catch(() => {}); };
           const glance = (u) => { fetchOnce(u).catch(() => {}); };
           const onFound = (n) => shopsSoFar.set(key, n);
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, verify: (r) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market }).catch(() => {}); } });
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, verify: (r, limits) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market, ...limits }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
@@ -411,7 +411,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
         costLog.record({ level: logLevel, query, cost: result.cost, found: {
           shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
-          errors: (ss.searchErrors || []).length } });
+          errors: (ss.searchErrors || []).length }, times: ss.times, short: Boolean(result.short) });
         const checkStart = Date.now();
         if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage, market }).catch(() => {}); }
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
