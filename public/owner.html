@@ -78,33 +78,33 @@
     function drawSale() {
       var row = function (id, label, on) { return '<div class="cz-dust"><span>' + esc(label) + '</span><button type="button" class="cz-switch" role="switch" data-sale="' + id + '" aria-checked="' + on + '" aria-label="' + esc(label) + '"><i></i></button></div>'; };
       $('#saleRows').innerHTML = saleNow.all.map(function (p) { return row(p.id, p.name + ', \u00a3' + p.price.toFixed(2) + ' a month', saleNow.plans.indexOf(p.id) !== -1); }).join('') 
-        + '<h3 class="sale-h">Lite</h3>' + row('liteUnlimited', 'Unlimited searches', saleNow.liteUnlimited)
+        + '<h3 class="sale-h">New members</h3>' + row('unlimited', 'Unlimited searches on Lite and Gold', saleNow.unlimited) + '<p class="muted">With this on, someone who searches a lot can cost you more than they pay.</p>'
         + '<h3 class="sale-h">Free to start</h3>' + row('free1', 'First month free', saleNow.freeMonth && saleNow.freeMonths !== 3) + row('free3', 'First three months free', saleNow.freeMonth && saleNow.freeMonths === 3)
         + '<p class="muted sale-now">' + esc(saleWords()) + '</p>';
     }
     // What a new member gets now, in one line.
-    function saleWords() { return mainWords() + (saleNow.gold ? ' Gold is \u00a3' + saleNow.all.filter(function (x) { return x.id === 'gold'; })[0].price.toFixed(2) + ' a month from the first day.' : ''); }
+    function saleWords() { return mainWords() + (saleNow.gold ? ' Gold is \u00a3' + saleNow.all.filter(function (x) { return x.id === 'gold'; })[0].price.toFixed(2) + ' a month from the first day, with ' + (saleNow.unlimited ? 'unlimited Quick and Standard searches.' : saleNow.all.filter(function (x) { return x.id === 'gold'; })[0].credits + ' credits a month.') : ''); }
     function mainWords() {
       var lite = saleNow.all.filter(function (x) { return x.id === 'lite'; })[0];
       var free = saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ' first' : '';
       var others = saleNow.all.filter(function (x) { return x.id !== 'lite' && x.id !== 'gold' && saleNow.plans.indexOf(x.id) !== -1; }).map(function (x) { return x.name + ' at \u00a3' + x.price.toFixed(2); }).join(' and ');
       if (!lite || saleNow.plans.indexOf('lite') === -1) return 'New members can join ' + others + ' a month' + free + '. Lite is off.';
-      return (others ? 'New members can also join ' + others + ' a month' + free + '. ' : '') + 'New Lite members get ' + (saleNow.liteUnlimited ? 'unlimited Quick and Standard searches' : lite.credits + ' credits a month (' + Math.floor(lite.credits / 2) + ' Standard searches)') + (saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ', then ' : ', for ') + '\u00a3' + lite.price.toFixed(2) + ' a month.';
+      return (others ? 'New members can also join ' + others + ' a month' + free + '. ' : '') + 'New Lite members get ' + (saleNow.unlimited ? 'unlimited Quick and Standard searches' : lite.credits + ' credits a month (' + Math.floor(lite.credits / 2) + ' Standard searches)') + (saleNow.freeMonth ? ', free for ' + (saleNow.freeMonths === 3 ? 'three months' : 'a month') + ', then ' : ', for ') + '\u00a3' + lite.price.toFixed(2) + ' a month.';
     }
     function loadSale() { fetch('/api/owner/sale').then(function (r) { return r.json(); }).then(function (d) { if (d.all) { saleNow = d; drawSale(); } }); }
     $('#saleRows').addEventListener('click', function (e) {
       var b = e.target.closest('[data-sale]'); if (!b) return;
-      var id = b.getAttribute('data-sale'), plans = saleNow.plans.filter(function (x) { return x !== 'gold'; }), next = { freeMonth: saleNow.freeMonth, freeMonths: saleNow.freeMonths, liteUnlimited: saleNow.liteUnlimited, gold: saleNow.gold }, on = b.getAttribute('aria-checked') === 'true', m = $('#saleMsg');
+      var id = b.getAttribute('data-sale'), plans = saleNow.plans.filter(function (x) { return x !== 'gold'; }), next = { freeMonth: saleNow.freeMonth, freeMonths: saleNow.freeMonths, unlimited: saleNow.unlimited, gold: saleNow.gold }, on = b.getAttribute('aria-checked') === 'true', m = $('#saleMsg');
       // The two free switches take turns: turning one on turns the other off.
       if (id === 'free1' || id === 'free3') { next.freeMonth = !on; if (!on) next.freeMonths = id === 'free3' ? 3 : 1; }
-      else if (id === 'liteUnlimited') next.liteUnlimited = !on;
+      else if (id === 'unlimited') next.unlimited = !on;
       else if (id === 'gold') next.gold = !on; // on its own: the other plans stay as they are
       // Lite off brings every other membership back; Lite on puts them away again.
       else if (id === 'lite') plans = on ? saleNow.all.map(function (x) { return x.id; }).filter(function (x) { return x !== 'lite' && x !== 'gold'; }) : ['lite'];
       else if (plans.indexOf(id) === -1) plans.push(id); else plans.splice(plans.indexOf(id), 1);
       m.hidden = true;
       if (!plans.length) { m.textContent = 'Keep at least one plan on.'; m.hidden = false; return; }
-      fetch('/api/owner/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: plans, freeMonth: next.freeMonth, freeMonths: next.freeMonths, liteUnlimited: next.liteUnlimited, gold: next.gold }) }).then(function (r) { return r.json(); }).then(function (d) {
+      fetch('/api/owner/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: plans, freeMonth: next.freeMonth, freeMonths: next.freeMonths, unlimited: next.unlimited, gold: next.gold }) }).then(function (r) { return r.json(); }).then(function (d) {
         if (d.all) { saleNow = d; drawSale(); } else { m.textContent = d.error || 'That did not save.'; m.hidden = false; }
       }).catch(function () { m.textContent = 'That did not save. Please try again.'; m.hidden = false; });
     });

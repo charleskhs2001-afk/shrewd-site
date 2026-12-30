@@ -218,6 +218,19 @@
           $('#pwUser').value = acct.email;
           $('#avatar').textContent = acct.email.charAt(0).toUpperCase();
           var a = c.allowance;
+          // What Gold members see: how long they have been in, coins, credits and colours.
+          function goldLines(c) {
+            var gd = c.gold;
+            if (c.plan === 'gold' && gd) $('#planText').textContent += (gd.since ? ' Member since ' + new Date(gd.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : '');
+            if (c.plan === 'gold' && gd) {
+              var gl = [], cd = gd.card || 7, more = cd - gd.coins % cd, nx = [['Rose gold', 1], ['Platinum', 3], ['Diamond', 6]].filter(function (x) { return x[1] > gd.months; })[0];
+              if (gd.beat) gl.push('The cheapest shops you have found beat the next cheapest by <strong>' + pounds(gd.beat.total) + '</strong> in total, over ' + gd.beat.n + (gd.beat.n === 1 ? ' search.' : ' searches.'));
+              gl.push('Gold coins found: ' + gd.coins + '. ' + (more === 1 ? 'The next one brings' : 'Find ' + more + ' more for') + ' 3 extra credits.');
+              gl.push(gd.extra < 40 ? 'Stay another month for 10 more credits a month, up to ' + (gd.base + 40) + '.' : 'You get ' + (gd.base + 40) + ' credits a month, the most Gold gives.');
+              gl.push(nx ? 'Next colour: ' + nx[0] + ', after ' + nx[1] + (nx[1] === 1 ? ' month.' : ' months.') : 'You have unlocked every rare colour.');
+              $('#goldList').innerHTML = '<li>' + gl.join('</li><li>') + '</li>'; $('#goldList').hidden = false;
+            }
+          }
           var planName = { lite: 'Lite', plus: 'Plus', pro: 'Pro', gold: 'Gold', free: 'Free account', visitor: 'Free account' }[c.plan] || 'Free account';
           if (c.owner) { $('#leftBig').textContent = 'No credit limit'; $('#planText').textContent = 'Owner access.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = ''; }
           else if (a && a.unlimited) { $('#leftBig').textContent = 'Unlimited searches'; $('#planText').textContent = 'Pro: every search level, as often as you like.'; $('#leftBar').style.width = '100%'; $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (kept for you, and not used while you are on Pro).' : ''; }
@@ -225,16 +238,7 @@
             $('#leftBig').textContent = 'Unlimited searches';
             $('#leftBar').style.width = '100%';
             $('#planText').textContent = planName + ': Quick and Standard searches, as often as you like. For deeper searches you have ' + a.monthlyLeft + ' of ' + a.perMonth + ' credits left this month.';
-            var gd = c.gold;
-            if (c.plan === 'gold' && gd) $('#planText').textContent += (gd.since ? ' Member since ' + new Date(gd.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : '');
-            if (c.plan === 'gold' && gd) {
-              var gl = [], cd = gd.card || 7, more = cd - gd.coins % cd, nx = [['Rose gold', 1], ['Platinum', 3], ['Diamond', 6]].filter(function (x) { return x[1] > gd.months; })[0];
-              if (gd.beat) gl.push('The cheapest shops you have found beat the next cheapest by <strong>' + pounds(gd.beat.total) + '</strong> in total, over ' + gd.beat.n + (gd.beat.n === 1 ? ' search.' : ' searches.'));
-              gl.push('Gold coins found: ' + gd.coins + '. ' + (more === 1 ? 'The next one brings' : 'Find ' + more + ' more for') + ' 3 extra credits.');
-              gl.push(gd.extra < 40 ? 'Stay another month for 10 more credits a month, up to 100.' : 'You get 100 credits a month, the most Gold gives.');
-              gl.push(nx ? 'Next colour: ' + nx[0] + ', after ' + nx[1] + (nx[1] === 1 ? ' month.' : ' months.') : 'You have unlocked every rare colour.');
-              $('#goldList').innerHTML = '<li>' + gl.join('</li><li>') + '</li>'; $('#goldList').hidden = false;
-            }
+            goldLines(c);
             $('#packText').textContent = a.packCredits ? 'Bought credits: ' + a.packCredits + ' (never expire, used after your monthly credits).' : '';
           }
           else if (a && a.period === 'week') {
@@ -249,6 +253,7 @@
             $('#leftBig').textContent = n + ' monthly credit' + (n === 1 ? '' : 's') + ' left';
             $('#leftBar').style.width = Math.max(0, Math.min(100, Math.round(100 * n / per))) + '%';
             $('#planText').textContent = planName + ': ' + per + ' credits a month. Monthly credits start again on the 1st.';
+            goldLines(c);
             $('#packText').textContent = 'Bought credits: ' + (a.packCredits || 0) + (a.packCredits ? ' (never expire, used after your monthly credits).' : '.');
           }
           var off = c.payments === 'off';

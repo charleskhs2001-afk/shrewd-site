@@ -196,12 +196,12 @@
           <h3>Lite</h3>
           <p class="plan-price" data-price-now><span data-plan-price="lite">£2.99</span><small>a month</small></p>
           <div class="free-offer" data-free-line hidden><p class="free-big">Free</p><p class="free-then">for your <span data-free-long>first month</span>. After that, <strong><span data-plan-price="lite">£2.99</span> a month</strong> until you cancel. Card needed.</p></div>
-          <p class="plan-for" data-lite-open>Search as much as you like.</p>
-          <p class="plan-for" data-lite-capped hidden>For regular shopping.</p>
+          <p class="plan-for" data-lite-open hidden>Search as much as you like.</p>
+          <p class="plan-for" data-lite-capped>For regular shopping.</p>
           <ul>
-            <li data-lite-open><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
-            <li data-lite-open><span><span data-plan-credits="lite">30</span> credits a month for deeper searches</span></li>
-            <li data-lite-capped hidden><span><strong><span data-plan-searches="lite">15 Standard searches</span> a month</strong>, or <span data-plan-credits="lite">30</span> Quick ones</span></li>
+            <li data-lite-open hidden><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
+            <li data-lite-open hidden><span><span data-plan-credits="lite">30</span> credits a month for deeper searches</span></li>
+            <li data-lite-capped><span><strong><span data-plan-searches="lite">30 Standard searches</span> a month</strong>, or <span data-plan-credits="lite">60</span> Quick ones</span></li>
             <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
             <li><span>Adverts shown</span></li>
             <li><span>Cancel at any time</span></li>
@@ -213,9 +213,11 @@
           <p class="plan-price"><span data-plan-price="gold">£4.99</span><small>a month</small></p>
           <p class="plan-for">Everything in Lite, and more the longer you stay.</p>
           <ul>
-            <li><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
+            <li data-gold-open hidden><span><strong>Unlimited Quick and Standard searches</strong> for your own shopping</span></li>
+            <li data-gold-capped><span><strong><span data-plan-searches="gold">40 Standard searches</span> a month</strong>, or <span data-plan-credits="gold">80</span> Quick ones</span></li>
             <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
-            <li><span><strong><span data-plan-credits="gold">60</span> credits a month</strong> for deeper searches, with 10 more for each month you stay, up to 100</span></li>
+            <li data-gold-open hidden><span><strong><span data-plan-credits="gold">60</span> credits a month</strong> for deeper searches, with 10 more for each month you stay, up to <span data-gold-most>100</span></span></li>
+            <li data-gold-capped><span><strong>10 more credits a month</strong> for each month you stay, up to <span data-gold-most>120</span></span></li>
             <li><span><strong>10 credits as a welcome gift</strong>, and 30 more for each full year</span></li>
             <li><span><strong>A gold coin to find every day</strong>, worth 1 credit. Every seventh brings 3 more</span></li>
             <li><span><strong>The Gold look</strong>, then Rose gold after 1 month, Platinum after 3 and Diamond after 6</span></li>
@@ -243,9 +245,10 @@
           <p class="plan-tag">Best value</p>
           <h3>Pro</h3>
           <p class="plan-price"><span data-plan-price="pro">£9.99</span><small>a month</small></p>
-          <p class="plan-for">Search as much as you like.</p>
+          <p class="plan-for">For people who search a lot.</p>
           <ul>
-            <li><span><strong>Unlimited searches</strong> for your own shopping</span></li>
+            <li data-pro-open hidden><span><strong>Unlimited searches</strong> for your own shopping</span></li>
+            <li data-pro-capped><span><strong><span data-plan-searches="pro">100 Standard searches</span> a month</strong>, or <span data-plan-credits="pro">200</span> Quick ones</span></li>
             <li><span><strong>Every cheapest shop unlocked</strong>, on every search</span></li>
             <li><span>All five search levels, even Ultimate</span></li>
             <li><span><strong>No adverts</strong></span></li>
@@ -257,7 +260,7 @@
 
       <div class="credits-explain">
         <h3>How credits work</h3>
-        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free <span data-free-credits>5</span> a week is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. <span data-plan-only="lite">With Lite, Quick and Standard searches use no credits.</span> <span data-plan-only="gold" hidden>Gold is the same.</span> <span data-plan-only="pro" hidden>Pro has no credits to count.</span> Every level shows every price it finds. Free credits start again every Monday, and members' on the 1st.</p>
+        <p>Credits are how you pay for searches. A Standard search uses 2 credits, so the free <span data-free-credits>5</span> a week is enough for 2 Standard searches. Deeper searches look at more shops and check more carefully, so they use more. <span data-lite-open hidden>With Lite, Quick and Standard searches use no credits.</span> <span data-gold-open hidden>Gold is the same.</span> <span data-pro-open hidden>Pro has no credits to count.</span> Every level shows every price it finds. Free credits start again every Monday, and members' on the 1st.</p>
         <table class="level-table">
           <thead><tr><th>Search level</th><th>What it does</th><th>Best for</th><th>Credits</th></tr></thead>
           <tbody>
