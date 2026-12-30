@@ -1389,6 +1389,30 @@ await test('a slow shop page is only waited for if it could be the cheapest', as
   assert.ok(cheap.took >= 600); assert.equal(cheap.c.check, 'confirmed');
 });
 
+await test('price check: says why a page could not be read, and drops companies-only sites', async () => {
+  const o = (retailer, price, url) => ({ id: retailer, retailer, title: 'EA Sports FC 27 PS5', price, url });
+  const r = { trail: {}, groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [o('ShopTo', 40, 'https://www.shopto.net/p1'), o('Currys', 45, 'https://www.currys.co.uk/products/fc27.html'), o('Very', 44, 'https://www.very.co.uk/fc27.prd'), o('Currys Business', 43, 'https://business.currys.co.uk/catalogue/fc27')] }] };
+  const page = '<html><script type="application/ld+json">{"@type":"Product","name":"EA Sports FC 27 PS5","offers":{"price":"40.00","priceCurrency":"GBP","availability":"https://schema.org/InStock"}}</script></html>';
+  await verifyPrices(r, { fetchPage: async (u) => { if (/shopto/.test(u)) return page; if (/currys/.test(u)) throw new Error('shop responded 403'); throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); } });
+  assert.deepEqual(r.groups[0].offers.map((x) => x.retailer), ['ShopTo', 'Very', 'Currys']);
+  assert.deepEqual(r.sourceStats.unread, { 'refused (403)': 1, slow: 1 });
+  assert.deepEqual(r.trail.unread, ['Currys: refused (403)', 'Very: slow']); assert.equal(r.groups[0].offers[0].why, undefined);
+});
+
+await test('own picks: one saved before the search got better is done again once', async () => {
+  const { createPicks } = await import('../lib/picks.mjs');
+  const { memoryStore } = await import('../lib/store.mjs');
+  const { queryKey } = await import('../lib/query-key.mjs');
+  let t = 1e12, ran = 0, savedAt = t; const hour = 3600000, list = [{ q: 'lego 1', key: queryKey('lego 1'), since: 1e12 + 2 * hour }];
+  const job = { ageOf: async () => t - savedAt, run: async () => { ran++; savedAt = t; return { cost: { pence: 5 } }; } };
+  const P = createPicks(memoryStore(), { picks: list, now: () => t });
+  assert.equal(await P.refresh(job), 0, 'not before the date'); t += 3 * hour;
+  assert.equal(await P.refresh(job), 1); t += hour; assert.equal(await P.refresh(job), 0); assert.equal(ran, 1);
+  // One that fails is not tried over and over.
+  let bad = 0; savedAt = 1e12; const F = createPicks(memoryStore(), { picks: list, now: () => t });
+  const fail = { ageOf: job.ageOf, run: async () => { bad++; return null; } }; await F.refresh(fail); await F.refresh(fail); assert.equal(bad, 1);
+});
+
 await test('own picks: searched once a week, inside a budget, and never twice after a restart', async () => {
   const { createPicks, PICKS } = await import('../lib/picks.mjs');
   const { queryKey } = await import('../lib/query-key.mjs');
