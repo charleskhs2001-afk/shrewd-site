@@ -1389,6 +1389,43 @@ await test('a slow shop page is only waited for if it could be the cheapest', as
   assert.ok(cheap.took >= 600); assert.equal(cheap.c.check, 'confirmed');
 });
 
+await test('Game, Sports Direct and the like: the price is read from the page\'s colour and size data', async () => {
+  const { readPageName } = await import('../lib/verify.mjs');
+  const esc = (o) => JSON.stringify(o).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/£/g, '&#xA3;');
+  const size = (p, inStock = true, member = 0) => ({ InStock: inStock, PreOrderable: false, Qty: 5, ProdSizePrices: { MemberPrice: member, SellPriceRaw: p, RefPriceRaw: 69.99, SellPrice: '£' + p } });
+  const page = (variants, cur = 'GBP') => `<html><head><title>FC 27 | EA | GAME</title><meta property="og:title" content="FC 27" /><meta property="og:type" content="product" /></head><script>var dataLayerData = {"currency":"${cur}","productId":"753767","productPrice":35.00,"productBrand":"EA","productName":"FC 27"};</script><span class="ProductDetailsVariants hidden" data-variants="${esc(variants)}"></span></html>`;
+  const ps5 = { ColVarId: '75376769', ColourName: 'PS5', IsBuyable: true, SizeVariants: [size(35, true, 29.99)], ProdVarPrices: { SellPriceRaw: 35, RefPriceRaw: 69.99 } };
+  const url = 'https://www.game.co.uk/ea-ea-sports-fc-27-753767';
+  assert.deepEqual(readShopPrice(page([ps5]), url).map((x) => [x.price, x.inStock, x.wasPrice]), [[35, true, undefined]], 'not the members price, and no "was" price');
+  assert.equal(readPageName(page([ps5])), 'EA FC 27 PS5');
+  assert.deepEqual(readShopPrice(page([ps5], 'EUR'), url), []); assert.deepEqual(readShopPrice('<span class="ProductDetailsVariants hidden" data-variants="[broken"></span>"currency":"GBP"', url), []);
+  assert.equal(readShopPrice(page([{ ...ps5, SizeVariants: [size(35, false)] }]), url)[0].inStock, false);
+  // Two colours at different prices: only the one in the link counts, otherwise no guess.
+  const two = page([ps5, { ...ps5, ColVarId: '75376770', ColourName: 'Xbox', SizeVariants: [size(41)], ProdVarPrices: { SellPriceRaw: 41 } }]);
+  assert.equal(chooseLivePrice(readShopPrice(two, url), 45, url + '#colcode=75376770').price, 41); assert.equal(chooseLivePrice(readShopPrice(two, url), 45, url), null);
+  // The old price from the web search is put right.
+  const r = { groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [{ id: 'g', retailer: 'Game', title: 'EA SPORTS FC™ 27 PS5', price: 64.99, url }] }] };
+  await verifyPrices(r, { fetchPage: async () => page([ps5]) });
+  assert.equal(r.groups[0].offers[0].price, 35); assert.equal(r.groups[0].offers[0].check, 'updated');
+});
+
+await test('price check: product types written in full, and products sold in several sizes', async () => {
+  const ld = (o) => `<html><script type="application/ld+json">${JSON.stringify(o)}</script></html>`;
+  const offer = (price, extra = {}) => ({ '@type': 'http://schema.org/Offer', priceCurrency: 'GBP', price, availability: 'http://schema.org/InStock', ...extra });
+  const { looksLikeProductPage } = await import('../lib/verify.mjs');
+  // Snow+Rock and Cotswold Outdoor.
+  const full = ld({ '@context': 'http://schema.org/', '@type': 'http://schema.org/Product', productID: 'B4BA3J0101', name: 'Quencher H2.O FlowState Tumbler - 1.18L', offers: offer(29.89) });
+  assert.deepEqual(readShopPrice(full, 'https://www.snowandrock.com/p/x-B4BA3J0101.html').map((x) => x.price), [29.89]); assert.ok(looksLikeProductPage(full));
+  const r = { groups: [{ key: 'k', label: 'Stanley Quencher H2.0 1.18L', offers: [{ id: 'a', retailer: 'Snow+Rock', title: 'Stanley Quencher H2.O FlowState Tumbler - 1.18L', price: 38.89, url: 'https://www.snowandrock.com/p/x-B4BA3J0101.html' }] }] };
+  await verifyPrices(r, { fetchPage: async () => full }); assert.equal(r.groups[0].offers[0].price, 29.89);
+  // A perfume in two sizes: the first size's price is not taken for the other.
+  const sizes = ld({ '@type': 'ProductGroup', name: 'Sauvage', hasVariant: [{ '@type': 'Product', sku: 'SAUV060', offers: offer(62) }, { '@type': 'Product', sku: 'SAUV100', offers: offer(84) }] });
+  const link = 'https://shop.co.uk/sauvage';
+  assert.equal(chooseLivePrice(readShopPrice(sizes, link), 90, link), null); assert.equal(chooseLivePrice(readShopPrice(sizes, link), 84, link).price, 84); assert.equal(chooseLivePrice(readShopPrice(sizes, link), 90, link + '?sku=sauv100').price, 84);
+  const same = ld({ '@type': 'ProductGroup', name: 'Switch 2 Console', hasVariant: [{ '@type': 'Product', offers: offer(389.99) }, { '@type': 'Product', offers: offer(389.99) }] });
+  assert.equal(chooseLivePrice(readShopPrice(same, link), 395, link).price, 389.99);
+});
+
 await test('price check: says why a page could not be read, and drops companies-only sites', async () => {
   const o = (retailer, price, url) => ({ id: retailer, retailer, title: 'EA Sports FC 27 PS5', price, url });
   const r = { trail: {}, groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [o('ShopTo', 40, 'https://www.shopto.net/p1'), o('Currys', 45, 'https://www.currys.co.uk/products/fc27.html'), o('Very', 44, 'https://www.very.co.uk/fc27.prd'), o('Currys Business', 43, 'https://business.currys.co.uk/catalogue/fc27')] }] };
