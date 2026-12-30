@@ -568,7 +568,7 @@ function lockedCard(o) {
       <div class="photo photo-locked">${o.image ? `<img src="${esc(o.image)}" alt="" loading="lazy">` : ''}<span class="lock-badge">${icon('lock')}</span></div>
       <div class="shop-main">
         <div class="retailer"><span class="veiled" aria-hidden="true">Retailer name</span><span class="rank-tag">Cheapest</span></div>
-        <p class="saving">Save ${money(o.saving)} \u2014 unlock for ${shortMoney(unlockPriceOf(o))}</p>
+        <p class="saving">${o.saving >= 0.01 ? `Save ${money(o.saving)} \u2014 unlock` : 'Unlock'} for ${shortMoney(unlockPriceOf(o))}</p>
         <div class="shop-meta">${checkLine(o, '')}${sizeLine(o)}<span class="trust">${o.tier === 'verified' ? 'Verified UK business' : o.tier === 'specialist' ? 'Specialist shop' : o.tier === 'partner' ? 'UK partner shop' : 'Established UK retailer'}</span></div>
       </div>
       <div class="shop-price"><div class="price">${money(o.price)}</div>${deliveryLine(o)}</div>
@@ -943,8 +943,7 @@ function problemHtml(q, err) {
 function shareButtonHtml(data, best) {
   let pick = null;
   data.groups.forEach((g) => {
-    const p = g.offers.map((o) => o.price).filter((x) => x > 0).sort((a, b) => a - b);
-    const saving = p.length > 1 ? Math.round((p[1] - p[0]) * 100) / 100 : 0;
+    const saving = g.saving || 0; // only a saving the server is sure enough of
     if (!pick || saving > pick.saving) pick = { g, saving };
   });
   const g = pick && pick.saving > 0 ? pick.g : best;
