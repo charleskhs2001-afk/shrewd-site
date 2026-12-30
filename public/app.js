@@ -510,13 +510,13 @@ function moreLine(rank, price, cheapest) {
   return `<div class="more">${more >= 0.01 ? `+${money(more)}` : 'same price'}</div>`;
 }
 
-// How sure we are of the price: checked on the shop's own site, or only as listed.
+// How sure we are of the price: checked on the shop's own site, or only as it was last listed.
 // A short badge; the fuller explanation is in its tooltip and in the results summary.
 function checkLine(o, shopName) {
   const where = shopName ? `${esc(shopName)}'s website` : "the shop's website";
   if (o.check === 'confirmed') return `<span class="check check-ok" title="Price confirmed on ${where} just now">${icon('check')}Checked at shop</span>`;
   if (o.check === 'updated') return `<span class="check check-ok" title="Price confirmed on ${where} just now. Shopping listings showed ${money(o.listedPrice)}.">${icon('check')}Checked at shop</span>`;
-  return `<span class="check" title="This shop's website does not allow automatic checks, so this is its latest listed price. Confirm it on the shop's site.">${icon('tag')}Listed price</span>`;
+  return `<span class="check" title="We could not check this price on the shop's own website just now, so it may have changed. Look at the shop's site before you buy.">${icon('tag')}May have changed</span>`;
 }
 
 // The size that was typed: seen in stock on the shop's own page, or not shown there.
@@ -582,7 +582,9 @@ function lockedCard(o) {
 
 function groupHtml(g, maxPrice, minPrice) {
   const cheapest = totalPrice(g.offers[0]);
-  const dearest = Math.max.apply(null, g.offers.map(totalPrice));
+  // The gap is only worth stating between prices checked at the shops themselves.
+  const sure = g.offers.filter((o) => o.check === 'confirmed' || o.check === 'updated').map(totalPrice);
+  const dearest = sure.length > 1 && sure.includes(cheapest) ? Math.max.apply(null, sure) : cheapest;
   const incl = typeof g.offers[0].deliveryCost === 'number' ? ' incl. delivery' : '';
   const shown = g.offers.map((o, i) => ({ o, rank: i + 1 })).filter(({ o }) => (!maxPrice || o.price <= maxPrice) && (!minPrice || o.price >= minPrice));
   if (!shown.length) return '';
@@ -794,7 +796,7 @@ function checkedSummary(data) {
   const all = data.groups.flatMap((g) => g.offers);
   const checked = all.filter((o) => o.check === 'confirmed' || o.check === 'updated').length;
   if (!all.length || !all.some((o) => o.check)) return '';
-  return `${checked} of ${all.length} prices were checked on the shop's own website just now; the rest are the shop's latest listed price.`;
+  return `${checked} of ${all.length} prices were checked on the shop's own website just now; the rest are the last price we found and may have changed.`;
 }
 
 // Shops that have the item but whose price we could not read: plain links, no comparison.
