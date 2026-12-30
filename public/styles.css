@@ -1103,11 +1103,11 @@ main, footer.foot { position: relative; z-index: 1; }
 .partners, .partners-window, .partners ul, .partners li { min-width: 0; max-width: 100%; }
 /* The left panel is for wide screens only; phones get the one box. */
 .partners-left { display: none; }
-@media (min-width: 1100px) and (max-width: 1619px) and (pointer: fine) {
+@media (min-width: 1260px) and (max-width: 1619px) and (pointer: fine) {
   /* Laptops: make room on both sides for the panels. */
   body.has-partners main#main { margin-left: 240px; margin-right: 240px; max-width: none; }
 }
-@media (min-width: 1100px) and (pointer: fine) {
+@media (min-width: 1260px) and (pointer: fine) {
   .partners { position: fixed; top: 120px; right: max(16px, calc((100vw - 1120px) / 2 - 236px)); width: 210px; margin: 0; z-index: 5; }
   .partners-left:not([hidden]) { display: block; right: auto; left: max(16px, calc((100vw - 1120px) / 2 - 236px)); }
   .partners-window { height: min(420px, calc(100vh - 200px)); }
@@ -1255,7 +1255,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .member-mobile { display: none; }
 @media (max-width: 640px) { .member-mobile:not([hidden]) { display: flex; width: 100%; margin-top: 12px; } }
 /* Side adverts stay put at the top of the page; they no longer follow you down. */
-@media (min-width: 1100px) and (pointer: fine) { .partners { position: absolute; } }
+@media (min-width: 1260px) and (pointer: fine) { .partners { position: absolute; } }
 /* Adverts are rolled by script now, and can be scrolled by hand. */
 .partners-roll, .ticker-roll { animation: none !important; }
 .partners-window { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
@@ -1287,7 +1287,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .searched .home .hero { padding-top: 24px; padding-bottom: 24px; }
 .ph-drawer, .ph-shade { display: none; }
 /* One place for shop adverts at a time: side boxes on computers, the banner everywhere else. */
-@media (min-width: 1100px) and (pointer: fine) { .ticker { display: none; } }
+@media (min-width: 1260px) and (pointer: fine) { .ticker { display: none; } }
 @media (max-width: 640px) {
   .home .hero { padding-top: 9vh; padding-bottom: 48px; }
   .home .hero .lede { margin-bottom: 22px; font-size: 15px; }
@@ -1456,6 +1456,19 @@ body.bot-open .install { display: none; }
 .tool-btn small { font-size: 12.5px; color: var(--fg-3); }
 .level-box { max-width: 720px; margin: 8px auto 0; }
 .home .level-box .level-ask { margin-top: 0; }
+
+/* Shrewd's own picks: tap one and see it work */
+.picks:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 760px; margin: 14px auto 0; }
+.picks > span { width: 100%; font-size: 13px; color: var(--fg-3); }
+.picks .chip { min-height: 40px; border-color: var(--line-2); background: var(--field, var(--bg)); }
+.picks .chip small { color: var(--fg-2); }
+.picks small { font-size: 12.5px; }
+@media (max-width: 640px) {
+  .picks:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  .picks > span { grid-column: 1 / -1; }
+  .picks .chip { flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; min-width: 0; padding: 6px 8px; line-height: 1.25; }
+}
+@media (max-width: 300px) { .picks:not([hidden]) { grid-template-columns: 1fr; } }
 
 /* The small print, on one line */
 @media (max-width: 640px) {
@@ -1657,7 +1670,7 @@ body:not(.searched) .home .hero > h1 { position: relative; z-index: 1; }
 .home .hero > .search { z-index: 2; }
 
 /* After a search the results come straight after the search box: home page extras step aside. */
-.searched .home .recent, .searched .home .view-more { display: none; }
+.searched .home .recent, .searched .home .picks, .searched .home .view-more { display: none; }
 html:not(.is-app) .searched .home .add-home { display: none !important; }
 .searched .home .hero { padding-bottom: 8px; }
 .searched .results-head { margin-top: 32px; }

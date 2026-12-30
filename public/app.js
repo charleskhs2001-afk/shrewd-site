@@ -58,6 +58,16 @@ function renderPopular(list) {
     ? `<span>Popular now:</span> ${show.map((q) => `<button type="button" class="chip chip-light" data-search="${esc(q)}">${esc(q)}</button>`).join(' ')}`
     : '';
 }
+// Products anyone can tap and see real results for, free (lib/picks.mjs).
+function loadPicks() {
+  const el = $('#picks');
+  if (!el) return;
+  fetch(`/api/picks?x=1${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const list = (d && d.picks) || [];
+    el.hidden = !list.length;
+    el.innerHTML = list.length ? `<span>Try one, no login needed</span>${list.map((p) => `<button type="button" class="chip" data-search="${esc(p.q)}">${esc(p.name)}${p.from ? ` <small>from ${shortMoney(p.from)}</small>` : ''}</button>`).join('')}` : '';
+  }).catch(() => {});
+}
 // Suggestions as you type: your recent searches first, then what other people searched.
 let suggestPool = [];
 fetch(`/api/popular?n=30${countryParam()}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.searches) suggestPool = d.searches; }).catch(() => {});
@@ -1732,7 +1742,7 @@ function showPartners(m) {
     const half = Math.ceil(list.length / 2);
     // Wide screens: the side panels sit at the top of the page itself (not inside the
     // page content), so they stay put while you scroll.
-    if (window.matchMedia && matchMedia('(min-width: 1100px) and (pointer: fine)').matches) {
+    if (window.matchMedia && matchMedia('(min-width: 1260px) and (pointer: fine)').matches) {
       document.body.appendChild(el);
       const lp = $('#partnersLeft');
       if (lp) document.body.appendChild(lp);
@@ -1752,7 +1762,7 @@ function showPartners(m) {
     }
     if (left && list.length >= 6) panel(left, list.slice(half).concat(list.slice(0, half)));
     document.body.classList.add('has-partners');
-    if (window.matchMedia && !matchMedia('(min-width: 1100px) and (pointer: fine)').matches) el.hidden = true; // phones and tablets: the top banner does the job
+    if (window.matchMedia && !matchMedia('(min-width: 1260px) and (pointer: fine)').matches) el.hidden = true; // phones and tablets: the top banner does the job
   }).catch(() => {});
 }
 // After 30 seconds on the site, once per visit: what other people are searching for
@@ -2430,6 +2440,7 @@ window.addEventListener('popstate', () => {
   else if ((state.config.plans || []).some((p) => p.id === params.get('buy'))) { const k = params.get('buy'); history.replaceState({}, '', '/'); if (!state.config.subscriber) buy(k); }
   renderRecent();
   loadPopular();
+  loadPicks();
   // Shortcuts from holding down the home screen icon (Android).
   const act = params.get('do');
   if (act === 'photo') photoPanel('Search with a photo', '<div class="problem-actions"><button type="button" class="btn" data-photo-again>Take a photo</button></div>');
