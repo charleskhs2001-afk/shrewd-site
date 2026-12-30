@@ -1453,6 +1453,17 @@ await test('price check: the right size, sold-out first sizes, ASOS, and prices 
   assert.equal(chooseLivePrice([{ price: 10 }, { price: 12 }], 12, 'https://x.co.uk/50%-off').price, 12);
 });
 
+await test('savings: delivery counts only when both shops say what it costs', async () => {
+  const { gapOf } = await import('../lib/delivery.mjs'); const { fairSaving, unlockCost } = await import('../lib/paywall.mjs'); const { beatBy } = await import('../lib/gold.mjs');
+  const o = (id, price, deliveryCost = null) => ({ id, retailer: id, title: 'FC 27', price, deliveryCost, check: 'confirmed', url: 'https://' + id });
+  const a = o('a', 27.99), jl = o('b', 29.99, 2.95);
+  assert.equal(gapOf(a, jl), 2, 'not £4.95: we do not know what shop a charges for delivery'); assert.equal(fairSaving(a, jl), 2); assert.equal(beatBy({ groups: [{ offers: [a, jl] }] }), 2);
+  assert.equal(gapOf(o('a', 27.99, 0), jl), 4.95); assert.equal(gapOf(o('a', 20, 3.95), o('b', 25)), 1.05); assert.equal(gapOf(o('a', 20), o('b', 18, 2.95)), 0); assert.equal(gapOf(a, o('b', 30)), 2.01);
+  assert.equal(unlockCost([a, jl], 'GBP', {}), 49);
+  const g = present({ query: 'fc 27', groups: [{ key: 'k', label: 'FC 27', offers: [a, jl, o('c', 35)] }] }, { subscriber: false, unlocked: new Set() }, { env: {} }).groups[0];
+  assert.equal(g.offers[0].saving, 2); assert.equal(g.offers[0].unlockPrice, 0.49); assert.deepEqual(g.offers.slice(1).map((x) => x.more), [2, 7.01]);
+});
+
 await test('price check: says why a page could not be read, and drops companies-only sites', async () => {
   const o = (retailer, price, url) => ({ id: retailer, retailer, title: 'EA Sports FC 27 PS5', price, url });
   const r = { trail: {}, groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [o('ShopTo', 40, 'https://www.shopto.net/p1'), o('Currys', 45, 'https://www.currys.co.uk/products/fc27.html'), o('Very', 44, 'https://www.very.co.uk/fc27.prd'), o('Currys Business', 43, 'https://business.currys.co.uk/catalogue/fc27')] }] };
