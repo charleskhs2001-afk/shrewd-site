@@ -1354,6 +1354,31 @@ await test('a slow shop page is only waited for if it could be the cheapest', as
   assert.ok(cheap.took >= 600); assert.equal(cheap.c.check, 'confirmed');
 });
 
+await test('own picks: searched once a week, inside a budget, and never twice after a restart', async () => {
+  const { createPicks, PICKS } = await import('../lib/picks.mjs');
+  const { queryKey } = await import('../lib/query-key.mjs');
+  const { weekly, dealsIndexHtml } = await import('../lib/deals.mjs');
+  assert.equal(new Set(PICKS.map((p) => p.key)).size, PICKS.length);
+  const store = (await import('../lib/store.mjs')).memoryStore(), day = 86400000; let t = 1e12, ran = [];
+  const saved = new Map(), job = { ageOf: async (k) => (saved.has(k) ? t - saved.get(k) : null), run: async (p) => { ran.push(p.key); saved.set(p.key, t); return { cost: { pence: 5 } }; } };
+  const P = createPicks(store, { now: () => t });
+  assert.equal(await P.refresh(job), PICKS.length); // 8 x 5p
+  assert.equal(await P.refresh(job), 0);
+  saved.clear();
+  assert.equal(await createPicks(store, { now: () => t }).refresh(job), 0, 'a restart does not search for them again');
+  t += 2 * day; assert.equal(await P.refresh(job), 2, 'only what is left of the 50p a week');
+  t += 8 * day; assert.equal(await P.refresh(job), PICKS.length);
+  ran = []; const down = createPicks({ get: async () => { throw new Error('down'); }, set: async () => {} }, { now: () => t }); const log = console.error; console.error = () => {};
+  assert.equal(await down.refresh({ ageOf: async () => null, run: job.run }), 0); assert.equal(ran.length, 0, 'nothing is spent while the store is down'); console.error = log;
+  const b = await P.buttons(async (k) => (k === PICKS[0].key ? null : k === PICKS[1].key ? { from: 0 } : { from: 9.5 }), 8);
+  assert.equal(b.length, PICKS.length - 1); assert.ok(b.every((x) => !('shop' in x))); assert.equal(b.find((x) => x.q === PICKS[1].q).from, undefined);
+  assert.ok(P.has('ps5 fc 27 ea sports')); assert.ok(!P.has('fc 26 ps5')); assert.equal(P.keyOf('AirPods 4 apple'), queryKey('apple airpods 4'));
+  const d = { name: 'x', low: 5, shops: 3, saving: 2, fetchedAt: Date.now() };
+  const w = weekly([{ entry: { slug: 'a', by: 'pick', visitors: 0, last: 1 }, deal: d }, { entry: { slug: 'b', by: 'popular', visitors: 3, last: 1 }, deal: d }]);
+  assert.deepEqual(w.popular.map((x) => x.entry.slug), ['b'], 'our own picks are never called most searched'); assert.equal(w.savings.length, 2);
+  assert.ok(!/Most searched/.test(dealsIndexHtml({ week: { savings: [], popular: [] }, site: 'https://x', siteName: 'Shrewd' }).split('<main')[1]));
+});
+
 await test('search times are logged for the owner page', async () => {
   const { createCostLog } = await import('../lib/costs.mjs');
   const kept = new Map();
