@@ -1,7 +1,7 @@
 // Site-wide navigation: one consistent menu in the header of every page, a tidy
 // "Menu" button on phones, a consistent footer link row, a dismissible first-visit
 // "How Shrewd works" strip on the home page, and tap-to-explain popovers for the
-// small labels on results ("Checked at shop", "Listed price", "Specialist shop").
+// small labels on results ("Checked at shop", "May have changed", "Specialist shop").
 // Plain ES5-style code so it runs on older school Chromebooks.
 (function () {
   'use strict';
@@ -89,7 +89,7 @@
   // Tap-to-explain for the small labels on results.
   var EXPLAIN = {
     'Checked at shop': 'We opened the shop\'s own website just now and the price matched. Still check the final price and delivery before you pay.',
-    'Listed price': 'This is the latest price the shop has published. Its website does not let us check automatically, so confirm the price on the shop\'s site.',
+    'May have changed': 'This is the last price we found for this shop. We could not check it on the shop\'s own website just now, so look there before you buy.',
     'Specialist shop': 'A smaller or specialist seller that is not on our checked list of established UK retailers. Check its reviews, returns and contact details before buying.'
   };
   var pop = null;

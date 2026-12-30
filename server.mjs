@@ -366,7 +366,7 @@ async function refreshPicks() {
   if (!picksOn()) return;
   const n = await picks.refresh({
     ageOf: async (key) => { const r = await readCache(key); return r && r.groups && r.groups.length && !r.closestOnly && !r.short ? Date.now() - r.fetchedAt : null; },
-    run: async (p) => { const r = await getSearch(p.q, DEFAULT_LEVEL, { costLevel: 'picks' }); if (r && r.groups && r.groups.length) await deals.approve(p.key, p.q, 'pick'); return r; },
+    run: async (p) => { const r = await getSearch(p.q, DEFAULT_LEVEL, { costLevel: 'picks', renew: true }); if (r && r.groups && r.groups.length) await deals.approve(p.key, p.q, 'pick'); return r; },
   });
   if (n) weekCache = null;
 }
@@ -401,12 +401,12 @@ async function keepWarm() {
 setInterval(() => keepWarm().catch(() => {}), 5 * 60 * 1000).unref();
 
 // costLevel: the name the cost log uses (the price-drop checker logs as 'watch').
-async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, market = marketFor(HOME), again = false } = {}) {
+async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, market = marketFor(HOME), again = false, renew = false } = {}) {
   const key = levelKey(marketKey(query, market), level);
   const cached = await readCache(key);
-  if (fresh(cached)) return recheck(key, cached);
+  if (!renew && fresh(cached)) return recheck(key, cached);
   const base = marketKey(query, market);
-  const higher = await freshAtOrAbove(base, level);
+  const higher = renew ? null : await freshAtOrAbove(base, level);
   if (higher) return recheck(higher.key, higher.result);
   if (!costLevel && !again) {
     if (!inflight.has(key)) stages.set(key, 'checking');
@@ -445,7 +445,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
         costLog.record({ level: logLevel, query, cost: result.cost, found: {
           shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
           claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
-          errors: (ss.searchErrors || []).length, added: ss.added || 0, dropped: ((result.trail && result.trail.dropped) || []).slice(0, 8) }, times: ss.times, short: Boolean(result.short) });
+          errors: (ss.searchErrors || []).length, added: ss.added || 0, dropped: ((result.trail && result.trail.dropped) || []).slice(0, 8), unread: ((result.trail && result.trail.unread) || []).slice(0, 10) }, times: ss.times, short: Boolean(result.short) });
         const checkStart = Date.now();
         if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage, market }).catch(() => {}); }
         result.sourceStats.priceCheckSeconds = Math.round((Date.now() - checkStart) / 1000);
