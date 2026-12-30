@@ -39,7 +39,7 @@ import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { wearKind, wornSize, readSize, wearChoices, kindsOf, moreKinds, saidAbout, withoutSize } from './lib/wear.mjs';
 import { clearSearch } from './lib/vague.mjs';
-import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, PACK_KINDS, startsFree, weekOf } from './lib/credits.mjs';
+import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, PACK_KINDS, startsFree, weekOf, creditsFor } from './lib/credits.mjs';
 import { createSaved, onlyConfirmed } from './lib/saved.mjs';
 import { huntDay, huntSpot, stayCredits, monthsStayed, rareFor, beatBy, RARE, COIN_CARD } from './lib/gold.mjs';
 import { createCostLog, createTracker } from './lib/costs.mjs';
@@ -523,7 +523,7 @@ async function getAccess(req) {
   const cust = (sub && sub === account?.sub ? account.cust : null) || cookie.cust || account?.cust || null;
   // Lite, Plus, Pro or Gold. Memberships bought before plans existed (£5.99) count as Plus.
   const planKind = !sub ? null : sub === account?.sub ? accounts.planKindOf(account) : planOf(cookie.pk);
-  const capped = Boolean(sub && (sub === account?.sub ? account.capped : cookie.cap)); // joined Lite without unlimited searches
+  const capped = Boolean(sub && (sub === account?.sub ? account.capped : cookie.cap)); // joined without unlimited searches
   const look = isOwner(cookie) || planKind === 'gold' || Boolean(cookie.lk || account?.look); // has the Gold look (Gold members have it while they stay)
   return { cookie, account, sub, cust, planKind, capped, subscriber, look, unlocks, unlocked: new Set(unlocks.map((u) => u.id)) };
 }
@@ -680,6 +680,8 @@ function allowanceState(req, access, now = new Date()) {
   const useAcct = acct && (!member || access.sub === acct.sub);
   const m = Math.max(useAcct ? ac.m : 0, ...whos.map((w) => usage.get(monthOf(w)) || 0));
   const plan = member ? (access.planKind || 'plus') : acct ? 'free' : 'visitor';
+  // Members who joined while unlimited searches were off have "capped"; everyone else keeps them.
+  const held = member && access.capped && !sale.unlimited;
   // Free accounts count by the week (from Monday), everyone else by the month.
   const period = plan === 'free' && !unverified ? 'week' : 'month';
   const used = period === 'month' ? m : Math.max(ac.w, ...whos.map((w) => usage.get(weekKey(w)) || 0));
@@ -687,12 +689,11 @@ function allowanceState(req, access, now = new Date()) {
   const bonus = acct && useAcct ? accounts.bonusFor(acct, now, period) : 0;
   // Gold: more credits the longer they stay.
   const stay = plan === 'gold' && useAcct ? stayCredits(acct.goldSince, now.getTime()) : 0;
-  const perMonth = unverified ? MONTHLY.visitor : (period === 'week' ? FREE_PER_WEEK : MONTHLY[plan] || 0) + bonus + stay;
+  const perMonth = unverified ? MONTHLY.visitor : (period === 'week' ? FREE_PER_WEEK : held && CATALOGUE.plans[plan] ? creditsFor(CATALOGUE.plans[plan], false) : MONTHLY[plan] || 0) + bonus + stay;
   const monthlyLeft = Math.max(0, perMonth - used);
   const pack = acct ? accounts.packCredits(acct) : 0;
-  const unlimited = member && plan === 'pro' && Boolean(CATALOGUE.plans.pro.unlimited);
-  // Lite members who joined while unlimited searches were off have "capped"; everyone else keeps them.
-  const openLevels = (member && CATALOGUE.plans[plan] && !(plan === 'lite' && access.capped && !sale.liteUnlimited) && CATALOGUE.plans[plan].openLevels) || [];
+  const unlimited = member && !held && plan === 'pro' && Boolean(CATALOGUE.plans.pro.unlimited);
+  const openLevels = (member && !held && CATALOGUE.plans[plan] && CATALOGUE.plans[plan].openLevels) || [];
   return { member, plan, unlimited, openLevels, unverified, guest: plan === 'visitor', whos, month, week, period, monthOf, weekKey, m, useAcct, perMonth, monthlyLeft, pack, left: monthlyLeft + pack };
 }
 
@@ -716,13 +717,13 @@ function goldView(access) {
   if (access.planKind !== 'gold' && !owner) return null;
   const day = huntDay(), found = !owner && Boolean(!acct || acct.coinDay === day);
   const since = (acct && acct.goldSince) || null;
-  return { coin: found ? null : huntSpot(acct ? acct.id : 'owner', day), found: Boolean(acct && !owner && acct.coinDay === day), coins: (acct && acct.coins) || 0, card: COIN_CARD, since, extra: stayCredits(since), base: MONTHLY.gold,
+  return { coin: found ? null : huntSpot(acct ? acct.id : 'owner', day), found: Boolean(acct && !owner && acct.coinDay === day), coins: (acct && acct.coins) || 0, card: COIN_CARD, since, extra: stayCredits(since), base: creditsFor(CATALOGUE.plans.gold, sale.unlimited || (!owner && !access.capped)),
     months: monthsStayed(since), rare: owner ? Object.keys(RARE) : rareFor(since), beat: acct && acct.beat ? { total: acct.beat.total, n: acct.beat.n } : null };
 }
-// A plan as it is sold today: Lite without unlimited searches while that switch is off.
-const openNow = (k) => (k === 'lite' && !sale.liteUnlimited ? null : CATALOGUE.plans[k].openLevels || null);
+// A plan as it is sold today: no unlimited searches while that switch is off.
+const openNow = (k) => (sale.unlimited ? CATALOGUE.plans[k].openLevels || null : null);
 const upgradeOptions = () => ({
-  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits, ...(CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}), ...(openNow(k) ? { openLevels: openNow(k) } : {}), ...(CATALOGUE.plans[k].gold ? { gold: true } : {}) })),
+  plans: sale.plans.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: creditsFor(CATALOGUE.plans[k], sale.unlimited), ...(sale.unlimited && CATALOGUE.plans[k].unlimited ? { unlimited: true } : {}), ...(openNow(k) ? { openLevels: openNow(k) } : {}), ...(CATALOGUE.plans[k].gold ? { gold: true } : {}) })),
   packs: PACK_KINDS.map((k) => ({ id: k, name: CATALOGUE.packs[k].name, price: CATALOGUE.packs[k].pricePence / 100, credits: CATALOGUE.packs[k].credits })),
 });
 
@@ -801,7 +802,7 @@ function limitMessage(allowed, level) {
   const proOn = sale.plans.includes('pro');
   if (allowed.open) return `${have} Quick and Standard searches are still unlimited for you. For more ${level.label} searches, buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
   if (allowed.plan === 'pro' || (allowed.member && !proOn)) return `${have} Try a lighter level, or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}). Monthly credits reset on the 1st.`;
-  if (allowed.plan === 'plus' || allowed.plan === 'lite') return `${have} Try a lighter level, move to Pro (${pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
+  if (allowed.plan === 'plus' || allowed.plan === 'lite') return `${have} Try a lighter level, move to Pro (${sale.unlimited && pro.unlimited ? 'unlimited searches' : `${pro.credits} credits`} for ${money(pro.pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
   return `${have} Your ${FREE_PER_WEEK} free credits come back every Monday. Try a lighter level, join a plan (from ${money(CATALOGUE.plans[sale.plans[0]].pricePence)} a month), or buy a credit pack (from ${p30.credits} for ${money(p30.pricePence)}).`;
 }
 
@@ -1495,7 +1496,7 @@ async function handleApi(req, res, url) {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     const catalogue = [
-      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], name: `${CATALOGUE.plans[k].name} (a month${CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : openNow(k) ? ', deeper searches only' : ''})` })),
+      ...PLAN_KINDS.map((k) => ({ ...CATALOGUE.plans[k], credits: creditsFor(CATALOGUE.plans[k], sale.unlimited), name: `${CATALOGUE.plans[k].name} (a month${sale.unlimited && CATALOGUE.plans[k].unlimited ? `, if ${CATALOGUE.plans[k].credits} credits are used` : openNow(k) ? ', deeper searches only' : ''})` })),
       ...PACK_KINDS.map((k) => CATALOGUE.packs[k]),
     ];
     const summary = await costLog.summary({ levels: LEVELS, catalogue, estimatePencePerCredit: Number(env('COST_ESTIMATE_PENCE_PER_CREDIT', '2')), categorise });
@@ -1589,7 +1590,7 @@ async function handleApi(req, res, url) {
         amountPence: kind === 'unlock' ? unlockAmount : kind === 'look' ? LOOK_PENCE : null,
         freeUntil,
         freeMonths: sale.freeMonths,
-        capped: kind === 'lite' && !sale.liteUnlimited,
+        capped: Boolean(CATALOGUE.plans[kind] && CATALOGUE.plans[kind].cappedCredits) && !sale.unlimited,
         successUrl: `${PUBLIC_URL}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${PUBLIC_URL}/${q ? '?q=' + encodeURIComponent(q) : ''}`,
       });
@@ -1771,19 +1772,19 @@ async function handleApi(req, res, url) {
     return json(res, 200, { code, link: `${PUBLIC_URL}/?ref=${code}`, bonus: accounts.bonusFor(acct), cap: accounts.BONUS_CAP, perInvite: INVITE_BONUS, invited: acct.invited || 0 });
   }
 
-  // The owner's switches: which plans are on sale, unlimited searches on Lite, and the
+  // The owner's switches: which plans are on sale, unlimited searches, and the
   // free start (one month or three).
   if (route === 'GET /api/owner/sale' || route === 'POST /api/owner/sale') {
     const access = await getAccess(req);
     if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
     if (req.method === 'POST') {
       const body = await readBody(req).catch(() => null);
-      const next = cleanSale({ plans: Array.isArray(body?.plans) ? body.plans.map(String) : sale.plans, freeMonth: body && 'freeMonth' in body ? body.freeMonth : sale.freeMonth, freeMonths: body && 'freeMonths' in body ? body.freeMonths : sale.freeMonths, gold: body && 'gold' in body ? body.gold : sale.gold, liteUnlimited: body && 'liteUnlimited' in body ? body.liteUnlimited : sale.liteUnlimited });
+      const next = cleanSale({ plans: Array.isArray(body?.plans) ? body.plans.map(String) : sale.plans, freeMonth: body && 'freeMonth' in body ? body.freeMonth : sale.freeMonth, freeMonths: body && 'freeMonths' in body ? body.freeMonths : sale.freeMonths, gold: body && 'gold' in body ? body.gold : sale.gold, unlimited: body && 'unlimited' in body ? body.unlimited : sale.unlimited });
       if (next.freeMonth && !mailer.enabled) return json(res, 409, { error: 'Emails are off, and a free start needs them for its reminder.' });
       try { await store.set('sale', next); } catch { return json(res, 503, { error: 'That could not be saved. Please try again.' }); }
       sale = next;
     }
-    return json(res, 200, { ...sale, all: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: CATALOGUE.plans[k].credits })) });
+    return json(res, 200, { ...sale, all: PLAN_KINDS.map((k) => ({ id: k, name: CATALOGUE.plans[k].name, price: CATALOGUE.plans[k].pricePence / 100, credits: creditsFor(CATALOGUE.plans[k], sale.unlimited) })) });
   }
 
   // The owner can give any search a deal page (it still only shows cached prices).
