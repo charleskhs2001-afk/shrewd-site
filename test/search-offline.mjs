@@ -849,7 +849,7 @@ await test('bargain hunt: one extra look finds a cheaper shop', async () => {
   } });
   const res = await aiSearch('wilson us open tennis balls', { level: 'quick', verify: async () => {} });
   setClientForTests(null);
-  assert.ok(asks.some((a) => /for LESS/.test(a) && /£7\.50/.test(a)), 'bargain prompt sent with current cheapest');
+  assert.equal(asks.filter((a) => /for LESS/.test(a)).length, 1, 'one bargain hunt, no more');
   assert.equal(res.groups[0].offers[0].retailer, 'Cheap Tennis');
   assert.equal(res.sourceStats.bargain.added, 1);
   assert.ok(res.cost.pence < 10);
@@ -1306,6 +1306,57 @@ await test('one very slow lookup does not hold up an answer with enough shops', 
   assert.ok(took < 1500, `took ${took}ms`);
   assert.deepEqual(r.groups[0].offers.map((o) => o.price), [450, 470, 480, 499]);
   assert.deepEqual(r.sourceStats.searchErrors, []);
+});
+
+await test('Quick and Standard stop at the clock, but never with next to nothing', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  process.env.SEARCH_TARGET_MS = '400';
+  const run = async (q, web, level = 'quick') => {
+    setClientForTests({ messages: {
+      create: async () => planSays(),
+      stream: (req) => (/for LESS/.test(req.messages[0].content) ? writer([V15('Cheap Vacs', 'cheapvacs.co.uk', 430)], { first: 50 }) : req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 1500 }) : writer(web)),
+    } });
+    const t = Date.now();
+    const r = await aiSearch(q, { level, verify: async (x, limits) => { r1.push(limits); } });
+    return { r, took: Date.now() - t };
+  };
+  const r1 = [];
+  const two = [V15('AO', 'ao.com', 480), V15('Argos', 'argos.co.uk', 470)];
+  const a = await run('dyson v15 detect animal', two); // three shops by the clock: enough to answer
+  assert.ok(a.took < 1000, `took ${a.took}ms`);
+  assert.deepEqual(a.r.groups[0].offers.map((o) => o.price), [430, 470, 480]);
+  assert.equal(a.r.short, true);
+  assert.deepEqual(a.r.sourceStats.bargain, { added: 1 });
+  assert.ok(a.r.sourceStats.times.total >= a.r.sourceStats.times.looked);
+  assert.ok(r1[0].budgetMs >= 1500 && r1[0].softMs > 0);
+  setClientForTests({ messages: { create: async () => planSays(), stream: (req) => (/for LESS/.test(req.messages[0].content) ? writer([]) : req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 1200 }) : writer([V15('AO', 'ao.com', 480)])) } });
+  const b = await aiSearch('dyson v15 detect fluffy', { level: 'quick', verify: async () => {} }); // one shop is not an answer: it waits
+  assert.deepEqual(b.groups[0].offers.map((o) => o.price), [440, 480]);
+  setClientForTests(null); delete process.env.SEARCH_TARGET_MS;
+});
+
+await test('a slow shop page is only waited for if it could be the cheapest', async () => {
+  const page = (price) => `<script type="application/ld+json">{"@type":"Product","name":"Dyson V15 Detect","offers":{"@type":"Offer","price":"${price}","priceCurrency":"GBP","availability":"https://schema.org/InStock"}}</script>`;
+  const offer = (id, price) => ({ id, retailer: id, url: `https://${id}.co.uk/p/1`, price, title: 'Dyson V15 Detect' });
+  const go = async (slow) => {
+    const result = { query: 'dyson v15 detect', groups: [{ key: 'k', label: 'x', offers: [offer('a', 450), offer('b', 460), offer('c', slow)] }] };
+    const t = Date.now();
+    await verifyPrices(result, { softMs: 100, fetchPage: async (u) => { if (/c\.co/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return page(/a\.co/.test(u) ? 450 : /b\.co/.test(u) ? 460 : slow); } });
+    return { took: Date.now() - t, c: result.groups[0].offers.find((o) => o.id === 'c') };
+  };
+  const dear = await go(500), cheap = await go(400);
+  assert.ok(dear.took < 500, `took ${dear.took}ms`); assert.equal(dear.c.check, 'listed'); assert.equal(dear.c.price, 500);
+  assert.ok(cheap.took >= 600); assert.equal(cheap.c.check, 'confirmed');
+});
+
+await test('search times are logged for the owner page', async () => {
+  const { createCostLog } = await import('../lib/costs.mjs');
+  const kept = new Map();
+  const log = createCostLog({ get: async (k) => kept.get(k), set: async (k, v) => { kept.set(k, v); } });
+  for (const total of [9000, 12000, 16000]) await log.record({ level: 'quick', query: 'x', cost: { pence: 1 }, times: { plan: 1000, firstShop: 5000, looked: 8000, total } });
+  await log.record({ level: 'quick', query: 'x', cached: true });
+  const s = (await log.summary({ levels: [{ name: 'quick', label: 'Quick', credits: 1 }, { name: 'deep', label: 'Deep', credits: 8 }] })).speed;
+  assert.deepEqual(s, [{ name: 'quick', label: 'Quick', searches: 3, typical: 12000, slow: 16000, firstShop: 5000, looked: 8000, under15: 2 }]);
 });
 
 await test('a setting the model refuses is left out and the search still works', async () => {
