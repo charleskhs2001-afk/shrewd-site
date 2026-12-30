@@ -1426,6 +1426,33 @@ await test('price check: product types written in full, and products sold in sev
   assert.equal(chooseLivePrice(readShopPrice(same, link), 395, link).price, 389.99);
 });
 
+await test('price check: the right size, sold-out first sizes, ASOS, and prices written as text', async () => {
+  const ld = (o) => `<html><script type="application/ld+json">${JSON.stringify(o)}</script></html>`;
+  const kind = (sku, price, url, stock = 'InStock') => ({ '@type': 'Product', sku, name: 'CeraVe Cream', offers: { '@type': 'Offer', sku, url, price, priceCurrency: 'GBP', availability: 'https://schema.org/' + stock } });
+  // Lookfantastic and Cult Beauty: every size shares one address, and only the size's own code tells them apart.
+  const base = 'https://www.lookfantastic.com/p/cerave-moisturising-cream-454g/11798691/';
+  const tubs = ld({ '@type': 'ProductGroup', productGroupID: '11798691', name: 'CeraVe Cream 454g', hasVariant: [kind('11798692', 11.63, base + '?variation=11798692'), kind('11798693', 9, base + '?variation=11798693'), kind('11798691', 13.13, base + '?variation=11798691')] });
+  const pick = (link, listed = 17.5) => chooseLivePrice(readShopPrice(tubs, link), listed, link);
+  assert.equal(pick(base).price, 13.13, 'the 454g tub, not the first one listed');
+  assert.equal(pick(base + '?variation=11798692').price, 11.63);
+  // A shoe whose first size has sold out is still in stock.
+  const shoe = ld({ '@type': 'ProductGroup', name: 'Samba OG', hasVariant: [kind('a1', 50, 'https://s.co.uk/x', 'OutOfStock'), kind('a2', 50, 'https://s.co.uk/x')] });
+  assert.equal(chooseLivePrice(readShopPrice(shoe, 'https://s.co.uk/x'), 50, 'https://s.co.uk/x').inStock, true);
+  const gone = ld({ '@type': 'ProductGroup', name: 'Samba OG', hasVariant: [kind('a1', 50, 'https://s.co.uk/x', 'OutOfStock'), kind('a2', 50, 'https://s.co.uk/x', 'OutOfStock')] });
+  assert.equal(chooseLivePrice(readShopPrice(gone, 'https://s.co.uk/x'), 50, 'https://s.co.uk/x').inStock, false);
+  // ASOS.
+  const asos = (stock, multi = false, cur = 'GBP') => `<script>window.asos={"productPrice":{"current":{"value":63,"text":"£63.00","conversionId":null},"previous":{"value":90,"text":"£90.00"},"currency":"${cur}","isMarkedDown":true},"hasMultipleColoursInStock":false,"hasMultiplePricesInStock":${multi},"isInStock":${stock},"variants":[{"id":1,"isInStock":false}]}</script>`;
+  const at = 'https://www.asos.com/adidas-originals/samba/prd/211056800';
+  assert.deepEqual(readShopPrice(asos(true), at), [{ price: 63, inStock: true }]); assert.equal(readShopPrice(asos(false), at)[0].inStock, false);
+  assert.deepEqual(readShopPrice(asos(true, true), at), []); assert.deepEqual(readShopPrice(asos(true, false, 'EUR'), at), []);
+  // Medino: the price is the text inside the tag.
+  const medino = '<div itemprop="offers"><meta itemprop="priceCurrency" content="GBP"/>£<span itemprop="price">14.29</span><link itemprop="availability" href="https://schema.org/InStock"/></div>';
+  assert.deepEqual(readShopPrice(medino, 'https://www.medino.com/product/x').map((x) => [x.price, x.inStock]), [[14.29, true]]);
+  assert.deepEqual(readShopPrice('<span itemprop="price">from</span>', 'https://x.co.uk/p'), []);
+  // A stray % in a link must not stop the check.
+  assert.equal(chooseLivePrice([{ price: 10 }, { price: 12 }], 12, 'https://x.co.uk/50%-off').price, 12);
+});
+
 await test('price check: says why a page could not be read, and drops companies-only sites', async () => {
   const o = (retailer, price, url) => ({ id: retailer, retailer, title: 'EA Sports FC 27 PS5', price, url });
   const r = { trail: {}, groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [o('ShopTo', 40, 'https://www.shopto.net/p1'), o('Currys', 45, 'https://www.currys.co.uk/products/fc27.html'), o('Very', 44, 'https://www.very.co.uk/fc27.prd'), o('Currys Business', 43, 'https://business.currys.co.uk/catalogue/fc27')] }] };
