@@ -510,7 +510,9 @@ await test('credits: monthly first, then packs; refund puts them back', async ()
   const cat = buildCatalogue({});
   assert.deepEqual(cat.monthly, { visitor: 1, lite: 30, plus: 120, pro: 200, gold: 60 });
   assert.equal(cat.plans.pro.unlimited, true); assert.equal(buildCatalogue({ PRO_UNLIMITED: '0' }).plans.pro.unlimited, false);
-  assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal((await import('../lib/credits.mjs')).cleanSale(null, { LITE_UNLIMITED: '0' }).liteUnlimited, false);
+  assert.deepEqual(cat.plans.lite.openLevels, ['quick', 'standard']); assert.equal((await import('../lib/credits.mjs')).cleanSale(null, { PLANS_UNLIMITED: '1' }).unlimited, true);
+  const { creditsFor } = await import('../lib/credits.mjs');
+  assert.deepEqual(['lite', 'plus', 'pro', 'gold'].map((k) => creditsFor(cat.plans[k], false)), [60, 120, 200, 80]); assert.deepEqual(['lite', 'plus', 'pro', 'gold'].map((k) => creditsFor(cat.plans[k], true)), [30, 120, 200, 60]);
   assert.equal(cat.plans.plus.pricePence, 499); assert.equal(cat.packs.pack300.credits, 300);
   assert.equal(buildCatalogue({ PRO_PENCE: '1299' }).plans.pro.pricePence, 1299);
   const A = createAccounts(memoryStore());
@@ -1112,11 +1114,11 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   const { buildCatalogue } = await import('../lib/credits.mjs');
   const { plansLine } = await import('../lib/bot-chat.mjs');
   const { freeMonthEmail } = await import('../lib/email.mjs');
-  assert.deepEqual(cleanSale(null, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 1, liteUnlimited: true });
-  assert.deepEqual(cleanSale({ plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: false }, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 3, liteUnlimited: false });
+  assert.deepEqual(cleanSale(null, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 1, unlimited: false });
+  assert.deepEqual(cleanSale({ plans: ['lite'], freeMonth: true, freeMonths: 3, liteUnlimited: true }, {}), { plans: ['lite', 'gold'], gold: true, freeMonth: true, freeMonths: 3, unlimited: false });
   assert.equal(new Date(nextMonth(Date.UTC(2026, 10, 30, 9), 3)).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(cleanSale(null, { FREE_MONTH: '0' }).freeMonth, false);
-  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro', 'gold'], gold: true, freeMonth: true, freeMonths: 1, liteUnlimited: true });
+  assert.deepEqual(cleanSale({ plans: ['pro', 'nope', 'lite'], freeMonth: true }, {}), { plans: ['lite', 'pro', 'gold'], gold: true, freeMonth: true, freeMonths: 1, unlimited: false });
   assert.deepEqual(cleanSale({ plans: [], gold: false }, {}).plans, ['lite'], 'never nothing on sale');
   assert.equal(new Date(nextMonth(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T09:00:00.000Z');
   assert.equal(new Date(nextMonth(Date.UTC(2026, 11, 26, 9))).toISOString(), '2027-01-26T09:00:00.000Z');
@@ -1131,7 +1133,10 @@ await test('Plans on sale: only Lite unless turned on, and the free month is cha
   assert.equal(sent.get('subscription_data[trial_end]'), null, 'no free month unless given');
   assert.match(sent.get('line_items[0][price_data][product_data][name]'), /unlimited Quick and Standard/); assert.equal(sent.get('metadata[capped]'), null);
   await P.createCheckout({ kind: 'lite', successUrl: 'a', cancelUrl: 'b', capped: true });
-  assert.match(sent.get('line_items[0][price_data][product_data][name]'), /Lite: 30 credits a month/); assert.equal(sent.get('metadata[capped]'), '1');
+  assert.match(sent.get('line_items[0][price_data][product_data][name]'), /Lite: 60 credits a month/); assert.equal(sent.get('metadata[capped]'), '1');
+  await P.createCheckout({ kind: 'gold', successUrl: 'a', cancelUrl: 'b', capped: true });
+  assert.match(sent.get('line_items[0][price_data][product_data][name]'), /Gold: 80 credits a month/);
+  assert.match(plansLine([{ name: 'Gold', price: 4.99, credits: 80, gold: true }]), /80 credits a month, 40 Standard searches, and 10 more credits for each month they stay, up to 120/);
   globalThis.fetch = real;
   assert.match(plansLine([{ name: 'Lite', price: 2.99, credits: 30 }], true), /one paid plan: Lite £2\.99 a month \(30 credits, 15 Standard searches\).*first month free/);
   assert.match(plansLine(null, 3), /first three months free/);
