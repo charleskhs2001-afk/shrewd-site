@@ -1513,7 +1513,7 @@ function agreeThen(kind, offerId) {
     title = 'Join ' + name;
     price = (plan ? shortMoney(plan.price) : '') + ' a month';
     points = [(plan ? (plan.unlimited ? 'Unlimited searches at every level, ' : plan.openLevels ? 'Unlimited Quick and Standard searches, ' + plan.credits + ' credits a month for deeper ones, ' : planSearches(plan) + ' a month (' + plan.credits + ' credits), ') : '') + 'and every cheapest shop unlocked' + (kind === 'pro' || kind === 'gold' ? ', with no adverts.' : '.'),
-      ...(kind === 'gold' ? ['10 credits as a welcome gift, and 10 more credits a month for each month you stay, up to 100.', 'The Gold look, and a gold coin to find each day worth 1 credit.'] : []),
+      ...(kind === 'gold' ? ['10 credits as a welcome gift, and 10 more credits a month for each month you stay, up to ' + (plan ? plan.credits + 40 : 120) + '.', 'The Gold look, and a gold coin to find each day worth 1 credit.'] : []),
       'Renews each month until you cancel. Cancel any time from Your account; it stays on until the end of the month you paid for.'];
     tick = 'Start my plan straight away.';
     if (free) { // the price after the free month is always shown here, next to the button
@@ -1975,8 +1975,14 @@ function applyConfig() {
     for (const el of document.querySelectorAll(`[data-plan-searches="${p.id}"]`)) { const t = planSearches(p); el.textContent = t.charAt(0).toUpperCase() + t.slice(1); }
   }
   const liteNow = (c.plans || []).filter((p) => p.id === 'lite')[0];
-  for (const el of document.querySelectorAll('[data-lite-open]')) el.hidden = Boolean(liteNow && !liteNow.openLevels);
-  for (const el of document.querySelectorAll('[data-lite-capped]')) el.hidden = !(liteNow && !liteNow.openLevels);
+  for (const el of document.querySelectorAll('[data-lite-open]')) el.hidden = !(liteNow && liteNow.openLevels);
+  for (const el of document.querySelectorAll('[data-lite-capped]')) el.hidden = Boolean(liteNow && liteNow.openLevels);
+  const goldNow = (c.plans || []).filter((p) => p.id === 'gold')[0], proNow = (c.plans || []).filter((p) => p.id === 'pro')[0];
+  for (const el of document.querySelectorAll('[data-gold-open]')) el.hidden = !(goldNow && goldNow.openLevels);
+  for (const el of document.querySelectorAll('[data-gold-capped]')) el.hidden = Boolean(goldNow && goldNow.openLevels);
+  for (const el of document.querySelectorAll('[data-pro-open]')) el.hidden = !(proNow && proNow.unlimited);
+  for (const el of document.querySelectorAll('[data-pro-capped]')) el.hidden = Boolean(proNow && proNow.unlimited);
+  if (goldNow) for (const el of document.querySelectorAll('[data-gold-most]')) el.textContent = goldNow.credits + 40;
   const onSale = (c.plans || []).map((p) => p.id);
   for (const el of document.querySelectorAll('[data-plan-card]')) el.hidden = onSale.indexOf(el.dataset.planCard) === -1;
   for (const el of document.querySelectorAll('.plan-grid')) el.dataset.cards = el.querySelectorAll('.plan:not([hidden])').length;
