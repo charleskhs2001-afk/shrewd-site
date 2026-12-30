@@ -39,6 +39,7 @@ import { countryOfIp, countryOfLanguage } from './lib/geo.mjs';
 import { LEVELS, levelByName, publicLevels, DEFAULT_LEVEL, VISITOR_LEVEL } from './lib/levels.mjs';
 import { wearKind, wornSize, readSize, wearChoices, kindsOf, moreKinds, saidAbout, withoutSize } from './lib/wear.mjs';
 import { clearSearch } from './lib/vague.mjs';
+import { createPicks } from './lib/picks.mjs';
 import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, PACK_KINDS, startsFree, weekOf, creditsFor } from './lib/credits.mjs';
 import { createSaved, onlyConfirmed } from './lib/saved.mjs';
 import { huntDay, huntSpot, stayCredits, monthsStayed, rareFor, beatBy, RARE, COIN_CARD } from './lib/gold.mjs';
@@ -106,6 +107,7 @@ const popular = createPopular();
 const priceHistory = createHistory(store);
 const deals = createDeals(store);
 const costLog = createCostLog(store);
+const picks = createPicks(store, { weeklyPence: Number(env('PICKS_WEEKLY_PENCE', '50')) });
 // How long the shops found for a search are remembered (SEARCH_KEEP_DAYS, 0 turns it off).
 // Their prices are always checked again before anyone sees them.
 const KEEP_MS = Math.max(0, Number(env('SEARCH_KEEP_DAYS', '7'))) * 24 * 3600 * 1000;
@@ -353,10 +355,42 @@ function noteVisit() {
   const quiet = Date.now() - lastVisit > 20 * 60 * 1000;
   lastVisit = Date.now();
   if (quiet) setTimeout(() => keepWarm().catch(() => {}), 2000).unref();
+  if (Date.now() - picksAt > 30 * 60 * 1000) { picksAt = Date.now(); setTimeout(() => refreshPicks().catch(() => {}), 4000).unref(); }
+}
+
+// ---------- Shrewd's own picks (lib/picks.mjs) ----------
+// Only with a lasting store: without one, every restart would search for them all again.
+let picksAt = 0;
+const picksOn = () => Boolean(process.env.ANTHROPIC_API_KEY && KEEP_MS && store.persistent && env('PICKS_ON', '1') !== '0');
+async function refreshPicks() {
+  if (!picksOn()) return;
+  const n = await picks.refresh({
+    ageOf: async (key) => { const r = await readCache(key); return r && r.groups && r.groups.length && !r.closestOnly && !r.short ? Date.now() - r.fetchedAt : null; },
+    run: async (p) => { const r = await getSearch(p.q, DEFAULT_LEVEL, { costLevel: 'picks' }); if (r && r.groups && r.groups.length) await deals.approve(p.key, p.q, 'pick'); return r; },
+  });
+  if (n) weekCache = null;
+}
+// The saved result for a pick, with its prices checked again if they are not from the last
+// few minutes. Null when there is none, and the search then runs like any other.
+const pickButtons = () => picks.buttons(async (key) => {
+  const r = await readCache(key);
+  if (!r || !r.groups || !r.groups.length || r.closestOnly || Date.now() - r.fetchedAt > KEEP_MS) return null;
+  const d = dealFromResult(r); // the lowest price, never which shop
+  return d ? { from: Date.now() - Math.max(r.checkedAt || 0, r.knownAt || 0) < 24 * 3600 * 1000 ? d.low : 0 } : null;
+});
+async function pickResult(key) {
+  const r = await readCache(key);
+  if (!r || !r.groups || !r.groups.length || r.closestOnly) return null;
+  return fresh(r) ? recheck(key, r) : knownFor(key, DEFAULT_LEVEL);
 }
 async function keepWarm() {
   if (!RECHECK_MS || Date.now() - lastVisit > 20 * 60 * 1000) return;
   let left = 8;
+  // The buttons on the front page first, so a tap on one is answered at once.
+  if (picksOn()) for (const b of await pickButtons()) {
+    const key = picks.keyOf(b.q), r = await readCache(key);
+    if (r && Date.now() - Math.max(r.checkedAt || 0, r.knownAt || 0) >= RECHECK_MS * 0.8) { left--; await (fresh(r) ? recheck(key, r, true) : knownFor(key, DEFAULT_LEVEL)); }
+  }
   for (const text of popular.list(12, (k) => !/@[A-Z]{2}$/.test(k))) {
     for (const l of LEVELS) {
       const key = levelKey(queryKey(text), l.name), r = await readCache(key);
@@ -1216,6 +1250,9 @@ async function handleApi(req, res, url) {
     }).filter(Boolean);
     return json(res, 200, { tips }, { 'Cache-Control': 'public, max-age=3600' });
   }
+  if (route === 'GET /api/picks') {
+    return json(res, 200, { picks: picksOn() && marketOf(req, url).home ? await pickButtons() : [] }, { 'Cache-Control': 'public, max-age=300' });
+  }
   if (route === 'GET /api/popular') {
     return json(res, 200, { searches: popularSearches(Math.min(30, Math.max(1, Number(url.searchParams.get('n')) || 8)), marketOf(req, url)) }, { 'Cache-Control': 'public, max-age=300' });
   }
@@ -1399,15 +1436,23 @@ async function handleApi(req, res, url) {
     // Visitors who name no level get Quick, the only one open to them.
     let level = levelByName(askedLevel) || levelByName(visitor ? VISITOR_LEVEL : DEFAULT_LEVEL);
     const market = marketOf(req, url);
-    const baseKey = marketKey(q, market);
+    const picked = picksOn() && market.home && ['quick', 'standard'].includes(level.name) && picks.has(q);
+    const baseKey = picked ? picks.keyOf(q) : marketKey(q, market);
+    // One of Shrewd's own picks: free for everyone, from its saved search.
+    let given = null;
+    if (picked) {
+      const job = pickResult(baseKey).catch(() => null);
+      given = url.searchParams.get('quick') ? await Promise.race([job, new Promise((r) => setTimeout(() => r('wait'), Math.min(8, Math.max(1, Number(url.searchParams.get('wait')) || 8)) * 1000))]) : await job;
+      if (given === 'wait') return json(res, 202, { pending: true, stage: 'checking', found: 0 });
+    }
     // A visitor's very first search runs at FIRST_SEARCH_LEVEL (Standard), for their one credit.
-    const firstFree = visitor && !isOwner(access0.cookie) && level.name === VISITOR_LEVEL ? await firstSearchLevel(req, access0, baseKey) : null;
+    const firstFree = !given && visitor && !isOwner(access0.cookie) && level.name === VISITOR_LEVEL ? await firstSearchLevel(req, access0, baseKey) : null;
     if (firstFree) level = firstFree;
     const key = levelKey(baseKey, level.name);
     // A fresh result at this level or a higher one costs nothing to serve.
-    const wasCached = Boolean(await freshAtOrAbove(baseKey, level.name));
+    const wasCached = Boolean(given || await freshAtOrAbove(baseKey, level.name));
     const failed = recentFail.get(key);
-    if (failed && Date.now() - failed < 60000 && url.searchParams.get('quick')) {
+    if (!given && failed && Date.now() - failed < 60000 && url.searchParams.get('quick')) {
       recentFail.delete(key);
       await refundAllowance(chargeFor(req, access0, baseKey, level));
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly. Your credits have not been used.', refunded: true });
@@ -1415,7 +1460,7 @@ async function handleApi(req, res, url) {
     if (!wasCached && !inflight.has(key) && !allowLookup(clientIp(req))) {
       return json(res, 429, { error: 'Too many searches in a short time. Please try again in a few minutes.' });
     }
-    const allowed = await useAllowance(req, access0, baseKey, level);
+    const allowed = given ? { ok: true } : await useAllowance(req, access0, baseKey, level);
     if (!allowed.ok && allowed.why === 'store') {
       return json(res, 503, { error: 'We could not check your credits just now. Please try again shortly. Your credits have not been used.' });
     }
@@ -1437,7 +1482,7 @@ async function handleApi(req, res, url) {
     try {
       // quick=1: answer within a few seconds either way. Slow networks (school and office
       // filters, weak phones) cut off long requests, so the page asks again until it's done.
-      const job = getSearch(q, level.name, { market });
+      const job = given ? Promise.resolve(given) : getSearch(q, level.name, { market });
       // Keep this request's charge with the job, so a failure refunds it even if the
       // person's login or device cookie changes before the page asks again.
       if (allowed.charge) {
@@ -1470,7 +1515,7 @@ async function handleApi(req, res, url) {
       }
       // No price to show: the credits go back (up to 3 times a day for each person, as a
       // search like this still costs money).
-      if (!hasPrice(result)) {
+      if (!given && !hasPrice(result)) {
         const charge = allowed.charge || chargeFor(req, access0, baseKey, level);
         if (charge && !charge.refunded && mayRefund(charge.whos[0])) await refundAllowance(charge);
         if (charge && charge.refunded) shown.refunded = true;
