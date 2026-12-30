@@ -1376,6 +1376,10 @@ await test('own picks: searched once a week, inside a budget, and never twice af
   const d = { name: 'x', low: 5, shops: 3, saving: 2, fetchedAt: Date.now() };
   const w = weekly([{ entry: { slug: 'a', by: 'pick', visitors: 0, last: 1 }, deal: d }, { entry: { slug: 'b', by: 'popular', visitors: 3, last: 1 }, deal: d }]);
   assert.deepEqual(w.popular.map((x) => x.entry.slug), ['b'], 'our own picks are never called most searched'); assert.equal(w.savings.length, 2);
+  const { dealFromResult } = await import('../lib/deals.mjs');
+  const gap = (lo, hi) => dealFromResult({ fetchedAt: Date.now(), groups: [{ key: 'k', label: 'x', offers: [lo, hi].map((price, i) => ({ id: 'o' + i, retailer: 's' + i, url: 'https://a.co.uk/' + i, title: 'x', price, check: 'confirmed' })) }] }).saving;
+  assert.equal(gap(27.99, 58.85), 0, 'a gap too good to be true is not claimed'); assert.equal(gap(46, 50), 4);
+  assert.equal(weekly([{ entry: { slug: 'a', by: 'pick', last: 1 }, deal: { ...d, saving: 0 } }]).picks.length, 1);
   assert.ok(!/Most searched/.test(dealsIndexHtml({ week: { savings: [], popular: [] }, site: 'https://x', siteName: 'Shrewd' }).split('<main')[1]));
 });
 
