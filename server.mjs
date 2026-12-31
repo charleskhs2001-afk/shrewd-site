@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 import { runSearch, searchUrl } from './lib/search.mjs';
 import { aiSearch, setPlanStore, planSearch, hasPrice } from './lib/ai-search.mjs';
+import { createEarly, earlyWorks } from './lib/early.mjs';
 import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
@@ -224,6 +225,7 @@ const recentFail = new Map(); // key -> time a search failed
 const jobCharges = new Map(); // key -> charges taken for the running search, refunded if it fails
 const offerIndex = new Map(); // offer id -> offer (for checkout and photos)
 const stages = new Map(); // key -> 'finding' | 'checking', so the page can show where a search really is
+const earlyPrices = new Map(); // key -> the first prices read, shown while that search runs (lib/early.mjs)
 const shopsSoFar = new Map(); // key -> how many shops have shown a price so far in the running search
 
 // Keeps memory use flat however many different searches people make.
@@ -433,7 +435,12 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           const pages = new Map();
           const fetchOnce = (u) => { if (!pages.has(u)) pages.set(u, fetchPage(u)); return pages.get(u); };
           const warm = (r) => { for (const g of r.groups) for (const o of g.offers) fetchOnce(o.url).catch(() => {}); };
-          const glance = (u) => { fetchOnce(u).catch(() => {}); };
+          const early = market.home && env('EARLY_PRICES', '1') !== '0' && earlyWorks(query) ? createEarly(query.trim().slice(0, 120)) : null;
+          const look = (u) => fetchOnce(u).then((html) => {
+            if (early && !stages.has(key)) return; // already finished
+            if (early && early.page(u, html)) { const now = early.now(); if (now) earlyPrices.set(key, now); }
+          }).catch(() => {});
+          const glance = (u) => { look(u); };
           const onFound = (n) => shopsSoFar.set(key, n);
           result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, verify: (r, limits) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market, ...limits }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
@@ -476,6 +483,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
       inflight.delete(key);
       stages.delete(key);
       shopsSoFar.delete(key);
+      earlyPrices.delete(key);
     }
   })();
   inflight.set(key, p);
@@ -1498,7 +1506,7 @@ async function handleApi(req, res, url) {
       const result = url.searchParams.get('quick')
         ? await Promise.race([job, new Promise((r) => setTimeout(() => r(null), Math.min(8, Math.max(1, Number(url.searchParams.get('wait')) || 8)) * 1000))])
         : await job;
-      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding', found: shopsSoFar.get(levelKey(baseKey, level.name)) || 0 });
+      if (!result) return json(res, 202, { pending: true, stage: stages.get(levelKey(baseKey, level.name)) || 'finding', found: shopsSoFar.get(levelKey(baseKey, level.name)) || 0, early: earlyPrices.get(levelKey(baseKey, level.name)) || undefined });
       const access = await getAccess(req);
       // Popular searches are kept per country (baseKey ends in @XX abroad). Weekly deal pages
       // stay UK-only, as they are shared publicly in pounds.
