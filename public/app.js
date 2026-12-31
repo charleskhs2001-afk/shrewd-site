@@ -1079,8 +1079,9 @@ function showSearching(q) {
         <li><span>Matching the product</span></li>
         <li><span>Checking prices</span></li>
       </ol>
+      <div class="early" hidden></div>
       <div class="wait-tip" aria-live="off"><p class="wt-h"></p><p class="wt-b"></p><span class="wt-dots"></span></div>
-      <p class="muted search-note">Up to a minute.</p>
+      <p class="muted search-note">${lv && /^(quick|standard)$/.test(lv.name) ? 'Usually 10 to 15 seconds.' : 'Up to a minute.'}</p>
     </div>
     <div class="skeleton" aria-hidden="true">
       <div class="sk-head"><span class="sk-line w60"></span><span class="sk-line w30"></span></div>
@@ -1122,6 +1123,16 @@ function showStage(stage, found) {
   if (found > 0) steps[0].firstElementChild.textContent = `${found} ${found === 1 ? 'shop' : 'shops'} found`;
   const upTo = stage === 'checking' ? 3 : 0;
   steps.forEach((li, i) => { li.className = i < upTo ? 'done' : i === upTo ? 'active' : ''; });
+}
+
+// The first prices read on shops' own pages, while the search is still running. The cheapest
+// shop's name is never sent, and shops that could still turn out the cheapest have no name.
+function showEarly(e) {
+  const box = document.querySelector('#results .early');
+  if (!box || !e || !(e.low > 0)) return;
+  const rows = (e.others || []).map((o) => `<li><span>${o.shop ? esc(o.shop) : 'Another shop'}</span><strong>${money(o.price)}</strong></li>`).join('');
+  box.innerHTML = `<p class="early-low">Lowest so far <strong>${money(e.low)}</strong></p><ul>${rows}</ul><p class="early-note">First prices from ${e.shops} shops. Still looking for a cheaper one.</p>`;
+  box.hidden = false;
 }
 
 function setSearchBusy(busy) {
@@ -1257,10 +1268,11 @@ async function search(query, { push = true, keepBase = false, origin = null } = 
     // Ask in short requests until the search is done, so slow or filtered networks
     // (school and work wifi) do not cut it off part-way.
     let data;
-    for (let i = 0; i < 90; i++) {
-      data = await api(`/api/search?quick=1&wait=4&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
+    for (let i = 0; i < 180; i++) {
+      data = await api(`/api/search?quick=1&wait=2&level=${encodeURIComponent(currentLevel())}&q=${encodeURIComponent(q)}${countryParam()}${landingSrc ? `&src=${landingSrc}` : ''}`);
       if (!data.pending || state.query !== q) break;
-      if (data.stage) showStage(data.stage, data.found);
+      if (data.stage) showStage(data.stage, Math.max(data.found || 0, (data.early && data.early.shops) || 0));
+      if (data.early) showEarly(data.early);
       await new Promise((r) => setTimeout(r, 150)); // each request already waits a few seconds
     }
     if (data.pending) throw new Error('The search is taking too long. Please try again.');

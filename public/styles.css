@@ -1784,3 +1784,13 @@ html:not(.is-app) .searched .home .add-home { display: none !important; }
 .gold-list { margin: 0 0 14px; padding-left: 18px; font-size: 14.5px; color: var(--fg-2); }
 .gold-list li { margin-top: 6px; }
 .gold-list strong { font-weight: 600; color: var(--fg); }
+
+/* First prices, while a search is still running. */
+.early { margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2, transparent); }
+.early[hidden] { display: none; }
+.searching .early p { margin: 0; }
+.early .early-low { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--fg); font-weight: 600; }
+.early .early-low strong { color: var(--good); font-size: 20px; }
+.early ul { list-style: none; margin: 8px 0; padding: 0; }
+.early li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; color: var(--fg-2); font-size: 15px; }
+.searching .early .early-note { font-size: 13px; color: var(--fg-3); }
