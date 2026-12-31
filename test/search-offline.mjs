@@ -1464,6 +1464,32 @@ await test('savings: delivery counts only when both shops say what it costs', as
   assert.equal(g.offers[0].saving, 2); assert.equal(g.offers[0].unlockPrice, 0.49); assert.deepEqual(g.offers.slice(1).map((x) => x.more), [2, 7.01]);
 });
 
+await test('first prices: shown early, never the name of the cheapest shop or one that could be', async () => {
+  const { createEarly, earlyWorks } = await import('../lib/early.mjs');
+  const page = (name, price, extra = {}) => `<html><script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name, offers: { '@type': 'Offer', price, priceCurrency: 'GBP', availability: 'https://schema.org/InStock', ...extra } })}</script></html>`;
+  const n = 'EA Sports FC 27 PS5', e = createEarly(n);
+  assert.equal(earlyWorks(n), true); assert.equal(earlyWorks('air fryer'), false); assert.equal(earlyWorks('nike air max 90 size 9'), false);
+  assert.equal(e.now(), null);
+  assert.equal(e.page('https://www.shopto.net/fc27', page(n, 63.85)), true); assert.equal(e.now(), null, 'one shop is not a comparison');
+  assert.equal(e.page('https://www.johnlewis.com/fc27/p1', page('EA Sports FC 27, PS5', 29.99)), true);
+  assert.equal(e.page('https://www.argos.co.uk/product/1', page('EA Sports FC 27 PS4', 19.99)), false, 'the PS4 game is another product');
+  assert.equal(e.page('https://www.smythstoys.com/uk/p/1', page(n, 9.99, { availability: 'https://schema.org/OutOfStock' })), false, 'sold out');
+  assert.equal(e.page('https://unknown-shop.co.uk/p/1', page(n, 5)), false, 'not on the checked list'); assert.equal(e.page('https://www.johnlewis.com/fc27/p2', page(n, 1)), false, 'one price a shop');
+  assert.equal(e.page('https://www.very.co.uk/fc27.prd', page(n, 31.5)), true); assert.equal(e.page('https://www.box.co.uk/fc27', page(n, 45)), true);
+  const now = e.now();
+  assert.deepEqual([now.low, now.shops, now.others.map((o) => o.price)], [29.99, 4, [45, 63.85]]);
+  assert.ok(now.others.every((o) => o.shop)); assert.ok(!JSON.stringify(now).includes('John Lewis')); assert.ok(!JSON.stringify(now).includes('Very'));
+  const close = createEarly(n); close.page('https://www.shopto.net/fc27', page(n, 31)); close.page('https://www.johnlewis.com/fc27/p1', page(n, 29.99)); assert.deepEqual(close.now(), { low: 29.99, shops: 2, others: [{ price: 31, shop: null }] });
+  // A silly price is not the lowest so far.
+  assert.equal(e.page('https://www.currys.co.uk/fc27', page(n, 3)), true); assert.equal(e.now().low, 29.99);
+});
+
+await test('reading a page twice: a changed price is never served from before', async () => {
+  const p = (x) => `<html><script type="application/ld+json">{"@type":"Product","name":"A","offers":{"price":"${x}","priceCurrency":"GBP"}}</script></html>`;
+  assert.equal(readShopPrice(p('35.00'), 'https://x.co.uk/a')[0].price, 35); assert.equal(readShopPrice(p('36.00'), 'https://x.co.uk/a')[0].price, 36);
+  const f = readShopPrice(p('35.00'), 'https://x.co.uk/a'); f[0].price = 1; assert.equal(readShopPrice(p('35.00'), 'https://x.co.uk/a')[0].price, 35);
+});
+
 await test('price check: says why a page could not be read, and drops companies-only sites', async () => {
   const o = (retailer, price, url) => ({ id: retailer, retailer, title: 'EA Sports FC 27 PS5', price, url });
   const r = { trail: {}, groups: [{ key: 'k', label: 'EA Sports FC 27 PS5', offers: [o('ShopTo', 40, 'https://www.shopto.net/p1'), o('Currys', 45, 'https://www.currys.co.uk/products/fc27.html'), o('Very', 44, 'https://www.very.co.uk/fc27.prd'), o('Currys Business', 43, 'https://business.currys.co.uk/catalogue/fc27')] }] };
