@@ -55,6 +55,7 @@ Shrewd is a UK price-comparison website, live at https://shrewdprice.com. This f
 - `node test/search-offline.mjs` must pass (85 tests when this was written).
 - To look at it: `PORT=4123 node server.mjs`, then check iPhone, flip phone (260px), iPad and computer sizes for sideways overflow.
 - Render service "shrewd-uk" publishes whatever is on `main`, usually within a few minutes. It is on the free plan, so it can sleep and be slow to wake.
+- **Only real shops** (1 January 2027, the owner's rule after a search for "essential tracksuit" showed a scam shop): in the UK an offer is shown only when its link lands on a shop in `lib/retailers.mjs` or an approved affiliate partner. Never let a shop in because its address ends in .uk or because Claude named it. Saved results are cleaned when read (`onlyRealShops`). To add a shop, look it up first: a real company, trading for years, not named after a brand it does not own. Shops left out are listed on the owner page.
 - The old address, shrewd.sparkwash.co.uk, forwards here. Its domain must stay paid for.
 
 ## Still to do
