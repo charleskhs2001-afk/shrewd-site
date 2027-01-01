@@ -43,6 +43,12 @@
       <div id="saleRows"></div>
       <p class="owner-msg" id="saleMsg" role="status" hidden></p>
     </section>
+    <section class="owner-box owner-wide" id="visits" hidden aria-labelledby="visitsH">
+      <h2 id="visitsH">Visitors</h2>
+      <p id="visitLine"></p>
+      <p class="muted" id="visitNote"></p>
+      <table class="cost-table" id="visitTable"></table>
+    </section>
     <section class="owner-box owner-wide" id="costs" hidden aria-labelledby="costsH">
       <h2 id="interestsH">What people are looking for</h2>
       <p class="muted" id="interestNote"></p>
@@ -65,11 +71,11 @@
     const $ = (s) => document.querySelector(s);
     const say = (t, bad) => { const m = $('#msg'); m.textContent = t || ''; m.hidden = !t; m.className = 'owner-msg' + (bad ? ' bad' : ''); };
     const show = (owner) => {
-      $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner;
+      $('#loggedIn').hidden = !owner; $('#login').hidden = owner; $('#costs').hidden = !owner; $('#visits').hidden = !owner;
       $('#ownerH').textContent = owner ? 'Owner mode is on' : 'Owner login';
       $('#ownerSub').textContent = owner ? 'Every lowest price is unlocked and searches are unlimited in this browser. Running costs are below.' : 'For the site owner only. Customers log in from the Log in button on the main site.';
       $('#sale').hidden = !owner;
-      if (owner) { loadSale(); loadCosts(); }
+      if (owner) { loadSale(); loadVisits(); loadCosts(); }
     };
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function p(x) { return x == null ? '\u2013' : x < 100 ? Number(x).toFixed(x < 1 ? 3 : 2) + 'p' : '\u00a3' + (x / 100).toFixed(2); }
@@ -108,6 +114,17 @@
         if (d.all) { saleNow = d; drawSale(); } else { m.textContent = d.error || 'That did not save.'; m.hidden = false; }
       }).catch(function () { m.textContent = 'That did not save. Please try again.'; m.hidden = false; });
     });
+    function loadVisits() {
+      fetch('/api/owner/visits').then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.days) { $('#visitNote').textContent = d.error || 'Could not load visitors.'; return; }
+        var day = function (x) { return new Date(x + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long' }); };
+        $('#visitLine').innerHTML = '<strong>Today: ' + d.today + '</strong>. Last 7 days: ' + d.week + '. Last 30 days: ' + d.month + '.';
+        $('#visitNote').textContent = 'Counting started on ' + day(d.since) + '. Each person counts once a day, so someone who comes on two days counts twice. Robots and this browser are left out.';
+        var h = '<tr><th>Day</th><th>People</th><th>Page opens</th></tr>';
+        d.days.forEach(function (x) { h += '<tr><td>' + esc(day(x.day)) + '</td><td>' + x.people + '</td><td>' + x.opens + '</td></tr>'; });
+        $('#visitTable').innerHTML = d.days.length ? h : '<tr><td>Nobody counted yet.</td></tr>';
+      }).catch(function () { $('#visitNote').textContent = 'Could not load visitors.'; });
+    }
     function loadCosts() {
       fetch('/api/owner/costs').then(function (r) { return r.json(); }).then(function (d) {
         if (!d.levels) { $('#costNote').textContent = d.error || 'Could not load costs.'; return; }

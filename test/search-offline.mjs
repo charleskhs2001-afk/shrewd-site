@@ -264,7 +264,8 @@ await test('price history: one point a day, lowest kept, 90 days, no shop stored
   for (let i = 0; i < 120; i++) many = addPoint(many, 100 - i / 10, d('2026-01-01') + i * 86400000);
   assert.ok(many.length <= 90);
   const sum = summarise(pts, d('2026-12-03'));
-  assert.equal(sum.low, 40); assert.equal(sum.lowOn, '2026-12-03'); assert.equal(sum.cheapest30, true);
+  assert.equal(sum.low, 40); assert.equal(sum.lowOn, '2026-12-03'); assert.equal(sum.cheapest30, false); // only two days of prices
+  const long = summarise(many.slice(-60), d('2026-01-01') + 119 * 86400000); assert.equal(long.cheapest30, true);
   assert.equal(historyKey('Apple AirPods Pro (2nd gen) | Argos'), historyKey('apple airpods pro 2nd gen'));
   const store = memoryStore();
   const h = createHistory(store);
@@ -1576,6 +1577,28 @@ await test('no level can plan more paid searches than its cap', async () => {
     assert.equal(waves.length, 1);
     assert.ok(waves[0].reduce((n, x) => n + x.uses, 0) <= l.maxSearches, l.name);
   }
+});
+
+await test('visitors: one person counts once a day, robots and the owner are left out, codes go at the end of the day', async () => {
+  const { createVisitLog } = await import('../lib/visits.mjs');
+  const kept = new Map(), st = { get: async (k) => kept.get(k), set: async (k, v) => { kept.set(k, JSON.parse(JSON.stringify(v))); } };
+  let t = Date.parse('2027-01-01T12:00:00Z');
+  const log = createVisitLog(st, 'k', { now: () => t });
+  const phone = { ip: '1.2.3.4', ua: 'Mozilla/5.0 (iPhone)' };
+  await log.note(phone); await log.note(phone); await log.note({ ip: '5.6.7.8', ua: 'Mozilla/5.0 (Windows)' });
+  await log.note({ ip: '9.9.9.9', ua: 'Googlebot/2.1' }); await log.note({ ...phone, owner: true });
+  let s = await log.summary();
+  assert.equal(s.today, 2); assert.deepEqual(s.days, [{ day: '2027-01-01', people: 2, opens: 3 }]);
+  await log.save();
+  assert.ok(!JSON.stringify([...kept.values()]).includes('1.2.3.4'));
+  const again = createVisitLog(st, 'k', { now: () => t }); // the server restarted
+  await again.note(phone);
+  assert.equal((await again.summary()).today, 2);
+  t += 86400000;
+  await again.note(phone); await again.save();
+  s = await again.summary();
+  assert.equal(s.today, 1); assert.equal(s.week, 3); assert.equal(s.since, '2027-01-01');
+  assert.equal(kept.get('visits:v1').today.codes.length, 1);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
