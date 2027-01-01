@@ -862,6 +862,36 @@ await test('delivery: read from the shop page and used to rank', async () => {
   assert.equal(shown.groups[0].offers[1].total, 11.98);
 });
 
+await test('only real shops: an address ending in .uk is not enough', async () => {
+  const { toResult: make } = await import('../lib/ai-search.mjs');
+  const { onlyRealShops, fakeLooking, retailerForUrl: known } = await import('../lib/retailers.mjs');
+  const t = 'Fear of God Essentials Tracksuit';
+  const fake = { retailer: 'Essentials Tracksuit UK', price: 49.99, url: 'https://essentialtracksuit.uk/product/essentials-tracksuit-black', title: t, open: true };
+  const real = { retailer: 'Flannels', price: 119, url: 'https://www.flannels.com/fear-of-god-essentials-tracksuit-123456', title: t };
+  const r = make('essentials tracksuit', { products: [{ name: t, offers: [fake, real] }] }, ['essentialtracksuit.uk', 'essentialshoodie.co.uk']);
+  assert.deepEqual(r.groups[0].offers.map((o) => o.retailer), ['Flannels']);
+  assert.deepEqual(r.sourceStats.notOnApprovedList, ['essentialtracksuit.uk']);
+  assert.equal(make('essentials tracksuit', { products: [{ name: t, offers: [fake] }] }).groups.length, 0, 'nothing rather than a shop we do not know');
+  // Results saved before the rule are cleaned when they are read.
+  const o = (url) => ({ id: url, retailer: 'x', price: 1, url });
+  const old = { country: 'GB', groups: [{ key: 'a', offers: [o(fake.url), o(real.url)] }, { key: 'b', offers: [o(fake.url)] }], alsoAt: [{ retailer: 'y', url: 'https://nope.co.uk/p/1' }] };
+  const clean = onlyRealShops(old);
+  assert.equal(clean.groups.length, 1); assert.deepEqual(clean.groups[0].offers.map((x) => x.url), [real.url]); assert.deepEqual(clean.alsoAt, []);
+  assert.equal(onlyRealShops({ groups: [{ key: 'b', offers: [o(fake.url)] }] }), null, 'nothing left: the search is done again');
+  const good = { groups: [{ key: 'a', offers: [o(real.url)] }] };
+  assert.equal(onlyRealShops(good), good); assert.equal(onlyRealShops(null), null);
+  // Abroad: no list, so brand-plus-selling-word addresses are left out.
+  assert.equal(fakeLooking('https://essentialshoodie.com/x', 'Fear of God Essentials'), true);
+  assert.equal(fakeLooking('https://www.fearofgod.com/x', 'Fear of God Essentials'), false);
+  assert.equal(fakeLooking('https://corteizclothing.us/x', 'Corteiz'), true);
+  assert.equal(fakeLooking('https://www.stussy.com/x', 'Stussy'), false);
+  assert.equal(fakeLooking('https://www.macys.com/x', 'Stussy'), false);
+  const us = { home: false, country: 'US', currency: 'USD', name: 'the United States' };
+  const ab = make('corteiz hoodie', { products: [{ name: 'Corteiz Hoodie', offers: [{ retailer: 'A', price: 40, url: 'https://corteizclothing.us/p/hoodie', title: 'Corteiz Hoodie' }, { retailer: 'B', price: 150, url: 'https://www.macys.com/p/hoodie', title: 'Corteiz Hoodie' }] }] }, [], { market: us });
+  assert.deepEqual(ab.groups[0].offers.map((x) => x.price), [150]);
+  assert.equal(known('https://thetinylux.com/p/1'), null);
+});
+
 await test('bargain hunt: one extra look finds a cheaper shop', async () => {
   const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
   process.env.PLAN_RESEARCH = 'off';
@@ -880,15 +910,15 @@ await test('bargain hunt: one extra look finds a cheaper shop', async () => {
     stream: (req) => {
       const text = req.messages[0].content; asks.push(text);
       const r = /for LESS/.test(text)
-        ? reply([{ retailer: 'Cheap Tennis', price: 6.5, url: 'https://cheaptennis.co.uk/p/wilson-us-open-4', title: t, deliveryCost: 0 }])
-        : reply([{ retailer: 'Newitts', price: 7.5, url: 'https://www.newitts.co.uk/p/wilson-us-open-4', title: t }, { retailer: 'Racketworld', price: 8.99, url: 'https://racketworld.co.uk/p/wilson-us-open-4', title: t }]);
+        ? reply([{ retailer: 'Tennis Nuts', price: 6.5, url: 'https://tennisnuts.com/p/wilson-us-open-4', title: t, deliveryCost: 0 }])
+        : reply([{ retailer: 'Sports Direct', price: 7.5, url: 'https://www.sportsdirect.com/p/wilson-us-open-4', title: t }, { retailer: 'Decathlon', price: 8.99, url: 'https://www.decathlon.co.uk/p/wilson-us-open-4', title: t }]);
       return { finalMessage: async () => r, abort() {}, currentMessage: r };
     },
   } });
   const res = await aiSearch('wilson us open tennis balls', { level: 'quick', verify: async () => {} });
   setClientForTests(null);
   assert.equal(asks.filter((a) => /for LESS/.test(a)).length, 1, 'one bargain hunt, no more');
-  assert.equal(res.groups[0].offers[0].retailer, 'Cheap Tennis');
+  assert.equal(res.groups[0].offers[0].retailer, 'Tennis Nuts');
   assert.equal(res.sourceStats.bargain.added, 1);
   assert.ok(res.cost.pence < 10);
 });
@@ -938,8 +968,8 @@ await test('shop pages start loading while lookups are still running', async () 
       const hunt = /for LESS/.test(req.messages[0].content);
       const slow = !hunt && n++ > 0;
       const r = reply(hunt ? [] : slow
-        ? [{ retailer: 'Racketworld', price: 8.99, url: 'https://racketworld.co.uk/p/wilson-us-open-4', title: t }]
-        : [{ retailer: 'Newitts', price: 7.5, url: 'https://www.newitts.co.uk/p/wilson-us-open-4', title: t }]);
+        ? [{ retailer: 'Decathlon', price: 8.99, url: 'https://www.decathlon.co.uk/p/wilson-us-open-4', title: t }]
+        : [{ retailer: 'Sports Direct', price: 7.5, url: 'https://www.sportsdirect.com/p/wilson-us-open-4', title: t }]);
       return { finalMessage: async () => { if (slow) { await new Promise((ok) => setTimeout(ok, 40)); order.push('last lookup'); } return r; }, abort() {}, currentMessage: r };
     },
   } });
@@ -1355,7 +1385,7 @@ await test('Quick and Standard stop at the clock, but never with next to nothing
   const run = async (q, web, level = 'quick') => {
     setClientForTests({ messages: {
       create: async () => planSays(),
-      stream: (req) => (/for LESS/.test(req.messages[0].content) ? writer([V15('Cheap Vacs', 'cheapvacs.co.uk', 430)], { first: 50 }) : req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 1500 }) : writer(web)),
+      stream: (req) => (/for LESS/.test(req.messages[0].content) ? writer([V15('Hughes', 'hughes.co.uk', 430)], { first: 50 }) : req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 1500 }) : writer(web)),
     } });
     const t = Date.now();
     const r = await aiSearch(q, { level, verify: async (x, limits) => { r1.push(limits); } });
