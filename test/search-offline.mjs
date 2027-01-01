@@ -1337,7 +1337,7 @@ await test('a search that names one product starts looking before the plan is re
   assert.equal(order[0], 'web');
   assert.equal(order.filter((x) => x === 'web').length, 1);
   assert.equal(order.filter((x) => x === 'shops').length, 1);
-  assert.ok(order.indexOf('plan') < order.indexOf('shops'));
+  assert.ok(order.indexOf('shops') < order.indexOf('plan'), 'known kind of item: the big shops are asked before the plan is ready too');
   assert.ok(tools.every((t) => t.allowed_callers[0] === 'direct'));
   assert.deepEqual(r.groups[0].offers.map((o) => o.retailer), ['AO', 'Argos']);
 });
@@ -1404,6 +1404,66 @@ await test('Quick and Standard stop at the clock, but never with next to nothing
   const b = await aiSearch('dyson v15 detect fluffy', { level: 'quick', verify: async () => {} }); // one shop is not an answer: it waits
   assert.deepEqual(b.groups[0].offers.map((o) => o.price), [440, 480]);
   setClientForTests(null); delete process.env.SEARCH_TARGET_MS;
+});
+
+await test('shorthand replies: the link and title come from the search results, never from Claude', async () => {
+  const { fillShort, shortSystem, aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  assert.ok(/"s":"argos\.co\.uk"/.test(shortSystem()) && !/"url":"https/.test(shortSystem()) && /search result that is the retailer's own product page/.test(shortSystem()));
+  const pages = [
+    { url: 'https://www.argos.co.uk/product/1234567', title: 'Dyson V15 Detect Cordless Vacuum | Argos' },
+    { url: 'https://www.amazon.co.uk/Dyson-V11/dp/B000000V11', title: 'Dyson V11 Cordless Vacuum : Amazon.co.uk' },
+    { url: 'https://www.amazon.co.uk/Dyson-V15-Detect/dp/B000000V15', title: 'Dyson V15 Detect : Amazon.co.uk' },
+    { url: 'https://www.very.co.uk/e/q/dyson.end', title: 'Dyson | Very' },
+    { url: 'https://www.very.co.uk/dyson-v15-detect/1600.prd', title: '' },
+  ];
+  const d = fillShort({ products: [{ name: 'Dyson V15 Detect', offers: [
+    { s: 'argos.co.uk', p: 499, d: 3.95 }, { s: 'www.amazon.co.uk', p: 480 }, { s: 'very.co.uk', p: null }, { s: 'madeup.co.uk', p: 1 },
+    { retailer: 'AO', price: 470, url: 'https://ao.com/product/x', title: 'Dyson V15 Detect' },
+  ] }] }, pages).products[0].offers;
+  assert.deepEqual(d.map((o) => [o.price, o.url, o.title]), [
+    [499, 'https://www.argos.co.uk/product/1234567', 'Dyson V15 Detect Cordless Vacuum'],
+    [480, 'https://www.amazon.co.uk/Dyson-V15-Detect/dp/B000000V15', 'Dyson V15 Detect : Amazon.co.uk'],
+    [null, 'https://www.very.co.uk/dyson-v15-detect/1600.prd', 'Dyson V15 Detect'],
+    [470, 'https://ao.com/product/x', 'Dyson V15 Detect'],
+  ]);
+  assert.equal(d[0].deliveryCost, 3.95); assert.equal('deliveryCost' in d[1], false);
+  // "u" says which page when a shop has several.
+  assert.equal(fillShort({ products: [{ name: 'Dyson V15 Detect', offers: [{ s: 'amazon.co.uk', p: 300, u: 'dp/B000000V11' }] }] }, pages).products[0].offers[0].url, pages[1].url);
+  // A whole search with shorthand replies, and the same with SHORT_REPLY=0.
+  const hosts = [['argos.co.uk', 500], ['ao.com', 480], ['johnlewis.com', 490], ['very.co.uk', 510]];
+  const sys = [];
+  const reply = (short) => (req) => {
+    sys.push(req.system);
+    const b = { type: 'web_search_tool_result', content: hosts.map(([h]) => ({ url: `https://www.${h}/product/1234567`, title: 'Dyson V15 Detect Cordless Vacuum' })) };
+    const text = JSON.stringify({ products: [{ name: 'Dyson V15 Detect', offers: hosts.map(([h, p]) => (short ? { s: h, p } : { retailer: h, price: p, url: `https://www.${h}/product/1234567`, title: 'Dyson V15 Detect' })) }] });
+    return { on() {}, abort() {}, finalMessage: async () => ({ stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, server_tool_use: { web_search_requests: 1 } }, content: [b, { type: 'text', text }] }) };
+  };
+  setClientForTests({ messages: { create: async () => planSays(), stream: reply(true) } });
+  const a = await aiSearch('dyson v15 detect shorthand', { level: 'quick' });
+  assert.deepEqual(a.groups[0].offers.map((o) => [o.retailer, o.price]), [['AO', 480], ['John Lewis', 490], ['Argos', 500], ['Very', 510]]);
+  assert.ok(sys.every((x) => /"s":"argos/.test(x)));
+  process.env.SHORT_REPLY = '0'; sys.length = 0;
+  setClientForTests({ messages: { create: async () => planSays(), stream: reply(false) } });
+  const b = await aiSearch('dyson v15 detect longhand', { level: 'quick' });
+  assert.equal(b.groups[0].offers.length, 4); assert.ok(sys.every((x) => /"url":"https/.test(x)));
+  delete process.env.SHORT_REPLY; setClientForTests(null);
+});
+
+await test('prices already read on shops\' pages count, so looking stops sooner', async () => {
+  const { aiSearch, setClientForTests } = await import('../lib/ai-search.mjs');
+  process.env.LOOKUP_GRACE_MS = '60'; process.env.BARGAIN_WAIT_MS = '60';
+  setClientForTests({ messages: {
+    create: async () => planSays(),
+    stream: (req) => (/for LESS/.test(req.messages[0].content) ? writer([], { first: 2500 }) : req.tools[0].allowed_domains ? writer([V15('Very', 'very.co.uk', 440)], { first: 2500 }) : writer([V15('AO', 'ao.com', 480)])),
+  } });
+  const read = ['argos.co.uk', 'johnlewis.com', 'hughes.co.uk', 'currys.co.uk', 'box.co.uk'].map((h) => ({ url: `https://www.${h}/p/1`, title: 'Dyson V15 Detect' }));
+  let t = Date.now();
+  await aiSearch('dyson v15 detect pages', { level: 'quick', verify: async () => {}, pagesRead: () => read });
+  const fast = Date.now() - t; t = Date.now();
+  await aiSearch('dyson v15 detect pages two', { level: 'quick', verify: async () => {}, pagesRead: () => read.map((x) => ({ ...x, title: 'Dyson V8 Absolute' })) });
+  const slow = Date.now() - t;
+  assert.ok(fast < 1500 && slow > 2000, `${fast} ${slow}`);
+  setClientForTests(null); delete process.env.LOOKUP_GRACE_MS; delete process.env.BARGAIN_WAIT_MS;
 });
 
 await test('a slow shop page is only waited for if it could be the cheapest', async () => {
