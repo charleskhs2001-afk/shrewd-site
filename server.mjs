@@ -445,7 +445,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
           }).catch(() => {});
           const glance = (u) => { look(u); };
           const onFound = (n) => shopsSoFar.set(key, n);
-          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, verify: (r, limits) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market, ...limits }).catch(() => {}); } });
+          result = await aiSearch(query.trim().slice(0, 120), { level, market, warm, glance, onFound, pagesRead: early ? early.pages : null, verify: (r, limits) => { withFeeds(r); stages.set(key, 'checking'); return verifyPrices(r, { fetchPage: fetchOnce, market, ...limits }).catch(() => {}); } });
           withFeeds(result); // what was typed, for Claude to read
         } catch (err) {
           if (err.cost) costLog.record({ level: logLevel, query, cost: err.cost, failed: true });
