@@ -45,6 +45,7 @@ import { buildCatalogue, splitCharge, planOf, cleanSale, nextMonth, PLAN_KINDS, 
 import { createSaved, onlyConfirmed } from './lib/saved.mjs';
 import { huntDay, huntSpot, stayCredits, monthsStayed, rareFor, beatBy, RARE, COIN_CARD } from './lib/gold.mjs';
 import { createCostLog, createTracker } from './lib/costs.mjs';
+import { createVisitLog } from './lib/visits.mjs';
 import { unlockRule } from './lib/unlock-price.mjs';
 import { createMailer, verifyCodeEmail, priceDropEmail, freeMonthEmail } from './lib/email.mjs';
 import { providerConfig, enabledProviders, pkcePair, authorizeUrl, exchangeCode, decodeJwt, emailFromClaims } from './lib/oauth.mjs';
@@ -108,6 +109,7 @@ const popular = createPopular();
 const priceHistory = createHistory(store);
 const deals = createDeals(store);
 const costLog = createCostLog(store);
+const visitLog = createVisitLog(store, SECRET);
 const picks = createPicks(store, { weeklyPence: Number(env('PICKS_WEEKLY_PENCE', '50')) });
 // How long the shops found for a search are remembered (SEARCH_KEEP_DAYS, 0 turns it off).
 // Their prices are always checked again before anyone sees them.
@@ -1351,6 +1353,8 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/config' && !deviceId(req)) res.setHeader('Set-Cookie', newDeviceCookie());
   if (route === 'GET /api/config') {
     const access = await getAccess(req);
+    // Only real browsers run the page's script and ask for this, so it is what we count.
+    visitLog.note({ ip: clientIp(req), ua: String(req.headers['user-agent'] || ''), owner: isOwner(access.cookie) }).catch(() => {});
     const mk = marketOf(req, url);
     const gift = access.planKind === 'gold' && access.account ? await accounts.yearGift(access.account).catch(() => 0) : 0;
     return json(res, 200, {
@@ -1542,6 +1546,13 @@ async function handleApi(req, res, url) {
       recentFail.delete(key);
       return json(res, 502, { error: 'We could not reach our price source just now. Please try again shortly. Your credits have not been used.', refunded: true, detail: String(err.message).slice(0, 300) });
     }
+  }
+
+  // ---------- owner: how many people came ----------
+  if (route === 'GET /api/owner/visits') {
+    const access = await getAccess(req);
+    if (!isOwner(access.cookie)) return json(res, 403, { error: 'Owner only.' });
+    return json(res, 200, await visitLog.summary());
   }
 
   // ---------- owner: what searches really cost ----------
