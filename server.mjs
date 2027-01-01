@@ -16,7 +16,7 @@ import { queryKey, closestKey } from './lib/query-key.mjs';
 import { verifyPrices, readShopPrice, chooseLivePrice } from './lib/verify.mjs';
 import { parseSearch, looksBlocked } from './lib/parse.mjs';
 import { affiliateUrl, affiliateOn, allMerchants, isAwinShop } from './lib/affiliate.mjs';
-import { retailerForUrl } from './lib/retailers.mjs';
+import { retailerForUrl, onlyRealShops } from './lib/retailers.mjs';
 import { addFeedOffers } from './lib/ai-search.mjs';
 import { present, unlockCost } from './lib/paywall.mjs';
 import { createPayments } from './lib/payments.mjs';
@@ -85,7 +85,7 @@ const SUBSCRIPTION_PENCE = Number(env('SUBSCRIPTION_PENCE', '599'));
 // Each fresh search costs money, so a result is reused for a day; the price check on
 // the shops' own pages still runs when it is first found.
 const CACHE_MS = Number(env('SEARCH_CACHE_HOURS', '24')) * 3600 * 1000;
-const ALLOW_VERIFIED_UK = env('ALLOW_VERIFIED_UK', '1') !== '0';
+const ALLOW_VERIFIED_UK = env('ALLOW_VERIFIED_UK', '0') === '1'; // off: only shops on our own checked list
 const TRUST_PROXY = env('TRUST_PROXY') === '1';
 const SECURE = PUBLIC_URL.startsWith('https://');
 
@@ -281,13 +281,14 @@ async function freshAtOrAbove(baseKey, levelName) {
 async function readCache(key) {
   if (memory.has(key)) return memory.get(key);
   try {
-    const r = JSON.parse(await readFile(cacheFile(key), 'utf8'));
+    const r = onlyRealShops(JSON.parse(await readFile(cacheFile(key), 'utf8')));
+    if (!r) return null;
     remember(key, r);
     index(r);
     return r;
   } catch {
     // Not on this server's disk (wiped at every restart): the lasting store may have it.
-    const r = KEEP_MS && store.persistent ? await saved.get(key).catch(() => null) : null;
+    const r = onlyRealShops(KEEP_MS && store.persistent ? await saved.get(key).catch(() => null) : null);
     if (r) { remember(key, r); index(r); }
     return r;
   }
@@ -453,7 +454,7 @@ async function getSearch(query, level = DEFAULT_LEVEL, { costLevel = null, marke
         const ss = result.sourceStats || {};
         costLog.record({ level: logLevel, query, cost: result.cost, found: {
           shops: (result.groups[0] ? result.groups[0].offers.length : 0), products: result.groups.length, noPrice: (result.alsoAt || []).length,
-          claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, closest: Boolean(result.closestOnly),
+          claudeOffers: ss.offersFound || 0, wrongItem: ss.wrongProduct || 0, notAllowed: (ss.notOnApprovedList || []).length, leftOut: [...new Set(ss.notOnApprovedList || [])].slice(0, 6), closest: Boolean(result.closestOnly),
           errors: (ss.searchErrors || []).length, added: ss.added || 0, dropped: ((result.trail && result.trail.dropped) || []).slice(0, 8), unread: ((result.trail && result.trail.unread) || []).slice(0, 10) }, times: ss.times, short: Boolean(result.short) });
         const checkStart = Date.now();
         if (!result.verified) { stages.set(key, 'checking'); await verifyPrices(result, { fetchPage, market }).catch(() => {}); }
