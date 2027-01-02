@@ -312,8 +312,10 @@ await test('gift finder: always 6 to 9 ideas, in budget, right age, no server ca
     assert.ok(!/\?\.|\?\?|\|\|=/.test(readFileSync(new URL('../public/' + s, import.meta.url), 'utf8')), s + ' must work on older browsers');
   }
   const byQ = new Map(G.IDEAS.map((g) => [g.q, g]));
-  for (const budget of G.BUDGETS) for (const age of ['', ...G.AGES.map((a) => a.id)]) for (const w of G.WHO) for (const i of [[], ...G.INTERESTS.map((x) => [x.id])]) {
-    const out = G.pick({ budget, age, who: w.id, interests: i });
+  const DEC = new Date(2026, 11, 10), JAN = new Date(2027, 0, 2);
+  for (const now of [DEC, JAN]) for (const budget of G.BUDGETS) for (const age of ['', ...G.AGES.map((a) => a.id)]) for (const w of G.WHO) for (const i of [[], ...G.INTERESTS.map((x) => [x.id])]) {
+    const out = G.pick({ budget, age, who: w.id, interests: i, now });
+    if (now === JAN) assert.ok(!out.some((o) => /christmas|stocking/i.test(o.q + o.label)), 'no Christmas ideas in January');
     assert.ok(out.length >= 6 && out.length <= 9, `${budget} ${age} ${w.id} ${i}: ${out.length}`);
     for (const o of out) {
       const g = byQ.get(o.q);
@@ -323,6 +325,17 @@ await test('gift finder: always 6 to 9 ideas, in budget, right age, no server ca
   }
   const foot = G.pick({ budget: 20, age: 'j', interests: ['football'] });
   assert.ok(foot.slice(0, 3).every((o) => o.interests.includes('football')));
+  assert.ok(G.pick({ budget: 10, age: 'a', who: 'colleague', now: DEC }).some((o) => /christmas/i.test(o.q)), 'Christmas ideas still come in December');
+});
+
+await test('product names are tidy: no "Buy", nothing said twice', async () => {
+  const { tidyName } = await import('../lib/link.mjs');
+  for (const [raw, good] of [
+    ['Buy EA Sports FC 27 - PS5 (PS5)', 'EA Sports FC 27 PS5'], ['EA Sports FC 27 (PS5)', 'EA Sports FC 27 (PS5)'],
+    ['Apple AirPods 4', 'Apple AirPods 4'], ['Buy', 'Buy'], ['Best Buy Gift Card', 'Best Buy Gift Card'],
+    ['Stanley Quencher H2.O FlowState Tumbler - 1.18L', 'Stanley Quencher H2.O FlowState Tumbler - 1.18L'],
+    ['LEGO 10311 Orchid (10311)', 'LEGO 10311 Orchid'], ['Oral-B iO3 (Matt Black)', 'Oral-B iO3 (Matt Black)'],
+  ]) assert.equal(tidyName(raw), good);
 });
 
 await test('service worker: network first, never stores /api/', async () => {

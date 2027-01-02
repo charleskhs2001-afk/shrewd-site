@@ -1,4 +1,4 @@
-/* Christmas gift finder: ready-made gift ideas picked from a fixed list on this device.
+/* Gift finder: ready-made gift ideas picked from a fixed list on this device.
    Nothing here asks the server or the AI for anything. Tapping an idea runs an ordinary
    search, which counts towards the shopper's searches like any other. Plain ES5. */
 (function (root) {
@@ -11,7 +11,7 @@
     { q: 'Xbox Wireless Controller', label: 'Xbox Wireless Controller', band: 50, ages: 'jta', i: ['gaming', 'tech'] },
     { q: 'PS5 DualSense controller', label: 'PS5 DualSense controller', band: 100, ages: 'jta', i: ['gaming', 'tech'] },
     { q: 'Mario Kart 8 Deluxe Nintendo Switch', label: 'Mario Kart 8 Deluxe', band: 50, ages: 'cjta', i: ['gaming'] },
-    { q: 'EA Sports FC 25 PS5', label: 'EA Sports FC 25', band: 50, ages: 'jta', i: ['gaming', 'football'] },
+    { q: 'EA Sports FC 27 PS5', label: 'EA Sports FC 27', band: 50, ages: 'jta', i: ['gaming', 'football'] },
     { q: 'gaming headset', label: 'Gaming headset', band: 30, ages: 'jta', i: ['gaming', 'music', 'tech'] },
     { q: 'Minecraft Nintendo Switch', label: 'Minecraft for Nintendo Switch', band: 30, ages: 'cjt', i: ['gaming'] },
     { q: 'Pokemon trading card elite trainer box', label: 'Pokémon card Elite Trainer Box', band: 50, ages: 'jta', i: ['gaming'] },
@@ -153,6 +153,10 @@
     { q: 'Rubik\'s Cube', label: 'Rubik\'s Cube', band: 10, ages: 'jta', i: ['games'] }
   ];
 
+  // Christmas jumpers, socks, mugs and stocking fillers are only shown from 1 November to 25 December.
+  var XMAS = /christmas|stocking filler/i;
+  function xmasTime(d) { var m = d.getMonth(); return m === 10 || (m === 11 && d.getDate() <= 25); }
+
   var AGES = [
     { id: 'k', label: 'Toddler (0 to 3)' }, { id: 'c', label: 'Child (4 to 7)' }, { id: 'j', label: 'Child (8 to 12)' },
     { id: 't', label: 'Teen (13 to 17)' }, { id: 'a', label: 'Adult' }, { id: 'o', label: 'Over 65' }
@@ -160,7 +164,7 @@
   var WHO = [
     { id: 'any', label: 'Anyone' }, { id: 'mum', label: 'Mum' }, { id: 'dad', label: 'Dad' }, { id: 'partner', label: 'Partner' },
     { id: 'child', label: 'Son or daughter' }, { id: 'sibling', label: 'Brother or sister' }, { id: 'grandparent', label: 'Grandparent' },
-    { id: 'friend', label: 'Friend' }, { id: 'colleague', label: 'Secret Santa' }
+    { id: 'friend', label: 'Friend' }, { id: 'colleague', label: xmasTime(new Date()) ? 'Secret Santa' : 'Colleague' }
   ];
   var BUDGETS = [10, 20, 30, 50, 100];
   var INTERESTS = [
@@ -181,10 +185,12 @@
     var who = opts.who || 'any';
     var wants = opts.interests || [];
     var ages = age || WHO_AGES[who] || '';
+    var xmas = xmasTime(opts.now || new Date());
     var scored = [];
     for (var n = 0; n < IDEAS.length; n++) {
       var g = IDEAS[n];
       if (g.band > budget) continue;               // over budget
+      if (!xmas && XMAS.test(g.q)) continue;       // out of season
       if (g.min && g.min > budget) continue;
       var ageOk = !ages;
       for (var a = 0; a < ages.length; a++) if (g.ages.indexOf(ages.charAt(a)) >= 0) ageOk = true;
